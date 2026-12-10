@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:StickyTodo.Views"
         Title="StickyTodo"
+        Icon="/Assets/app.ico"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" SizeToContent="WidthAndHeight"
         FontFamily="Malgun Gothic" FontSize="13"
@@ -29,7 +30,9 @@
                 <Grid Grid.Row="0" Height="34" Background="Transparent"
                       MouseLeftButtonDown="TopBar_MouseLeftButtonDown">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                        <Ellipse Width="7" Height="7" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
+                        <!-- v4: <Ellipse Width="7" Height="7" Fill="{StaticResource AccentBrush}"/> -> 앱 아이콘으로 교체 -->
+                        <Image Source="/Assets/app-512.png" Width="16" Height="16" VerticalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
                         <TextBlock x:Name="TodayText" Text="" Margin="7,0,0,0" FontSize="11"
                                    Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                     </StackPanel>

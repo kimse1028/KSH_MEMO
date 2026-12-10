@@ -35,6 +35,8 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#MyAppExeName}
+; 설치 프로그램 자체 아이콘
+SetupIconFile=..\StickyTodo\Assets\app.ico
 ; 설치/삭제할 때 실행 중인 StickyTodo를 닫아줌
 CloseApplications=yes
 

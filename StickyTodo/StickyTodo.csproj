@@ -8,6 +8,14 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>StickyTodo</RootNamespace>
     <AssemblyName>StickyTodo</AssemblyName>
+    <!-- exe 파일 아이콘 (탐색기, 바로가기) -->
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 창/작업표시줄 아이콘과 상단 바 로고로 쓰려고 리소스로 포함 -->
+    <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\app-512.png" />
+  </ItemGroup>
 
 </Project>
