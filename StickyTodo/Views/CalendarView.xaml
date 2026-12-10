@@ -1,0 +1,131 @@
+<UserControl x:Class="StickyTodo.Views.CalendarView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:m="clr-namespace:StickyTodo.Models"
+             xmlns:v="clr-namespace:StickyTodo.Views"
+             Width="336"
+             PreviewMouseWheel="UserControl_PreviewMouseWheel">
+
+    <UserControl.Resources>
+        <!-- 날짜 칸 버튼 -->
+        <Style x:Key="DayCellButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Margin="1">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="12,4,12,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 2026년 12월  < 오늘 > -->
+        <Grid Grid.Row="0" Margin="2,0,0,8">
+            <TextBlock x:Name="MonthText" Text="2026년 12월" FontSize="18" FontWeight="Bold"
+                       Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource IconButton}" Content="‹" FontSize="18" ToolTip="이전 달 (휠 위)" Click="Prev_Click"/>
+                <Button Style="{StaticResource IconButton}" Content="오늘" Width="40" FontSize="12" Click="Today_Click"/>
+                <Button Style="{StaticResource IconButton}" Content="›" FontSize="18" ToolTip="다음 달 (휠 아래)" Click="Next_Click"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- 요일 -->
+        <UniformGrid Grid.Row="1" Columns="7" Margin="0,0,0,4">
+            <UniformGrid.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="HorizontalAlignment" Value="Center"/>
+                    <Setter Property="FontSize" Value="11"/>
+                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                </Style>
+            </UniformGrid.Resources>
+            <TextBlock Text="일" Foreground="{StaticResource SunBrush}"/>
+            <TextBlock Text="월"/>
+            <TextBlock Text="화"/>
+            <TextBlock Text="수"/>
+            <TextBlock Text="목"/>
+            <TextBlock Text="금"/>
+            <TextBlock Text="토" Foreground="{StaticResource SatBrush}"/>
+        </UniformGrid>
+
+        <!-- 날짜 6주 x 7일 -->
+        <ItemsControl Grid.Row="2" x:Name="DaysGrid" Height="300">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <UniformGrid Rows="6" Columns="7"/>
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type v:DayCell}">
+                    <Button Style="{StaticResource DayCellButton}" Click="Day_Click">
+                        <Border x:Name="CellBg" CornerRadius="8" BorderThickness="1.5"
+                                Background="Transparent" BorderBrush="Transparent">
+                            <StackPanel VerticalAlignment="Center">
+                                <!-- 날짜 숫자 (오늘이면 강조색 동그라미) -->
+                                <Border x:Name="Badge" Width="26" Height="26" CornerRadius="13" HorizontalAlignment="Center">
+                                    <TextBlock x:Name="DayNum" Text="{Binding DayText}" Foreground="{Binding DayBrush}"
+                                               FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <!-- 할 일 점: 상태별 색 (최대 4개) -->
+                                <ItemsControl ItemsSource="{Binding Dots}" HorizontalAlignment="Center" Height="7" Margin="0,2,0,0"
+                                              IsHitTestVisible="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Ellipse x:Name="Dot" Width="5" Height="5" Margin="1.2,0"
+                                                     Fill="{StaticResource WaitingBrush}"/>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding}" Value="{x:Static m:TodoStatus.InProgress}">
+                                                    <Setter TargetName="Dot" Property="Fill" Value="{StaticResource AccentBrush}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding}" Value="{x:Static m:TodoStatus.Done}">
+                                                    <Setter TargetName="Dot" Property="Fill" Value="{StaticResource DoneBrush}"/>
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </Button>
+
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsCurrentMonth}" Value="False">
+                            <Setter TargetName="CellBg" Property="Opacity" Value="0.35"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                            <Setter TargetName="CellBg" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            <Setter TargetName="CellBg" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsToday}" Value="True">
+                            <Setter TargetName="Badge" Property="Background" Value="{StaticResource AccentBrush}"/>
+                            <Setter TargetName="DayNum" Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
+                            <Setter TargetName="DayNum" Property="FontWeight" Value="Bold"/>
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Grid>
+</UserControl>

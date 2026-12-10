@@ -1,0 +1,145 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
+
+namespace StickyTodo.Models;
+
+// 실행 기록 한 줄: 언제 어떤 상태로 바꿨는지
+public class TodoLog
+{
+    public DateTime Time { get; set; }
+    public TodoStatus Status { get; set; }   // 바뀐 뒤 상태 (InProgress=시작, Done=종료, Waiting=대기로)
+}
+
+// 할 일 한 건. 값이 바뀌면 PropertyChanged를 쏴서 화면(XAML 바인딩)이 자동 갱신됨
+public class TodoItem : INotifyPropertyChanged
+{
+    private string _title = "";
+    private string _memo = "";
+    private TodoStatus _status = TodoStatus.Waiting;
+    private bool _isExpanded;
+
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public DateTime? StartedAt { get; set; }   // 마지막으로 작업중이 된 시각
+    public DateTime? DoneAt { get; set; }      // 마지막으로 종료된 시각
+
+    // v4: 실행 기록 (상태 바꿀 때마다 한 줄씩 쌓임, 지우지 않음)
+    public List<TodoLog> Log { get; set; } = new();
+
+    public string Title
+    {
+        get => _title;
+        set { if (_title != value) { _title = value; OnPropertyChanged(); } }
+    }
+
+    // v4: 자유 메모
+    public string Memo
+    {
+        get => _memo;
+        set
+        {
+            if (_memo != value)
+            {
+                _memo = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasMemo));
+            }
+        }
+    }
+
+    public TodoStatus Status
+    {
+        get => _status;
+        set
+        {
+            if (_status != value)
+            {
+                _status = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(StatusLine));
+            }
+        }
+    }
+
+    // ---------- 화면 표시용 (저장 안 함) ----------
+
+    [JsonIgnore] public bool IsNew { get; set; }
+
+    // 카드 펼침 여부 (메모/기록 보이기)
+    [JsonIgnore]
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        set { if (_isExpanded != value) { _isExpanded = value; OnPropertyChanged(); } }
+    }
+
+    [JsonIgnore] public bool HasMemo => !string.IsNullOrWhiteSpace(Memo);
+
+    // 제목 아래 한 줄: "작업중 · 14:02 시작" / "종료 · 14:02~15:30 (1시간 28분)"
+    [JsonIgnore]
+    public string StatusLine => Status switch
+    {
+        TodoStatus.InProgress when StartedAt is { } s => $"작업중 · {Clock(s)} 시작",
+        TodoStatus.InProgress => "작업중",
+        TodoStatus.Done when StartedAt is { } s && DoneAt is { } d => $"종료 · {Clock(s)}~{Clock(d)} ({Duration(d - s)})",
+        TodoStatus.Done when DoneAt is { } d => $"종료 · {Clock(d)}",
+        TodoStatus.Done => "종료",
+        _ => Log.Count > 0 ? "대기 (다시)" : "대기"
+    };
+
+    // 펼쳤을 때 보이는 실행 기록 줄들 (최근 것이 위)
+    [JsonIgnore]
+    public List<string> LogLines => Log
+        .OrderByDescending(l => l.Time)
+        .Select(l => $"{l.Time:MM/dd HH:mm}   " + l.Status switch
+        {
+            TodoStatus.InProgress => "▶ 시작",
+            TodoStatus.Done => "✓ 종료",
+            _ => "↺ 대기로"
+        })
+        .ToList();
+
+    // > 버튼 누를 때 호출. 대기 -> 작업중 -> 종료 -> 대기. 바꿀 때마다 기록 남김
+    public void MoveNext()
+    {
+        var now = DateTime.Now;
+        switch (Status)
+        {
+            case TodoStatus.Waiting:
+                StartedAt = now;
+                DoneAt = null;
+                Status = TodoStatus.InProgress;
+                break;
+            case TodoStatus.InProgress:
+                DoneAt = now;
+                Status = TodoStatus.Done;
+                break;
+            default:
+                // v3까지는 시각을 지웠지만, 이제 기록(Log)에 남으므로 표시만 초기화
+                StartedAt = null;
+                DoneAt = null;
+                Status = TodoStatus.Waiting;
+                break;
+        }
+        Log.Add(new TodoLog { Time = now, Status = Status });
+        OnPropertyChanged(nameof(StatusLine));
+        OnPropertyChanged(nameof(LogLines));
+    }
+
+    private static string Clock(DateTime t)
+        => t.Date == DateTime.Today ? t.ToString("HH:mm") : t.ToString("M/d HH:mm", CultureInfo.InvariantCulture);
+
+    private static string Duration(TimeSpan span)
+    {
+        if (span.TotalMinutes < 1) return "1분 미만";
+        if (span.TotalHours < 1) return $"{(int)span.TotalMinutes}분";
+        return span.Minutes == 0 ? $"{(int)span.TotalHours}시간" : $"{(int)span.TotalHours}시간 {span.Minutes}분";
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}

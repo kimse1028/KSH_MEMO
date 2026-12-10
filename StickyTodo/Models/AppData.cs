@@ -1,0 +1,26 @@
+namespace StickyTodo.Models;
+
+// 날짜 하나의 할 일 목록
+public class DayNote
+{
+    public List<TodoItem> Items { get; set; } = new();
+}
+
+// 저장 파일 전체
+public class AppData
+{
+    public int Version { get; set; } = 3;
+
+    // 위젯 창 위치 (패널 닫힌 상태 기준)
+    public double? WidgetLeft { get; set; }
+    public double? WidgetTop { get; set; }
+    public bool Topmost { get; set; }
+    public bool PanelOpen { get; set; } = true;   // 끌 때 패널이 열려 있었으면 다음엔 오늘 패널을 열고 시작
+
+    // 키: "2026-12-10" 형식 날짜
+    public Dictionary<string, DayNote> Days { get; set; } = new();
+
+    // v1 형식(날짜 구분 없는 목록) 읽기용. 옮긴 뒤엔 null이라 파일에 안 써짐
+    // v2에 있던 CalendarBounds, DayNote.Bounds/IsOpen 등은 읽을 때 그냥 무시됨
+    public List<TodoItem>? Items { get; set; }
+}
