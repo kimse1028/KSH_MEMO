@@ -6,18 +6,20 @@
 1. `StickyTodo.slnx` 를 Visual Studio 2026으로 열기
 2. F5 실행 (.NET 10, WPF)
 
-## 배포
-- `main`에 push하면 GitHub Actions가 빌드함 (Actions 탭 > 최신 실행 > Artifacts에서 exe zip 받기)
-- 태그를 올리면 Releases에 exe zip이 자동으로 붙음
+## 설치
+[Releases](https://github.com/kimse1028/KSH_MEMO/releases/latest)에서 받기
+- `StickyTodo-Setup-x.y.z.exe` : 설치 프로그램 (관리자 권한 불필요, 시작 메뉴/바탕화면/자동 실행 선택)
+- `StickyTodo-x.y.z-win-x64-portable.zip` : 설치 없이 압축 풀고 실행
+- 서명 안 된 프로그램이라 SmartScreen 경고가 뜨면 `추가 정보` > `실행`
+
+## 배포 (새 버전 올리기)
+- 태그를 올리면 GitHub Actions가 빌드해서 Releases에 설치파일과 zip을 붙임
   ```
-  git tag v1.0.0
-  git push origin v1.0.0
+  git tag v1.0.1
+  git push origin v1.0.1
   ```
-- 직접 만들 때:
-  ```
-  dotnet publish StickyTodo/StickyTodo.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
-  ```
-  `publish/StickyTodo.exe` 하나만 복사하면 .NET 설치 없이 실행됨
+- `main`에 push만 하면 빌드 확인만 함 (Actions > 실행 > Artifacts에서 받을 수 있음)
+- 설치 프로그램 스크립트: `installer/StickyTodo.iss` (Inno Setup 6)
 
 ## 사용법
 - 테두리 없는 둥근 위젯 하나. 상단 바를 잡고 끌어 이동

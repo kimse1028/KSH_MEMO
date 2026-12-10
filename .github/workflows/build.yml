@@ -20,20 +20,53 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Publish (single exe, .NET 설치 없이 실행)
-        run: dotnet publish StickyTodo/StickyTodo.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      # 태그 v1.2.3 -> 버전 1.2.3, 태그가 아니면 0.0.0
+      - name: Version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = '0.0.0'
+          if ('${{ github.ref }}' -like 'refs/tags/v*') { $v = '${{ github.ref_name }}'.TrimStart('v') }
+          "version=$v" >> $env:GITHUB_OUTPUT
 
-      - name: Zip
-        run: Compress-Archive -Path publish/* -DestinationPath StickyTodo-win-x64.zip
+      - name: Publish (single exe, .NET 설치 없이 실행)
+        run: dotnet publish StickyTodo/StickyTodo.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.version }} -o publish
+
+      - name: Zip (설치 없이 쓰는 버전)
+        shell: pwsh
+        run: Compress-Archive -Path publish/* -DestinationPath StickyTodo-${{ steps.ver.outputs.version }}-win-x64-portable.zip
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $iscc "/DMyAppVersion=${{ steps.ver.outputs.version }}" "/DPublishDir=..\publish" installer\StickyTodo.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/upload-artifact@v4
         with:
-          name: StickyTodo-win-x64
-          path: StickyTodo-win-x64.zip
+          name: StickyTodo-${{ steps.ver.outputs.version }}
+          path: |
+            StickyTodo-*-portable.zip
+            installer-out/*.exe
 
-      # v로 시작하는 태그를 올리면 GitHub Releases에 exe zip 자동 첨부
+      # v로 시작하는 태그를 올리면 GitHub Releases에 설치파일 + zip 자동 첨부
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: StickyTodo-win-x64.zip
+          name: StickyTodo ${{ steps.ver.outputs.version }}
+          files: |
+            installer-out/StickyTodo-Setup-${{ steps.ver.outputs.version }}.exe
+            StickyTodo-${{ steps.ver.outputs.version }}-win-x64-portable.zip
+          body: |
+            ## 설치
+            - **StickyTodo-Setup-${{ steps.ver.outputs.version }}.exe** 받아서 실행 (관리자 권한 필요 없음)
+            - 설치 없이 쓰려면 portable.zip 압축 풀고 StickyTodo.exe 실행
+            - 서명 안 된 프로그램이라 "Windows의 PC 보호" 창이 뜨면 `추가 정보` > `실행`
+
+            할 일 데이터는 `%LocalAppData%\StickyTodo\data.json`에 저장되고, 프로그램을 지우거나 업데이트해도 남음.
