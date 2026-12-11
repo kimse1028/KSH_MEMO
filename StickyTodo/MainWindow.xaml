@@ -58,7 +58,12 @@
                 </Grid>
 
                 <!-- 본문: 달력 | 구분선 | 할 일 패널 -->
-                <StackPanel Grid.Row="1" Orientation="Horizontal">
+                <Grid Grid.Row="1">
+                <!-- 하루(SD): 달력 뒤 왼쪽 아래부터 크게, 아주 옅게 (날짜 숫자와 선이 먼저 보이게 8%). 클릭은 그대로 통과 -->
+                <Image Source="/Assets/haru-sd-760.png" Height="640" Opacity="0.08"
+                       HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6,0,0,4"
+                       IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <StackPanel Orientation="Horizontal">
                     <v:CalendarView x:Name="CalView" VerticalAlignment="Top"/>
                     <Border x:Name="Divider" Width="1" Margin="0,8,0,20" Background="{StaticResource LineBrush}"
                             Visibility="Collapsed"/>
@@ -66,6 +71,7 @@
                     <v:DayPanel x:Name="DayView" Visibility="Collapsed" VerticalAlignment="Top"
                                 Height="{Binding ActualHeight, ElementName=CalView}"/>
                 </StackPanel>
+                </Grid>
             </Grid>
         </Border>
     </Grid>

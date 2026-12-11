@@ -17,6 +17,7 @@
     <Resource Include="Assets\haru-sd.ico" />
     <Resource Include="Assets\haru-head-32.png" />
     <Resource Include="Assets\haru-sd-384.png" />
+    <Resource Include="Assets\haru-sd-760.png" />
   </ItemGroup>
 
 </Project>
