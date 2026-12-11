@@ -55,10 +55,11 @@ public partial class DayPanel : UserControl
 
         foreach (var item in carried)
         {
-            // 배지: "12/10부터 · 2일째"
+            // 상태 줄 끝 " · 2일째", 마우스 올리면 "12/10부터 이어짐"
             var origin = TodoStore.FindOrigin(item) ?? date;
             int nth = date.DayNumber - origin.DayNumber + 1;
-            item.CarryText = $"{origin.ToString("M/d", CultureInfo.InvariantCulture)}부터 · {nth}일째";
+            item.CarryTip = $"{origin.ToString("M/d", CultureInfo.InvariantCulture)}부터 이어지는 일";
+            item.CarryText = $"{nth}일째";
             item.PropertyChanged += Item_PropertyChanged;
             CarriedItems.Add(item);
         }

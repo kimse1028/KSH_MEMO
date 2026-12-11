@@ -50,13 +50,13 @@
                                  KeyDown="TitleBox_KeyDown"
                                  LostKeyboardFocus="TitleBox_LostKeyboardFocus"/>
                         <WrapPanel Orientation="Horizontal" Margin="0,2,0,0">
-                            <!-- 이전 날에서 이어진 일: "12/10부터 · 2일째" 배지 -->
-                            <Border x:Name="CarryBadge" Background="{StaticResource AccentSoftBrush}" CornerRadius="4"
-                                    Padding="5,0,5,1" Margin="0,0,5,1" Visibility="Collapsed" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding CarryText}" FontSize="9.5" Foreground="{StaticResource AccentBrush}"/>
-                            </Border>
                             <TextBlock x:Name="StatusText" Text="{Binding StatusLine}" FontSize="10"
                                        Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                            <!-- 이전 날에서 이어진 일: " · 2일째" (마우스 올리면 시작 날짜)
+                                 v1.2.0: 노란 배경 배지 "12/10부터 · 2일째" -> 줄이 어긋나 보여서 상태 줄 끝에 글자로 -->
+                            <TextBlock x:Name="CarryBadge" Text="{Binding CarryText, StringFormat=' · {0}'}" FontSize="10"
+                                       FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"
+                                       ToolTip="{Binding CarryTip}" Visibility="Collapsed" VerticalAlignment="Center"/>
                             <!-- 메모가 있으면 연필 표시 -->
                             <TextBlock x:Name="MemoMark" Text="  ✎ 메모" FontSize="10" Visibility="Collapsed"
                                        Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
