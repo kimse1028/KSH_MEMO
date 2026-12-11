@@ -278,8 +278,9 @@
 
         <!-- ===== 목록 ===== -->
         <Grid Grid.Row="1">
-            <!-- 하루(SD): 목록 뒤 오른쪽 아래에 반투명하게. 할 일이 많아지면 카드에 가려짐. 할 일 없는 날엔 숨기고 가운데 안내에 나옴 -->
-            <Image x:Name="Mascot" Source="/Assets/haru-sd-384.png" Width="132"
+            <!-- 하루(SD): 목록 뒤 오른쪽 아래에 반투명하게 -> v2.2: 달력 뒤에 큰 전신 그림이 생겨서 숨김 (한 화면에 하루 둘은 과함).
+                 다시 보이게 하려면 Visibility="Collapsed" 를 지우고 DayPanel.xaml.cs UpdateSummary 의 Mascot 줄 주석 해제 -->
+            <Image x:Name="Mascot" Source="/Assets/haru-sd-384.png" Width="132" Visibility="Collapsed"
                    HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,4"
                    Opacity="0.14" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
 

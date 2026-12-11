@@ -193,6 +193,21 @@ public partial class CalendarView : UserControl
             dotRows.Add((col, nextLane[col], day));
         }
 
+        // 0) 격자: 주 위쪽 가로선 + 날짜 사이 세로선 (1px, 바탕보다 아주 조금 밝게). 바깥 테두리는 없음
+        //    v1.3~2.1: 격자 없음 -> 칸이 커지고 배경 그림이 깔리니 날짜끼리 구분이 안 됨
+        var gridLine = Res("GridLineBrush");
+        var top = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Top, Background = gridLine, IsHitTestVisible = false };
+        Grid.SetColumnSpan(top, 7);
+        Grid.SetRowSpan(top, MaxLanes + 2);
+        grid.Children.Add(top);
+        for (int c = 1; c < 7; c++)
+        {
+            var v = new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Background = gridLine, IsHitTestVisible = false };
+            Grid.SetColumn(v, c);
+            Grid.SetRowSpan(v, MaxLanes + 2);
+            grid.Children.Add(v);
+        }
+
         // 1) 날짜 칸 (누를 수 있는 바탕)
         for (int c = 0; c < 7; c++)
         {

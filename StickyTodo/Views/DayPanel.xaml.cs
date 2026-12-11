@@ -197,7 +197,7 @@ public partial class DayPanel : UserControl
         ProgressArea.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
         SummaryText.Visibility = ProgressArea.Visibility;
         EmptyState.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Mascot.Visibility = total == 0 ? Visibility.Collapsed : Visibility.Visible;
+        // Mascot.Visibility = total == 0 ? Visibility.Collapsed : Visibility.Visible;   // v2.2: 패널 하루 숨김
 
         if (total > 0)
         {

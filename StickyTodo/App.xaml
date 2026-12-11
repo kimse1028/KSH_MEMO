@@ -19,7 +19,9 @@
         <SolidColorBrush x:Key="SurfaceBrush"     Color="#262421"/>  <!-- 카드 -->
         <SolidColorBrush x:Key="HoverBrush"       Color="#2F2C28"/>  <!-- 마우스 올림 -->
         <SolidColorBrush x:Key="PressedBrush"     Color="#38342F"/>
-        <SolidColorBrush x:Key="LineBrush"        Color="#34312C"/>  <!-- 구분선, 테두리 -->
+        <!-- 달력 격자: 바탕보다 아주 조금만 밝게 (있는 듯 없는 듯, 날짜 칸 구분용) -->
+    <SolidColorBrush x:Key="GridLineBrush" Color="#2C2A26"/>
+    <SolidColorBrush x:Key="LineBrush"        Color="#34312C"/>  <!-- 구분선, 테두리 -->
         <SolidColorBrush x:Key="TextBrush"        Color="#EEE8DC"/>  <!-- 본문 -->
         <SolidColorBrush x:Key="SecondaryBrush"   Color="#B3AA9C"/>  <!-- 보조 글자 -->
         <SolidColorBrush x:Key="MutedBrush"       Color="#8C8478"/>  <!-- 흐린 글자, 아이콘 -->

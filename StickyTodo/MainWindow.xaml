@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:StickyTodo.Views"
         Title="StickyTodo"
-        Icon="/Assets/haru-sd.ico"
+        Icon="/Assets/haru.ico"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" SizeToContent="WidthAndHeight"
         FontFamily="{StaticResource UiFont}" FontSize="13"
@@ -40,7 +40,7 @@
                 <Grid Grid.Row="0" Height="36" Background="Transparent"
                       MouseLeftButtonDown="TopBar_MouseLeftButtonDown">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                        <!-- 하루 얼굴 (v1.9: 체크 노트 아이콘 16px) -->
+                        <!-- 하루 얼굴 (v1.9: 체크 노트 아이콘 16px, v2.0~2.1: SD 얼굴) -->
                         <Image Source="/Assets/haru-head-32.png" Width="20" Height="20" VerticalAlignment="Center"
                                RenderOptions.BitmapScalingMode="HighQuality"/>
                         <TextBlock x:Name="TodayText" Text="" Margin="8,0,0,0" FontSize="12"
@@ -59,9 +59,10 @@
 
                 <!-- 본문: 달력 | 구분선 | 할 일 패널 -->
                 <Grid Grid.Row="1">
-                <!-- 하루(SD): 달력 뒤 왼쪽 아래부터 크게, 아주 옅게 (날짜 숫자와 선이 먼저 보이게 8%). 클릭은 그대로 통과 -->
-                <Image Source="/Assets/haru-sd-760.png" Height="640" Opacity="0.08"
-                       HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="6,0,0,4"
+                <!-- 하루 전신: 달력 뒤 왼쪽 아래부터 달력 높이만큼 크게, 옅게 (날짜 숫자와 선이 먼저 보이게 9%). 클릭은 그대로 통과
+                     v2.1: SD 그림 높이 640, 8% -->
+                <Image Source="/Assets/haru-character-760.png" Height="736" Opacity="0.09"
+                       HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="22,0,0,2"
                        IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <StackPanel Orientation="Horizontal">
                     <v:CalendarView x:Name="CalView" VerticalAlignment="Top"/>
