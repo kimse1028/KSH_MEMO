@@ -1,26 +1,35 @@
-# KSH_MEMO (StickyTodo)
+<p align="center">
+  <img src="docs/images/haru-sd.png" width="220" alt="하루">
+</p>
 
-바탕화면 위젯형 할 일 관리. 월간 달력 + 날짜별 할 일 패널, 대기/작업중/종료 상태와 실행 기록, 메모.
+<h1 align="center">StickyTodo</h1>
 
-## 실행
-1. `StickyTodo.slnx` 를 Visual Studio 2026으로 열기
-2. F5 실행 (.NET 10, WPF)
+<p align="center">
+  바탕화면에 붙여 두는 달력형 할 일 위젯<br>
+  <sub>하루하루 이어지는 일을 한눈에, 자세한 건 옆에서</sub>
+</p>
+
+<p align="center">
+  <a href="https://github.com/kimse1028/KSH_MEMO/releases/latest"><img src="https://img.shields.io/github/v/release/kimse1028/KSH_MEMO?label=%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C&color=E8B04B&labelColor=1C1B19" alt="최신 버전"></a>
+  <a href="https://github.com/kimse1028/KSH_MEMO/actions/workflows/build.yml"><img src="https://github.com/kimse1028/KSH_MEMO/actions/workflows/build.yml/badge.svg" alt="빌드"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-1C1B19?labelColor=1C1B19" alt="Windows">
+</p>
+
+---
+
+## 이런 앱
+- **위젯 하나**: 스티커 메모처럼 바탕화면에 떠 있는 창 하나. 왼쪽 달력, 날짜를 누르면 오른쪽으로 그날 패널이 펼쳐짐
+- **달력은 요약만**: 글자 없이 얇은 선과 점. 노랑=작업중, 회색=대기, 초록=종료. 선 길이가 며칠째 이어지는지
+- **끝날 때까지 따라오는 일**: 안 끝난 일은 다음 날 패널에 자동으로 이어짐. 어느 날에서 고쳐도 같이 바뀜
+- **자세한 건 패널에**: 시작/종료 시각과 걸린 시간, 항상 보이는 메모, 실행 기록
+- **손이 덜 가게**: 목록 끝에서 바로 입력, 끝낸 일은 알아서 아래로, 끌어서 순서 바꾸기, 지워도 되돌리기, 키보드만으로도 다 됨
 
 ## 설치
 [Releases](https://github.com/kimse1028/KSH_MEMO/releases/latest)에서 받기
 - `StickyTodo-Setup-x.y.z.exe` : 설치 프로그램 (관리자 권한 불필요, 시작 메뉴/바탕화면/자동 실행 선택)
 - `StickyTodo-x.y.z-win-x64-portable.zip` : 설치 없이 압축 풀고 실행
 - 서명 안 된 프로그램이라 SmartScreen 경고가 뜨면 `추가 정보` > `실행`
-
-## 배포 (새 버전 올리기)
-- 태그를 올리면 GitHub Actions가 빌드해서 Releases에 설치파일과 zip을 붙임
-  ```
-  git pull
-  git tag v1.4.0
-  git push origin v1.4.0
-  ```
-- `main`에 push만 하면 빌드 + 화면 점검만 함 (Actions > 실행 > Artifacts에서 설치파일과 화면 캡처를 받을 수 있음)
-- 설치 프로그램 스크립트: `installer/StickyTodo.iss` (Inno Setup 6)
+- 할 일은 `%LocalAppData%\StickyTodo\data.json` 에 저장되고, 지우거나 업데이트해도 남음
 
 ## 사용법
 - 테두리 없는 둥근 위젯 하나. 상단 바, 달력 머리("12월 2026" 줄), 패널 머리(날짜 줄)의 빈 곳을 잡고 끌어 이동
@@ -35,14 +44,15 @@
 ### 할 일 패널
 - 머리: 날짜 + "금요일 · 오늘/어제/3일 후" + 진행 막대(초록=종료, 노랑=작업중)와 "5개 중 2개 완료 · 1개 진행 중"
 - 목록 맨 아래 "새 할 일" 줄에 바로 적고 Enter. 입력칸이 그대로 남아서 연달아 적을 수 있음. Esc 로 입력 끝
-- 오른쪽 원형 버튼: 대기(▶) -> 작업중(■ 노랑) -> 종료(✓ 초록, 취소선) -> 대기. 누르면 살짝 튀는 반응
+- 오른쪽 원형 버튼: 대기(▶) -> 작업중(■ 노랑) -> 종료(✓ 초록, 취소선) -> 대기. 누르면 살짝 튀는 반응. 노랑은 버튼과 상태 글자에만 (카드 바탕은 그대로)
+- 끝낸 일은 0.6초 뒤 그 묶음 맨 아래로 내려감. 대기로 되돌리면 끝낸 일들 위로 올라옴
 - 제목 아래 상태 줄: 작업중이면 시작 시각, 종료면 시작~종료 시각과 걸린 시간. 상태 줄을 누르면 카드가 펼쳐짐
 - 메모가 있으면 카드에 항상 보임 (왼쪽 얇은 세로줄 + 본문, 10줄까지). 메모 글자를 누르면 그 자리에서 바로 고칠 수 있음 (Enter로 줄바꿈)
 - 카드 펼치면 메모 입력칸(메모 없으면 "메모 남기기")과 실행 기록(시각 · 시작/종료/대기로)이 보임
 - 카드에 마우스 올리면 휴지통/펼치기 버튼이 나타남. 지우면 아래에 "되돌리기"가 5초 동안 뜸
 - 제목을 비우면 그 할 일은 지워짐
-- 제목/메모 입력 중 Alt + ↑/↓ : 순서 바꾸기 (이 날 할 일 안에서)
-- 할 일이 없는 날은 가운데 안내만 보임
+- 순서 바꾸기: 카드 왼쪽 손잡이(마우스 올리면 보이는 점 6개)나 글자 입력칸이 아닌 곳을 잡고 위아래로 끌기. 놓일 자리에 얇은 노란 선. 키보드로는 입력 중 Alt + ↑/↓ (이 날 할 일 안에서만, 이어진 일은 원래 날짜 순서)
+- 할 일이 없는 날은 가운데에 하루와 안내만 보임. 할 일이 있으면 하루는 패널 오른쪽 아래에 반투명하게 (카드가 많아지면 가려짐)
 
 ### 키보드
 | 키 | 동작 |
@@ -71,6 +81,20 @@
 - 핀: 항상 위에 표시 (켜지면 노랑), 최소화, 종료
 - 패널 연 채로 끄면 다음 실행 때 오늘 패널이 열린 채 시작
 
+## 개발
+1. `StickyTodo.slnx` 를 Visual Studio 2026으로 열기
+2. F5 실행 (.NET 10, WPF)
+
+### 배포 (새 버전 올리기)
+- 태그를 올리면 GitHub Actions가 빌드해서 Releases에 설치파일과 zip을 붙임
+  ```
+  git pull
+  git tag v2.0.0
+  git push origin v2.0.0
+  ```
+- `main`에 push만 하면 빌드 + 화면 점검만 함 (Actions > 실행 > Artifacts에서 설치파일과 화면 캡처를 받을 수 있음)
+- 설치 프로그램 스크립트: `installer/StickyTodo.iss` (Inno Setup 6)
+
 ## 저장 위치
 `%LocalAppData%\StickyTodo\data.json`
 - 날짜별 할 일, 위젯 위치, 핀, 패널 열림 여부
@@ -83,4 +107,5 @@
 - `Views/DayPanel.xaml(.cs)` : 오른쪽 할 일 패널 (v2 NoteWindow를 패널로 바꿈)
 - `Models/` : TodoItem, TodoStatus(그대로), AppData(저장 구조)
 - `Services/TodoStore.cs` : 저장/불러오기, 저장 시 달력 갱신 이벤트
-- `Snapshot.cs` : 점검 모드 (`StickyTodo.exe --snapshot <폴더>`). 예시 데이터로 화면 PNG 저장 + 추가/상태 변경/삭제/되돌리기/달 이동 실행. 실제 데이터는 안 건드림. Actions에서 매 빌드마다 돌고, 캡처는 Artifacts의 `snapshots`
+- `Assets/` : 앱 아이콘 `haru-sd.ico`, 상단 바 얼굴 `haru-head-32.png`, 패널 그림 `haru-sd-384.png` (마스코트 하루). 옛 아이콘은 `docs/old-icon`
+- `Snapshot.cs` : 점검 모드 (`StickyTodo.exe --snapshot <폴더>`). 예시 데이터로 화면 PNG 저장 + 추가/상태 변경/삭제/되돌리기/끝낸 일 아래로/끌어서 순서 바꾸기/달 이동 실행. 실제 데이터는 안 건드림. Actions에서 매 빌드마다 돌고, 캡처는 Artifacts의 `snapshots`

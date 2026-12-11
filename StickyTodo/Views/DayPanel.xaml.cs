@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -42,6 +43,11 @@ public partial class DayPanel : UserControl
         Items.CollectionChanged += Items_CollectionChanged;
         CarriedItems.CollectionChanged += (_, _) => UpdateSummary();
         _undoTimer.Tick += (_, _) => HideUndo();
+        _placeTimer.Tick += (_, _) => FlushPlacement();
+
+        ListStack.PreviewMouseMove += ListStack_PreviewMouseMove;
+        ListStack.PreviewMouseLeftButtonUp += ListStack_PreviewMouseLeftButtonUp;
+        ListStack.LostMouseCapture += (_, _) => { if (_dragging) EndDrag(apply: false); };
     }
 
     // ---------- 날짜 불러오기 / 저장 ----------
@@ -51,6 +57,8 @@ public partial class DayPanel : UserControl
     {
         Commit(); // 보고 있던 날짜 먼저 저장
         HideUndo();
+        _placeTimer.Stop();
+        _pendingPlace.Clear();
 
         _loading = true;
         foreach (var old in Items.Concat(CarriedItems))
@@ -68,6 +76,9 @@ public partial class DayPanel : UserControl
 
         var today = DateOnly.FromDateTime(DateTime.Today);
         var (carried, own) = TodoStore.GetDayView(date, today);
+        // 끝낸 일은 각 묶음 맨 아래 (남은 일이 위에 모이게). 순서는 그대로 유지한 채 나누기만 함
+        carried = DoneLast(carried);
+        own = DoneLast(own);
 
         foreach (var item in carried)
         {
@@ -91,6 +102,9 @@ public partial class DayPanel : UserControl
 
         if (direction != 0) AnimateList(direction);
     }
+
+    private static List<TodoItem> DoneLast(List<TodoItem> list)
+        => list.Where(i => i.Status != TodoStatus.Done).Concat(list.Where(i => i.Status == TodoStatus.Done)).ToList();
 
     // 같은 날짜 다시 계산 (자정 지났을 때 등)
     public void Reload()
@@ -183,6 +197,7 @@ public partial class DayPanel : UserControl
         ProgressArea.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
         SummaryText.Visibility = ProgressArea.Visibility;
         EmptyState.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Mascot.Visibility = total == 0 ? Visibility.Collapsed : Visibility.Visible;
 
         if (total > 0)
         {
@@ -283,7 +298,52 @@ public partial class DayPanel : UserControl
             item.MoveNext();   // 상태 변경 + 실행 기록 추가
             Commit();
             Bounce(button);
+            SchedulePlacement(item);
         }
+    }
+
+    // ---------- 끝낸 일은 묶음 맨 아래로 ----------
+    // 누르자마자 옮기면 체크된 걸 못 보고 카드가 사라진 듯 보여서, 0.6초 뒤에 옮김 (미리 알림 앱처럼)
+    // 대기로 되돌리면 끝낸 일들 바로 위로 올라옴
+    private readonly DispatcherTimer _placeTimer = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private readonly HashSet<TodoItem> _pendingPlace = new();
+
+    private void SchedulePlacement(TodoItem item)
+    {
+        _pendingPlace.Add(item);
+        _placeTimer.Stop();
+        _placeTimer.Start();
+    }
+
+    private void FlushPlacement()
+    {
+        _placeTimer.Stop();
+        foreach (var item in _pendingPlace.ToList()) PlaceByStatus(item);
+        _pendingPlace.Clear();
+    }
+
+    private void PlaceByStatus(TodoItem item)
+    {
+        var list = Items.Contains(item) ? Items : CarriedItems.Contains(item) ? CarriedItems : null;
+        if (list == null) return;
+        int from = list.IndexOf(item);
+        int to;
+        if (item.Status == TodoStatus.Done)
+        {
+            // 아래에 아직 안 끝난 일이 있을 때만 맨 아래로
+            if (!list.Skip(from + 1).Any(i => i.Status != TodoStatus.Done)) return;
+            to = list.Count - 1;
+        }
+        else
+        {
+            // 위에 끝낸 일이 있으면 그 끝낸 일들 바로 위로
+            int firstDone = -1;
+            for (int i = 0; i < from; i++)
+                if (list[i].Status == TodoStatus.Done) { firstDone = i; break; }
+            if (firstDone < 0) return;
+            to = firstDone;
+        }
+        list.Move(from, to);   // 이 날 할 일은 CollectionChanged -> 저장, 이어진 일은 보여주는 순서만
     }
 
     // 상태 버튼 누른 느낌: 살짝 줄었다가 튕기듯 원래 크기로
@@ -479,6 +539,126 @@ public partial class DayPanel : UserControl
         Items.Move(from, to);   // CollectionChanged -> Commit 으로 저장됨
     }
 
+    // ---------- 끌어서 순서 바꾸기 (이 날 할 일만) ----------
+    // 카드의 입력칸/버튼이 아닌 곳(왼쪽 손잡이, 상태 줄, 메모 글자, 여백)을 잡고 위아래로 끌면 놓일 자리에 노란 선이 보임.
+    // 이어진 일은 원래 날짜의 순서를 따르므로 못 옮김. 키보드로는 입력 중 Alt+↑↓
+    private TodoItem? _dragItem;
+    private FrameworkElement? _dragCard;
+    private Point _dragStart;
+    private bool _dragging;
+    private int _dropIndex = -1;
+
+    private void Card_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragItem = null;
+        if (sender is not FrameworkElement { DataContext: TodoItem item } card || !Items.Contains(item)) return;
+        if (IsInteractive(e.OriginalSource as DependencyObject, card)) return;
+        _dragItem = item;
+        _dragCard = card;
+        _dragStart = e.GetPosition(ListStack);
+    }
+
+    // 입력칸이나 버튼 위에서 누른 건 끌기가 아님 (글자 선택, 버튼 누르기)
+    private static bool IsInteractive(DependencyObject? d, DependencyObject stop)
+    {
+        while (d != null && d != stop)
+        {
+            if (d is TextBoxBase or ButtonBase) return true;
+            d = d is Visual ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+        }
+        return false;
+    }
+
+    private void ListStack_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_dragItem == null) return;
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            if (_dragging) EndDrag(apply: false);
+            _dragItem = null;
+            return;
+        }
+
+        if (!_dragging)
+        {
+            var p = e.GetPosition(ListStack);
+            if (Math.Abs(p.Y - _dragStart.Y) < 5 && Math.Abs(p.X - _dragStart.X) < 5) return;
+            _dragging = true;
+            ListStack.CaptureMouse();
+            if (_dragCard != null) _dragCard.Opacity = 0.45;
+            Cursor = Cursors.SizeNS;
+        }
+
+        UpdateDrop(e.GetPosition(DragLayer));
+
+        // 목록 위/아래 끝에 가까우면 천천히 스크롤
+        double y = e.GetPosition(ListScroll).Y;
+        if (y < 28) ListScroll.ScrollToVerticalOffset(ListScroll.VerticalOffset - 8);
+        else if (y > ListScroll.ActualHeight - 28) ListScroll.ScrollToVerticalOffset(ListScroll.VerticalOffset + 8);
+        e.Handled = true;
+    }
+
+    private void ListStack_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_dragging)
+        {
+            EndDrag(apply: true);
+            e.Handled = true;   // 끈 뒤에 상태 줄/메모의 "눌러서 펼치기"가 같이 일어나지 않게
+        }
+        _dragItem = null;
+    }
+
+    // 마우스 위치로 놓일 자리 계산: 카드 가운데보다 위면 그 카드 앞
+    private void UpdateDrop(Point p)
+    {
+        int index = Items.Count;
+        Rect? anchor = null;
+        bool before = false;
+        for (int i = 0; i < Items.Count; i++)
+        {
+            if (OwnList.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement c) continue;
+            var r = c.TransformToVisual(DragLayer).TransformBounds(new Rect(c.RenderSize));
+            anchor = r;
+            if (p.Y < r.Top + (r.Height - 5) / 2) { index = i; before = true; break; }
+        }
+
+        _dropIndex = index;
+        int from = _dragItem == null ? -1 : Items.IndexOf(_dragItem);
+        if (anchor is not Rect a || index == from || index == from + 1)
+        {
+            DropLine.Visibility = Visibility.Collapsed;   // 제자리
+            return;
+        }
+        // 카드 사이 간격(5px) 가운데에 선
+        double lineY = before ? a.Top - 3.5 : a.Bottom - 3.5;
+        Canvas.SetLeft(DropLine, a.Left + 8);
+        Canvas.SetTop(DropLine, lineY);
+        DropLine.Width = Math.Max(0, a.Width - 16);
+        DropLine.Visibility = Visibility.Visible;
+    }
+
+    private void EndDrag(bool apply)
+    {
+        _dragging = false;
+        if (ListStack.IsMouseCaptured) ListStack.ReleaseMouseCapture();
+        _dragCard?.ClearValue(OpacityProperty);
+        ClearValue(CursorProperty);
+        DropLine.Visibility = Visibility.Collapsed;
+        if (apply && _dragItem != null) ApplyDrop(_dragItem, _dropIndex);
+        _dragCard = null;
+        _dropIndex = -1;
+    }
+
+    // dropIndex: 옮기기 전 목록 기준 "이 번호 카드 앞" (Count면 맨 끝)
+    private void ApplyDrop(TodoItem item, int dropIndex)
+    {
+        int from = Items.IndexOf(item);
+        if (from < 0 || dropIndex < 0) return;
+        int to = dropIndex > from ? dropIndex - 1 : dropIndex;
+        to = Math.Clamp(to, 0, Items.Count - 1);
+        if (to != from) Items.Move(from, to);   // CollectionChanged -> 저장
+    }
+
     // ---------- 점검(스냅샷) 모드용 ----------
 
     public void SetExpanded(int index, bool expanded)
@@ -502,7 +682,12 @@ public partial class DayPanel : UserControl
     {
         item.MoveNext();
         Commit();
+        SchedulePlacement(item);
     }
+
+    public IReadOnlyList<TodoItem> OwnItemsForTest => Items;
+    public void FlushPlacementForTest() => FlushPlacement();
+    public void DropForTest(TodoItem item, int dropIndex) => ApplyDrop(item, dropIndex);
 
     public void DeleteForTest(TodoItem item) => RemoveCard(item, showUndo: true);
 }

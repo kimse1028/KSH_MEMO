@@ -31,7 +31,8 @@
         <DataTemplate x:Key="TodoCardTemplate" DataType="{x:Type m:TodoItem}">
             <Border x:Name="Card" Margin="0,0,0,5" CornerRadius="10" Padding="12,8,8,8"
                     Background="{StaticResource SurfaceBrush}"
-                    BorderBrush="Transparent" BorderThickness="1">
+                    BorderBrush="Transparent" BorderThickness="1"
+                    PreviewMouseLeftButtonDown="Card_PreviewMouseLeftButtonDown">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -44,6 +45,22 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
+
+                    <!-- 끌어서 순서 바꾸기 손잡이: 카드 왼쪽 여백에 점 6개 (이 날 할 일만, 마우스 올리면 보임).
+                         손잡이뿐 아니라 카드의 글자 입력칸/버튼이 아닌 곳은 어디든 잡고 끌 수 있음 -->
+                    <Canvas Grid.RowSpan="3" Width="0" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <UniformGrid x:Name="Grip" Canvas.Left="-9" Canvas.Top="-5" Width="5" Height="10"
+                                     Rows="3" Columns="2" Visibility="Hidden" IsHitTestVisible="False">
+                            <UniformGrid.Resources>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Width" Value="2"/>
+                                    <Setter Property="Height" Value="2"/>
+                                    <Setter Property="Fill" Value="{StaticResource MutedBrush}"/>
+                                </Style>
+                            </UniformGrid.Resources>
+                            <Ellipse/><Ellipse/><Ellipse/><Ellipse/><Ellipse/><Ellipse/>
+                        </UniformGrid>
+                    </Canvas>
 
                     <!-- 제목 + 상태 줄 -->
                     <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,4,0">
@@ -146,10 +163,9 @@
                     <Setter TargetName="ExpandButton" Property="Visibility" Value="Visible"/>
                 </Trigger>
 
-                <!-- 작업중: 노란 바탕/테두리, 버튼 노랑 ■ -->
+                <!-- 작업중: 버튼 노랑 ■ + 상태 글자 노랑. 카드 바탕/테두리는 다른 카드와 같게
+                     v1.9: 노란 바탕(AccentSoft) + 노란 테두리(AccentLine) -> 작업중이 여러 개면 패널 전체가 노래져 산만 -->
                 <DataTrigger Binding="{Binding Status}" Value="{x:Static m:TodoStatus.InProgress}">
-                    <Setter TargetName="Card" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                    <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource AccentLineBrush}"/>
                     <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource AccentBrush}"/>
                     <Setter TargetName="StatusButton" Property="Background" Value="{StaticResource AccentBrush}"/>
                     <Setter TargetName="StatusButton" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
@@ -192,6 +208,13 @@
                 <DataTrigger Binding="{Binding IsCarried}" Value="True">
                     <Setter TargetName="CarryBadge" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsMouseOver, ElementName=Card}" Value="True"/>
+                        <Condition Binding="{Binding IsCarried}" Value="False"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter TargetName="Grip" Property="Visibility" Value="Visible"/>
+                </MultiDataTrigger>
                 <!-- 펼쳤는데 메모가 비었으면 안내 글자 -->
                 <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
@@ -224,7 +247,8 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Style="{StaticResource IconButton}" Content="&#xE76B;" ToolTip="전날 (←)" Click="PrevDay_Click"/>
                     <Button Style="{StaticResource IconButton}" Content="&#xE76C;" ToolTip="다음날 (→)" Click="NextDay_Click"/>
-                    <Button Style="{StaticResource AccentButton}" Content="&#xE710;" Margin="6,0,2,0"
+                    <!-- v1.9: 노란 원(AccentButton) -> 목록 끝 입력줄이 있어서 아이콘만 (노랑은 상태 표시에만) -->
+                    <Button Style="{StaticResource IconButton}" Content="&#xE710;" Margin="2,0,0,0"
                             ToolTip="할 일 추가 (Ctrl+N)" Click="Add_Click"/>
                     <Button Style="{StaticResource IconButton}" Content="&#xE89F;" ToolTip="패널 닫기 (Esc)" Click="Collapse_Click"/>
                 </StackPanel>
@@ -254,6 +278,11 @@
 
         <!-- ===== 목록 ===== -->
         <Grid Grid.Row="1">
+            <!-- 하루(SD): 목록 뒤 오른쪽 아래에 반투명하게. 할 일이 많아지면 카드에 가려짐. 할 일 없는 날엔 숨기고 가운데 안내에 나옴 -->
+            <Image x:Name="Mascot" Source="/Assets/haru-sd-384.png" Width="132"
+                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,4"
+                   Opacity="0.14" IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
+
             <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto" Padding="0,0,2,0"
                           ScrollChanged="ListScroll_ScrollChanged">
                 <StackPanel x:Name="ListStack">
@@ -270,7 +299,8 @@
                     <!-- 이 날 할 일 (이어지는 일이 있을 때만 머리글 표시) -->
                     <TextBlock x:Name="OwnHeader" Text="오늘 할 일" Style="{StaticResource SectionHeader}"
                                Margin="4,8,0,7" Visibility="Collapsed"/>
-                    <ItemsControl ItemsSource="{Binding Items, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    <ItemsControl x:Name="OwnList"
+                                  ItemsSource="{Binding Items, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                   ItemTemplate="{StaticResource TodoCardTemplate}" Focusable="False"/>
 
                     <!-- 바로 입력 줄: 적고 Enter -> 추가, 계속 이어서 입력 가능 (미리 알림 앱 방식)
@@ -299,13 +329,20 @@
             <!-- 빈 상태 -->
             <StackPanel x:Name="EmptyState" VerticalAlignment="Center" HorizontalAlignment="Center"
                         IsHitTestVisible="False" Margin="0,40,0,0">
-                <TextBlock Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="26"
-                           Foreground="{StaticResource WaitingBrush}" HorizontalAlignment="Center"/>
-                <TextBlock Text="할 일이 없음" FontSize="13" Margin="0,10,0,0"
+                <!-- v1.9: 체크 아이콘 (E73E) -->
+                <Image Source="/Assets/haru-sd-384.png" Width="104" Opacity="0.55" HorizontalAlignment="Center"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                <TextBlock Text="할 일이 없음" FontSize="13" Margin="0,14,0,0"
                            Foreground="{StaticResource SecondaryBrush}" HorizontalAlignment="Center"/>
                 <TextBlock Text="위 입력줄에 적고 Enter" FontSize="11" Margin="0,4,0,0"
                            Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
             </StackPanel>
+
+            <!-- 끌어서 순서 바꿀 때 놓일 자리 표시 (얇은 노란 선) -->
+            <Canvas x:Name="DragLayer" IsHitTestVisible="False" ClipToBounds="True">
+                <Border x:Name="DropLine" Height="2" CornerRadius="1" Background="{StaticResource AccentBrush}"
+                        Visibility="Collapsed"/>
+            </Canvas>
 
             <!-- 삭제 되돌리기 알림 (5초) -->
             <Border x:Name="UndoToast" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="0,0,0,2"

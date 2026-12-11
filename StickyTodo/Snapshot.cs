@@ -99,6 +99,22 @@ public static class Snapshot
             w.DayView.Undo();
             if (w.DayView.LastOwnItem != item) throw new InvalidOperationException("되돌리기 후 할 일이 복구 안 됨");
 
+            // 끝낸 일은 묶음 맨 아래로, 대기로 되돌리면 끝낸 일들 위로, 끌어서 순서 바꾸기
+            var own = w.DayView.OwnItemsForTest;
+            var first = own[0];
+            while (first.Status != TodoStatus.Done) w.DayView.CycleForTest(first);
+            w.DayView.FlushPlacementForTest();
+            if (own[own.Count - 1] != first) throw new InvalidOperationException("끝낸 일이 맨 아래로 안 감");
+            w.DayView.CycleForTest(first);   // 종료 -> 대기
+            w.DayView.FlushPlacementForTest();
+            int at = own.ToList().IndexOf(first);
+            if (own.Take(at).Any(i => i.Status == TodoStatus.Done)) throw new InvalidOperationException("대기로 되돌린 일이 끝낸 일 위로 안 옴");
+            var mover = own[own.Count - 1];
+            w.DayView.DropForTest(mover, 0);
+            if (own[0] != mover) throw new InvalidOperationException("끌어서 순서 바꾸기 실패");
+            await Settle();
+            Save(w, dir, "07-reordered.png");
+
             // 달 이동, 패널 닫기
             w.CalView.MoveMonth(1);
             w.CalView.MoveMonth(-1);

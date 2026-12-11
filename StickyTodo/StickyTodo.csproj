@@ -8,14 +8,15 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>StickyTodo</RootNamespace>
     <AssemblyName>StickyTodo</AssemblyName>
-    <!-- exe 파일 아이콘 (탐색기, 바로가기) -->
-    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <!-- exe 파일 아이콘 (탐색기, 바로가기). v2.0: 하루 SD (이전 Assets\app.ico 는 docs/old-icon 으로 옮김) -->
+    <ApplicationIcon>Assets\haru-sd.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- 창/작업표시줄 아이콘과 상단 바 로고로 쓰려고 리소스로 포함 -->
-    <Resource Include="Assets\app.ico" />
-    <Resource Include="Assets\app-512.png" />
+    <!-- 창/작업표시줄 아이콘, 상단 바 로고, 패널의 하루(SD) 그림 -->
+    <Resource Include="Assets\haru-sd.ico" />
+    <Resource Include="Assets\haru-head-32.png" />
+    <Resource Include="Assets\haru-sd-384.png" />
   </ItemGroup>
 
 </Project>

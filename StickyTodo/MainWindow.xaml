@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:StickyTodo.Views"
         Title="StickyTodo"
-        Icon="/Assets/app.ico"
+        Icon="/Assets/haru-sd.ico"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" SizeToContent="WidthAndHeight"
         FontFamily="{StaticResource UiFont}" FontSize="13"
@@ -40,7 +40,8 @@
                 <Grid Grid.Row="0" Height="36" Background="Transparent"
                       MouseLeftButtonDown="TopBar_MouseLeftButtonDown">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                        <Image Source="/Assets/app-512.png" Width="16" Height="16" VerticalAlignment="Center"
+                        <!-- 하루 얼굴 (v1.9: 체크 노트 아이콘 16px) -->
+                        <Image Source="/Assets/haru-head-32.png" Width="20" Height="20" VerticalAlignment="Center"
                                RenderOptions.BitmapScalingMode="HighQuality"/>
                         <TextBlock x:Name="TodayText" Text="" Margin="8,0,0,0" FontSize="12"
                                    Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>

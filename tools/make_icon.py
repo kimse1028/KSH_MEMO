@@ -1,3 +1,4 @@
+# 옛 앱 아이콘(체크 노트) 생성기. v2.0부터 앱 아이콘은 하루 SD (StickyTodo/Assets/haru-sd.ico), 옛 결과물은 docs/old-icon
 # 앱 아이콘 생성 스크립트 (Pillow 필요)
 # 사용: python tools/make_icon.py StickyTodo/Assets/app.ico StickyTodo/Assets/app-512.png preview.png
 import sys
