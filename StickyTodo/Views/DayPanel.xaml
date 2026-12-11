@@ -215,7 +215,8 @@
         </Grid.RowDefinitions>
 
         <!-- ===== 머리 ===== -->
-        <StackPanel Grid.Row="0" Margin="4,0,0,12">
+        <StackPanel Grid.Row="0" Margin="4,0,0,12" Background="Transparent"
+                    MouseLeftButtonDown="Header_MouseLeftButtonDown">
             <Grid>
                 <!-- "12월 11일" (제목) -->
                 <TextBlock x:Name="DateText" Text="12월 11일" FontSize="20" FontWeight="Bold"

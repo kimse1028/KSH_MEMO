@@ -37,7 +37,8 @@
         </Grid.RowDefinitions>
 
         <!-- 머리: "12월 2026"  ‹ 오늘 › -->
-        <Grid Grid.Row="0" Margin="4,0,0,12">
+        <Grid Grid.Row="0" Margin="4,0,0,12" Background="Transparent"
+              MouseLeftButtonDown="Header_MouseLeftButtonDown">
             <TextBlock VerticalAlignment="Center">
                 <Run x:Name="MonthRun" Text="12월" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
                 <Run x:Name="YearRun" Text=" 2026" FontSize="20" Foreground="{StaticResource MutedBrush}"/>

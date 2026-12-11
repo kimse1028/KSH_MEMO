@@ -34,6 +34,8 @@ public partial class DayPanel : UserControl
     public event Action? CollapseRequested;
     public event Action<int>? DayNavigateRequested;   // -1 전날, +1 다음날
 
+    public bool CanUndo => _undo != null;   // 되돌리기 알림이 떠 있는 동안 (Ctrl+Z)
+
     public DayPanel()
     {
         InitializeComponent();
@@ -261,6 +263,12 @@ public partial class DayPanel : UserControl
     }
 
     // ---------- 머리 버튼 ----------
+
+    // 머리(날짜 줄) 빈 곳을 잡고 끌면 창 이동
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (Window.GetWindow(this) is MainWindow w) w.BeginDrag(e);
+    }
 
     private void PrevDay_Click(object sender, RoutedEventArgs e) => DayNavigateRequested?.Invoke(-1);
     private void NextDay_Click(object sender, RoutedEventArgs e) => DayNavigateRequested?.Invoke(1);

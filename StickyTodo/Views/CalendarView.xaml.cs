@@ -400,10 +400,27 @@ public partial class CalendarView : UserControl
     private void Next_Click(object sender, RoutedEventArgs e) => MoveMonth(1);
     private void Today_Click(object sender, RoutedEventArgs e) => ShowMonthOf(_today);
 
+    // 휠: 한 칸(120)마다 한 달. 터치패드는 작은 값을 연달아 보내므로 모아서 세고,
+    // 넘긴 직후 0.25초는 무시해서 한 번 쓸었는데 몇 달씩 휙 넘어가지 않게
+    // v1.8: 휠 이벤트마다 한 달씩 -> 터치패드에서 여러 달이 튐
+    private int _wheelAccum;
+    private DateTime _lastWheelMove = DateTime.MinValue;
+
     private void UserControl_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        MoveMonth(e.Delta > 0 ? -1 : 1);
         e.Handled = true;
+        if ((DateTime.Now - _lastWheelMove).TotalMilliseconds < 250) { _wheelAccum = 0; return; }
+        _wheelAccum += e.Delta;
+        if (Math.Abs(_wheelAccum) < 120) return;
+        MoveMonth(_wheelAccum > 0 ? -1 : 1);
+        _wheelAccum = 0;
+        _lastWheelMove = DateTime.Now;
+    }
+
+    // 머리("12월 2026" 줄) 빈 곳을 잡고 끌면 창 이동
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (Window.GetWindow(this) is MainWindow w) w.BeginDrag(e);
     }
 
     private void Day_Click(object sender, RoutedEventArgs e)

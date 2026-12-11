@@ -167,6 +167,9 @@ public partial class MainWindow : Window
                 case Key.OemPlus or Key.Add: Zoom(1); e.Handled = true; return;
                 case Key.OemMinus or Key.Subtract: Zoom(-1); e.Handled = true; return;
                 case Key.D0 or Key.NumPad0: ResetZoom(); e.Handled = true; return;
+                // 방금 지운 할 일 되돌리기 (입력칸 안에서는 글자 되돌리기가 우선)
+                case Key.Z when DayView.CanUndo && Keyboard.FocusedElement is not TextBoxBase:
+                    DayView.Undo(); e.Handled = true; return;
             }
         }
 
@@ -204,9 +207,9 @@ public partial class MainWindow : Window
 
     private void Calendar_DateClicked(DateOnly date)
     {
-        // 열려 있는 날짜를 또 누르면 접음
-        if (_panelOpen && DayView.Date == date) ClosePanel();
-        else ShowDay(date);
+        // 같은 날짜를 또 눌러도 그대로 둠 (접기는 패널의 접기 버튼이나 Esc)
+        // v1.8: 열린 날짜를 또 누르면 접음 -> 날짜를 두 번 누르면(더블클릭) 열렸다 바로 닫힘
+        ShowDay(date);
     }
 
     public void ShowDay(DateOnly date)
@@ -271,9 +274,14 @@ public partial class MainWindow : Window
 
     // ---------- 상단 바 ----------
 
-    private void TopBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void TopBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => BeginDrag(e);
+
+    // 창 옮기기: 상단 바, 달력 머리("12월 2026" 줄), 패널 머리(날짜 줄)의 빈 곳을 잡고 끌기
+    // v1.8: 상단 바(36px)에서만 -> 창이 커져서 잡을 곳이 좁게 느껴짐
+    public void BeginDrag(MouseButtonEventArgs e)
     {
         if (e.ButtonState != MouseButtonState.Pressed) return;
+        e.Handled = true;
         DragMove();
         _shiftedLeft = 0; // 사용자가 직접 옮겼으면 자동으로 밀었던 건 잊음
         SaveWindowState();
