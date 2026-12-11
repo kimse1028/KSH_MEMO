@@ -6,20 +6,25 @@
         Icon="/Assets/app.ico"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" SizeToContent="WidthAndHeight"
-        FontFamily="Malgun Gothic" FontSize="13"
+        FontFamily="{StaticResource UiFont}" FontSize="13"
+        TextOptions.TextFormattingMode="Display"
+        UseLayoutRounding="True"
         Loaded="Window_Loaded"
-        Closing="Window_Closing">
+        Closing="Window_Closing"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <!-- TextFormattingMode=Display: 작은 글자를 픽셀에 맞춰 선명하게 (기본값 Ideal은 흐릿함)
+         UseLayoutRounding: 선/테두리가 반 픽셀에 걸려 번지는 것 방지 -->
 
-    <!-- 바깥 여백 12 = 그림자 들어갈 자리 -->
-    <Grid Margin="12">
-        <!-- 그림자 전용 바탕 (글자에 그림자 효과가 번지지 않게 내용과 분리) -->
-        <Border CornerRadius="14" Background="{StaticResource BgBrush}">
+    <!-- 바깥 여백 16 = 그림자 자리 (v1.3: 12에 BlurRadius 18이라 그림자가 잘렸음) -->
+    <Grid Margin="16">
+        <!-- 그림자 전용 바탕 (글자에 그림자가 번지지 않게 내용과 분리) -->
+        <Border CornerRadius="16" Background="{StaticResource BgBrush}">
             <Border.Effect>
-                <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.45" Color="Black"/>
+                <DropShadowEffect BlurRadius="24" ShadowDepth="6" Direction="270" Opacity="0.38" Color="Black"/>
             </Border.Effect>
         </Border>
 
-        <Border CornerRadius="14" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+        <Border CornerRadius="16" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -27,31 +32,33 @@
                 </Grid.RowDefinitions>
 
                 <!-- 상단 바: 잡고 끌면 위젯 이동 -->
-                <Grid Grid.Row="0" Height="34" Background="Transparent"
+                <Grid Grid.Row="0" Height="36" Background="Transparent"
                       MouseLeftButtonDown="TopBar_MouseLeftButtonDown">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                        <!-- v4: <Ellipse Width="7" Height="7" Fill="{StaticResource AccentBrush}"/> -> 앱 아이콘으로 교체 -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                         <Image Source="/Assets/app-512.png" Width="16" Height="16" VerticalAlignment="Center"
                                RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <TextBlock x:Name="TodayText" Text="" Margin="7,0,0,0" FontSize="11"
+                        <TextBlock x:Name="TodayText" Text="" Margin="8,0,0,0" FontSize="12"
                                    Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,8,0">
-                        <Button x:Name="PinButton" Style="{StaticResource IconButton}" Content="📌" FontSize="11"
-                                Opacity="0.45" ToolTip="항상 위에 표시" Click="Pin_Click"/>
-                        <Button Style="{StaticResource IconButton}" Content="—" FontSize="11"
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <!-- 아이콘: E718 핀 / E840 고정됨, E921 최소화, E8BB 닫기 -->
+                        <Button x:Name="PinButton" Style="{StaticResource IconButton}" Content="&#xE718;"
+                                FontSize="11" ToolTip="항상 위에 표시" Click="Pin_Click"/>
+                        <Button Style="{StaticResource IconButton}" Content="&#xE921;" FontSize="10"
                                 ToolTip="최소화" Click="Minimize_Click"/>
-                        <Button Style="{StaticResource IconButton}" Content="✕" FontSize="11"
+                        <Button Style="{StaticResource CloseButton}" Content="&#xE8BB;" FontSize="10"
                                 ToolTip="닫기" Click="Close_Click"/>
                     </StackPanel>
                 </Grid>
 
                 <!-- 본문: 달력 | 구분선 | 할 일 패널 -->
                 <StackPanel Grid.Row="1" Orientation="Horizontal">
-                    <v:CalendarView x:Name="CalView"/>
-                    <Border x:Name="Divider" Width="1" Margin="0,4,0,16" Background="{StaticResource LineBrush}"
+                    <v:CalendarView x:Name="CalView" VerticalAlignment="Top"/>
+                    <Border x:Name="Divider" Width="1" Margin="0,8,0,20" Background="{StaticResource LineBrush}"
                             Visibility="Collapsed"/>
-                    <v:DayPanel x:Name="DayView" Visibility="Collapsed"/>
+                    <!-- 패널 높이 = 달력 높이 (할 일이 많아도 창이 늘어나지 않고 패널 안에서 스크롤) -->
+                    <v:DayPanel x:Name="DayView" Visibility="Collapsed" VerticalAlignment="Top"
+                                Height="{Binding ActualHeight, ElementName=CalView}"/>
                 </StackPanel>
             </Grid>
         </Border>

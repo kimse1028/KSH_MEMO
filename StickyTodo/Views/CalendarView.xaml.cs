@@ -2,20 +2,23 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using StickyTodo.Models;
 using StickyTodo.Services;
 
 namespace StickyTodo.Views;
 
-// 왼쪽 월간 달력. 할 일은 시작한 날부터 끝난 날(안 끝났으면 오늘)까지 가로 막대로 이어서 그림.
+// 왼쪽 월간 달력. 할 일은 시작한 날 점 -> 끝난 날(안 끝났으면 오늘) 점까지 얇은 선으로 이어서 그림.
 // 날짜를 누르면 DateClicked 이벤트를 MainWindow로 보냄
 public partial class CalendarView : UserControl
 {
     private const int MaxLanes = 3;          // 칸 하나에 쌓이는 선 줄 수. 넘치면 "+n"
-    private const double NumberRow = 33;     // 날짜 숫자 줄 높이
-    private const double LaneRow = 9;        // 선 한 줄 높이
-    // v1.2.0: 제목 글자가 들어간 12px 막대 -> 너무 투박하다는 피드백. 얇은 선 + 점 타임라인으로 변경
+    private const double NumberRow = 34;     // 날짜 숫자 줄 높이
+    private const double LaneRow = 8;        // 선 한 줄 높이
+    // v1.2.0: 제목 글자가 들어간 12px 막대 -> 투박하다는 피드백. v1.3부터 얇은 선 + 점 타임라인
 
     private DateOnly _month;        // 보고 있는 달의 1일
     private DateOnly _today;
@@ -60,8 +63,23 @@ public partial class CalendarView : UserControl
 
     public void ShowMonthOf(DateOnly date)
     {
-        _month = new DateOnly(date.Year, date.Month, 1);
+        var target = new DateOnly(date.Year, date.Month, 1);
+        int direction = target.CompareTo(_month);
+        _month = target;
         Render();
+        if (direction != 0) AnimateMonth(direction);
+    }
+
+    public void MoveMonth(int delta) => ShowMonthOf(_month.AddMonths(delta));
+
+    // 달 넘김: 넘기는 방향에서 살짝 밀려 들어오며 나타남 (아래 달은 아래에서, 위 달은 위에서)
+    private void AnimateMonth(int direction)
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(200);
+        WeeksShift.BeginAnimation(TranslateTransform.YProperty,
+            new DoubleAnimation(direction > 0 ? 14 : -14, 0, duration) { EasingFunction = ease });
+        WeeksHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, 1, duration));
     }
 
     // ---------- 그리기 ----------
@@ -69,12 +87,16 @@ public partial class CalendarView : UserControl
     // 할 일 하나가 달력에서 차지하는 기간
     private record TodoSpan(TodoItem Item, DateOnly Start, DateOnly End, int Order);
 
-    // 막대 한 조각 (주 하나 안에서)
+    // 선 한 조각 (주 하나 안에서)
     private record Segment(TodoSpan Span, int Col, int Length, bool OpenLeft, bool OpenRight);
 
     private void Render()
     {
-        MonthText.Text = $"{_month.Year}년 {_month.Month}월";
+        MonthRun.Text = $"{_month.Month}월";
+        YearRun.Text = $" {_month.Year}";
+        // 이번 달을 보고 있으면 "오늘" 버튼은 흐리게 (눌러도 변화 없음을 미리 알려줌)
+        TodayButton.Opacity = _month.Year == _today.Year && _month.Month == _today.Month ? 0.55 : 1;
+
         var spans = BuildSpans();
 
         // 첫 칸 = 1일이 있는 주의 일요일
@@ -118,7 +140,7 @@ public partial class CalendarView : UserControl
         for (int l = 0; l < MaxLanes; l++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(LaneRow) });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        // 이 주에 걸치는 막대 조각
+        // 이 주에 걸치는 선 조각
         var segments = spans
             .Where(s => s.Start <= weekEnd && s.End >= weekStart)
             .Select(s =>
@@ -157,67 +179,69 @@ public partial class CalendarView : UserControl
         // 2) 선 (클릭은 아래 날짜 칸으로 통과)
         foreach (var (seg, lane) in placed)
         {
-            var bar = BuildTrack(seg);
-            Grid.SetRow(bar, lane + 1);
-            Grid.SetColumn(bar, seg.Col);
-            Grid.SetColumnSpan(bar, seg.Length);
-            grid.Children.Add(bar);
+            var track = BuildTrack(seg);
+            Grid.SetRow(track, lane + 1);
+            Grid.SetColumn(track, seg.Col);
+            Grid.SetColumnSpan(track, seg.Length);
+            grid.Children.Add(track);
         }
         return grid;
     }
 
+    // 날짜 칸. 애플 캘린더 방식:
+    //  - 선택한 날: 노란 원 + 진한 글자
+    //  - 오늘(선택 안 됨): 노란 굵은 글자
+    // v1.3: 오늘=노란 원, 선택=노란 테두리 칸 -> 두 표시가 겹치고 선과 테두리가 부딪혀 지저분했음
     private Button BuildDayCell(DateOnly date, int hiddenCount, List<TodoSpan> spans)
     {
         bool isToday = date == _today;
         bool isSelected = date == _selected;
         bool inMonth = date.Month == _month.Month;
 
-        var numberBrush = isToday ? Res("OnAccentBrush")
+        Brush numberBrush = isSelected ? Res("OnAccentBrush")
+            : isToday ? Res("AccentBrush")
             : date.DayOfWeek == DayOfWeek.Sunday ? Res("SunBrush")
             : date.DayOfWeek == DayOfWeek.Saturday ? Res("SatBrush")
             : Res("TextBrush");
 
         var badge = new Border
         {
-            Width = 23, Height = 23, CornerRadius = new CornerRadius(11.5),
+            Width = 26, Height = 26, CornerRadius = new CornerRadius(13),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 2, 0, 0),
-            Background = isToday ? Res("AccentBrush") : Brushes.Transparent,
-            Opacity = inMonth ? 1 : 0.35,
+            Margin = new Thickness(0, 4, 0, 0),
+            Background = isSelected ? Res("AccentBrush") : Brushes.Transparent,
+            Opacity = inMonth || isSelected ? 1 : 0.3,
             Child = new TextBlock
             {
-                Text = date.Day.ToString(), FontSize = 12.5, Foreground = numberBrush,
-                FontWeight = isToday ? FontWeights.Bold : FontWeights.Normal,
+                Text = date.Day.ToString(), FontSize = 13, Foreground = numberBrush,
+                FontWeight = isToday || isSelected ? FontWeights.Bold : FontWeights.Normal,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
             }
         };
 
-        var content = new Grid();
+        var content = new Grid { Background = Brushes.Transparent };
         content.Children.Add(badge);
         if (hiddenCount > 0)
         {
-            // 선이 3줄 넘게 겹치면 숨긴 개수 표시
+            // 선이 3줄 넘게 겹치면 숨긴 개수 표시 (칸 오른쪽 아래)
             content.Children.Add(new TextBlock
             {
-                Text = $"+{hiddenCount}", FontSize = 9.5, Foreground = Res("MutedBrush"),
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 6, 5, 0)
+                Text = $"+{hiddenCount}", FontSize = 10, Foreground = Res("MutedBrush"),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, 5, 2)
             });
         }
 
-        var cell = new Border
-        {
-            CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.2),
-            Background = isSelected ? Res("AccentSoftBrush") : Brushes.Transparent,
-            BorderBrush = isSelected ? Res("AccentBrush") : Brushes.Transparent,
-            Child = content
-        };
-
-        var button = new Button { Style = (Style)FindResource("DayCellButton"), Content = cell, Tag = date };
+        var button = new Button { Style = (Style)FindResource("DayCellButton"), Content = content, Tag = date };
 
         // 마우스 올리면 그날 할 일 목록
         var dayItems = spans.Where(sp => sp.Start <= date && sp.End >= date).OrderBy(sp => sp.Order).ToList();
-        if (dayItems.Count > 0) button.ToolTip = BuildDayTooltip(date, dayItems);
+        if (dayItems.Count > 0)
+        {
+            button.ToolTip = BuildDayTooltip(date, dayItems);
+            ToolTipService.SetInitialShowDelay(button, 350);
+            ToolTipService.SetPlacement(button, System.Windows.Controls.Primitives.PlacementMode.Bottom);
+        }
         button.Click += Day_Click;
         return button;
     }
@@ -228,17 +252,12 @@ public partial class CalendarView : UserControl
     private Grid BuildTrack(Segment seg)
     {
         var item = seg.Span.Item;
-        var color = item.Status switch
-        {
-            TodoStatus.InProgress => Res("AccentBrush"),
-            TodoStatus.Done => Res("DoneBrush"),
-            _ => Res("MutedBrush")
-        };
+        var color = StatusBrush(item.Status);
         double opacity = item.Status switch
         {
             TodoStatus.InProgress => 1.0,
-            TodoStatus.Done => 0.55,
-            _ => 0.7
+            TodoStatus.Done => 0.5,
+            _ => 0.75
         };
 
         int halves = seg.Length * 2;
@@ -270,69 +289,63 @@ public partial class CalendarView : UserControl
 
     private static void AddDot(Grid track, int column, Brush color, double size, bool glow)
     {
-        var dot = new System.Windows.Shapes.Ellipse
+        var dot = new Ellipse
         {
             Width = size, Height = size, Fill = color,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
         };
         if (glow && color is SolidColorBrush sc)
-            dot.Effect = new System.Windows.Media.Effects.DropShadowEffect
-            {
-                Color = sc.Color, BlurRadius = 8, ShadowDepth = 0, Opacity = 0.9
-            };
+            dot.Effect = new DropShadowEffect { Color = sc.Color, BlurRadius = 8, ShadowDepth = 0, Opacity = 0.9 };
         Grid.SetColumn(dot, column);
         Grid.SetColumnSpan(dot, 2);   // 칸 하나(반칸 2개) 가운데
         track.Children.Add(dot);
     }
 
-    // 날짜 칸 툴팁: "12월 11일" + 할 일 목록 (상태 색 점 + 제목)
+    // 날짜 칸 툴팁: "12월 11일 금요일" + 할 일 목록 (상태 색 점 + 제목)
     private object BuildDayTooltip(DateOnly date, List<TodoSpan> items)
     {
-        var panel = new StackPanel { MaxWidth = 260 };
+        var panel = new StackPanel { MaxWidth = 280 };
         panel.Children.Add(new TextBlock
         {
-            Text = $"{date.Month}월 {date.Day}일", FontWeight = FontWeights.SemiBold,
-            Foreground = Res("TextBrush"), Margin = new Thickness(0, 0, 0, 4)
+            Text = date.ToString("M월 d일 dddd", System.Globalization.CultureInfo.GetCultureInfo("ko-KR")),
+            FontWeight = FontWeights.Bold, FontSize = 12,
+            Foreground = Res("TextBrush"), Margin = new Thickness(0, 0, 0, 6)
         });
         foreach (var sp in items)
         {
-            var color = sp.Item.Status switch
+            bool done = sp.Item.Status == TodoStatus.Done;
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };
+            row.Children.Add(new Ellipse
             {
-                TodoStatus.InProgress => Res("AccentBrush"),
-                TodoStatus.Done => Res("DoneBrush"),
-                _ => Res("MutedBrush")
-            };
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1) };
-            row.Children.Add(new System.Windows.Shapes.Ellipse
-            {
-                Width = 6, Height = 6, Fill = color, VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 7, 0)
+                Width = 6, Height = 6, Fill = StatusBrush(sp.Item.Status), VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0), Opacity = done ? 0.6 : 1
             });
             row.Children.Add(new TextBlock
             {
-                Text = sp.Item.Title, Foreground = Res("TextBrush"), FontSize = 12,
-                TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 240,
-                TextDecorations = sp.Item.Status == TodoStatus.Done ? TextDecorations.Strikethrough : null
+                Text = sp.Item.Title, FontSize = 12, MaxWidth = 250,
+                Foreground = done ? Res("MutedBrush") : Res("TextBrush"),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextDecorations = done ? TextDecorations.Strikethrough : null
             });
             panel.Children.Add(row);
         }
         return panel;
     }
 
-    private Brush Res(string key) => (Brush)FindResource(key);
+    private Brush StatusBrush(TodoStatus status) => status switch
+    {
+        TodoStatus.InProgress => Res("AccentBrush"),
+        TodoStatus.Done => Res("DoneBrush"),
+        _ => Res("MutedBrush")
+    };
 
+    private Brush Res(string key) => (Brush)FindResource(key);
 
     // ---------- 달 이동 ----------
 
     private void Prev_Click(object sender, RoutedEventArgs e) => MoveMonth(-1);
     private void Next_Click(object sender, RoutedEventArgs e) => MoveMonth(1);
     private void Today_Click(object sender, RoutedEventArgs e) => ShowMonthOf(_today);
-
-    private void MoveMonth(int delta)
-    {
-        _month = _month.AddMonths(delta);
-        Render();
-    }
 
     private void UserControl_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {

@@ -16,7 +16,8 @@ public static class TodoStore
         Converters = { new JsonStringEnumConverter() }
     };
 
-    public static string FolderPath { get; } =
+    // 점검(스냅샷) 모드에서는 임시 폴더로 바꿔서 실제 데이터를 건드리지 않음
+    public static string FolderPath { get; set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StickyTodo");
 
     public static string FilePath => Path.Combine(FolderPath, "data.json");
@@ -76,14 +77,31 @@ public static class TodoStore
     }
 
     // 어느 날짜에 있든 그 항목 삭제
-    public static void RemoveItem(TodoItem item)
+    // 반환: 지운 자리 (되돌리기용)
+    public static (DateOnly Date, int Index)? RemoveItem(TodoItem item)
     {
         foreach (var key in Data.Days.Keys.ToList())
         {
             var items = Data.Days[key].Items;
-            if (items.Remove(item) && items.Count == 0) Data.Days.Remove(key);
+            int index = items.IndexOf(item);
+            if (index < 0) continue;
+            items.RemoveAt(index);
+            if (items.Count == 0) Data.Days.Remove(key);
+            if (DateOnly.TryParseExact(key, "yyyy-MM-dd", out var d)) return (d, index);
         }
+        return null;
     }
+
+    // 지운 자리에 다시 넣기 (되돌리기)
+    public static void InsertItem(DateOnly date, int index, TodoItem item)
+    {
+        var list = GetItems(date).ToList();
+        list.Insert(Math.Clamp(index, 0, list.Count), item);
+        SetItems(date, list);
+    }
+
+    // 점검(스냅샷) 모드에서 예시 데이터로 바꿔 넣을 때만 씀
+    public static void ReplaceData(AppData data) => Data = data;
 
     public static void Load()
     {

@@ -1,9 +1,12 @@
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using StickyTodo.Services;
 
 namespace StickyTodo;
@@ -11,8 +14,12 @@ namespace StickyTodo;
 // 위젯 창 하나. 왼쪽 달력, 날짜 누르면 오른쪽으로 할 일 패널이 펼쳐짐
 public partial class MainWindow : Window
 {
+    private static readonly CultureInfo Ko = CultureInfo.GetCultureInfo("ko-KR");
+
     private bool _panelOpen;
     private double _shiftedLeft;   // 화면 오른쪽 끝이라 패널 펼칠 때 왼쪽으로 민 거리. 접을 때 되돌림
+
+    public bool IsPanelOpen => _panelOpen;
 
     public MainWindow()
     {
@@ -29,27 +36,27 @@ public partial class MainWindow : Window
         else
         {
             // 처음 실행: 화면 오른쪽 위
-            Left = SystemParameters.WorkArea.Right - 500; // v5: 380 (달력 키움)
-            Top = SystemParameters.WorkArea.Top + 30;
+            Left = SystemParameters.WorkArea.Right - 520;
+            Top = SystemParameters.WorkArea.Top + 24;
         }
 
-        TodayText.Text = DateTime.Today.ToString("M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR"));
+        UpdateTodayText();
 
         CalView.DateClicked += Calendar_DateClicked;
         CalView.TodayChanged += CalView_TodayChanged;
         DayView.CollapseRequested += ClosePanel;
         DayView.DayNavigateRequested += delta => ShowDay(DayView.Date.AddDays(delta));
-
-        // Ctrl+N: 할 일 추가 (패널 닫혀 있으면 선택 날짜/오늘 패널 열고 추가)
-        InputBindings.Add(new KeyBinding(new RelayCommand(() =>
-        {
-            if (!_panelOpen) ShowDay(CalView.SelectedDate ?? CalView.Today);
-            DayView.AddNewItem();
-        }), Key.N, ModifierKeys.Control));
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        // 화면 캡처/점검 모드 (CI 전용, 실제 데이터는 건드리지 않음)
+        if (App.SnapshotDir is { } dir)
+        {
+            _ = Snapshot.RunAsync(this, dir);
+            return;
+        }
+
         // 지난번에 패널 열어둔 채 껐으면 오늘 패널 열고 시작
         if (TodoStore.Data.PanelOpen) ShowDay(CalView.Today);
     }
@@ -62,12 +69,56 @@ public partial class MainWindow : Window
             && top < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 80;
     }
 
+    private void UpdateTodayText()
+        => TodayText.Text = DateTime.Today.ToString("M월 d일 dddd", Ko);
+
+    // ---------- 키보드 ----------
+    //  ← →        전날 / 다음날 (패널 닫혀 있으면 오늘부터 열기)
+    //  ↑ ↓        한 주 앞 / 뒤
+    //  PgUp PgDn  이전 달 / 다음 달
+    //  T          오늘
+    //  Enter      선택한 날짜 패널 열기
+    //  Esc        패널 닫기
+    //  Ctrl+N     새 할 일 입력 (어디서든)
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        if (key == Key.N && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            if (!_panelOpen) ShowDay(CalView.SelectedDate ?? CalView.Today);
+            DayView.FocusNewItem();
+            e.Handled = true;
+            return;
+        }
+
+        // 글자 입력 중에는 방향키/문자를 입력칸에 양보
+        if (Keyboard.FocusedElement is TextBoxBase) return;
+        if (Keyboard.Modifiers != ModifierKeys.None) return;
+
+        var current = _panelOpen ? DayView.Date : (CalView.SelectedDate ?? CalView.Today);
+        switch (key)
+        {
+            case Key.Left: ShowDay(current.AddDays(-1)); break;
+            case Key.Right: ShowDay(current.AddDays(1)); break;
+            case Key.Up: ShowDay(current.AddDays(-7)); break;
+            case Key.Down: ShowDay(current.AddDays(7)); break;
+            case Key.PageUp: CalView.MoveMonth(-1); break;
+            case Key.PageDown: CalView.MoveMonth(1); break;
+            case Key.T: ShowDay(CalView.Today); break;
+            case Key.Enter: ShowDay(current); break;
+            case Key.Escape when _panelOpen: ClosePanel(); break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
     // ---------- 패널 열고 닫기 ----------
 
     // 자정 지나면: 어제(=그때 오늘) 패널을 보고 있었으면 새 오늘로 넘어감. 이어지는 일이 따라옴
     private void CalView_TodayChanged(DateOnly oldToday, DateOnly newToday)
     {
-        TodayText.Text = DateTime.Today.ToString("M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR"));
+        UpdateTodayText();
         if (!_panelOpen) return;
         if (DayView.Date == oldToday) ShowDay(newToday);
         else DayView.Reload();
@@ -80,9 +131,10 @@ public partial class MainWindow : Window
         else ShowDay(date);
     }
 
-    private void ShowDay(DateOnly date)
+    public void ShowDay(DateOnly date)
     {
-        DayView.Load(date);
+        int direction = _panelOpen ? date.CompareTo(DayView.Date) : 0;
+        DayView.Load(date, direction);
         CalView.ShowMonthOf(date);
         CalView.SelectedDate = date;
         if (!_panelOpen) OpenPanel();
@@ -95,19 +147,19 @@ public partial class MainWindow : Window
         DayView.Visibility = Visibility.Visible;
 
         // 살짝 밀려 나오는 애니메이션
-        var slide = new TranslateTransform(-14, 0);
+        var slide = new TranslateTransform(-16, 0);
         DayView.RenderTransform = slide;
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         slide.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(-14, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+            new DoubleAnimation(-16, 0, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
         DayView.BeginAnimation(OpacityProperty,
             new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
 
         // 폭이 늘어난 뒤에 화면 밖으로 나갔는지 확인
-        Dispatcher.BeginInvoke(new Action(KeepOnScreen), System.Windows.Threading.DispatcherPriority.Loaded);
+        Dispatcher.BeginInvoke(new Action(KeepOnScreen), DispatcherPriority.Loaded);
     }
 
-    private void ClosePanel()
+    public void ClosePanel()
     {
         DayView.Commit();
         _panelOpen = false;
@@ -151,7 +203,10 @@ public partial class MainWindow : Window
     private void SetTopmost(bool value)
     {
         Topmost = value;
-        PinButton.Opacity = value ? 1.0 : 0.45;
+        // 고정되면 꽉 찬 핀(E840) + 강조색, 아니면 빈 핀(E718)
+        // v1.3: 📌 이모지를 반투명으로 -> 켜졌는지 구분이 어려웠음
+        PinButton.Content = value ? "" : "";
+        PinButton.Foreground = value ? (Brush)FindResource("AccentBrush") : (Brush)FindResource("MutedBrush");
         PinButton.ToolTip = value ? "항상 위에 표시 끄기" : "항상 위에 표시";
     }
 
@@ -161,6 +216,7 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
+        if (App.SnapshotDir != null) return;   // 점검 모드는 저장 안 함
         DayView.Commit();
         SaveWindowState();
     }
@@ -174,12 +230,4 @@ public partial class MainWindow : Window
         data.PanelOpen = _panelOpen;
         TodoStore.Save();
     }
-}
-
-// Ctrl+N 단축키용 최소 커맨드
-public class RelayCommand(Action execute) : ICommand
-{
-    public event EventHandler? CanExecuteChanged { add { } remove { } }
-    public bool CanExecute(object? parameter) => true;
-    public void Execute(object? parameter) => execute();
 }

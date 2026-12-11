@@ -5,6 +5,9 @@ using System.Text.Json.Serialization;
 
 namespace StickyTodo.Models;
 
+// 펼친 카드의 기록 한 줄 (화면 표시용)
+public record LogRow(string Time, string Action, TodoStatus Status);
+
 // 실행 기록 한 줄: 언제 어떤 상태로 바꿨는지
 public class TodoLog
 {
@@ -112,15 +115,20 @@ public class TodoItem : INotifyPropertyChanged
 
     // 펼쳤을 때 보이는 실행 기록 줄들 (최근 것이 위)
     [JsonIgnore]
-    public List<string> LogLines => Log
+    public List<LogRow> LogRows => Log
         .OrderByDescending(l => l.Time)
-        .Select(l => $"{l.Time:MM/dd HH:mm}   " + l.Status switch
-        {
-            TodoStatus.InProgress => "▶ 시작",
-            TodoStatus.Done => "✓ 종료",
-            _ => "↺ 대기로"
-        })
+        .Select(l => new LogRow(
+            l.Time.ToString("M/d HH:mm", CultureInfo.InvariantCulture),
+            l.Status switch
+            {
+                TodoStatus.InProgress => "시작",
+                TodoStatus.Done => "종료",
+                _ => "대기로 되돌림"
+            },
+            l.Status))
         .ToList();
+
+    [JsonIgnore] public bool HasLog => Log.Count > 0;
 
     // > 버튼 누를 때 호출. 대기 -> 작업중 -> 종료 -> 대기. 바꿀 때마다 기록 남김
     public void MoveNext()
@@ -146,7 +154,8 @@ public class TodoItem : INotifyPropertyChanged
         }
         Log.Add(new TodoLog { Time = now, Status = Status });
         OnPropertyChanged(nameof(StatusLine));
-        OnPropertyChanged(nameof(LogLines));
+        OnPropertyChanged(nameof(LogRows));
+        OnPropertyChanged(nameof(HasLog));
     }
 
     private static string Clock(DateTime t)

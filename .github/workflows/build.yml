@@ -32,6 +32,30 @@ jobs:
       - name: Publish (single exe, .NET 설치 없이 실행)
         run: dotnet publish StickyTodo/StickyTodo.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.version }} -o publish
 
+      # 앱을 점검 모드로 실제 실행: 예시 데이터로 화면 캡처 + 추가/상태 변경/삭제/되돌리기/달 이동을 돌려봄.
+      # 화면이 깨지거나(XAML 리소스 오류 등) 동작이 실패하면 여기서 빌드 실패. 캡처는 snapshots 아티팩트로 받을 수 있음
+      - name: UI smoke test + screenshots
+        shell: pwsh
+        run: |
+          $out = Join-Path $pwd 'snapshots'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $p = Start-Process -FilePath 'publish\StickyTodo.exe' -ArgumentList @('--snapshot', "`"$out`"") -PassThru
+          $null = $p.Handle
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Output "::error title=UI smoke test::timeout"; exit 1 }
+          if ($p.ExitCode -ne 0 -or -not (Test-Path "$out\ok.txt")) {
+            $msg = if (Test-Path "$out\error.txt") { (Get-Content "$out\error.txt" -Raw) -replace "`r?`n", ' | ' } else { "exit $($p.ExitCode)" }
+            Write-Output "::error title=UI smoke test::$msg"
+            exit 1
+          }
+          Get-ChildItem $out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: snapshots
+          path: snapshots
+          if-no-files-found: ignore
+
       - name: Zip (설치 없이 쓰는 버전)
         shell: pwsh
         run: Compress-Archive -Path publish/* -DestinationPath StickyTodo-${{ steps.ver.outputs.version }}-win-x64-portable.zip

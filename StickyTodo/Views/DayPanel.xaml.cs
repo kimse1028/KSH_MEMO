@@ -5,13 +5,15 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using StickyTodo.Models;
 using StickyTodo.Services;
 
 namespace StickyTodo.Views;
 
-// 오른쪽에 펼쳐지는 날짜별 할 일 패널 (v2 NoteWindow를 창 대신 패널로 바꾼 것)
+// 오른쪽에 펼쳐지는 날짜별 할 일 패널
 public partial class DayPanel : UserControl
 {
     private static readonly CultureInfo Ko = CultureInfo.GetCultureInfo("ko-KR");
@@ -19,11 +21,15 @@ public partial class DayPanel : UserControl
     public DateOnly Date { get; private set; }
     public ObservableCollection<TodoItem> Items { get; } = new();          // 이 날 만든 할 일
 
-    // v5: 이전 날부터 이어지는 할 일. 원래 날짜에 저장된 객체를 그대로 보여줌(복사 아님)
+    // 이전 날부터 이어지는 할 일. 원래 날짜에 저장된 객체를 그대로 보여줌(복사 아님)
     public ObservableCollection<TodoItem> CarriedItems { get; } = new();
 
     private bool _hasDate;
     private bool _loading;
+
+    // 삭제 되돌리기
+    private (TodoItem Item, bool WasOwn, int OwnIndex, (DateOnly Date, int Index)? Origin)? _undo;
+    private readonly DispatcherTimer _undoTimer = new() { Interval = TimeSpan.FromSeconds(5) };
 
     public event Action? CollapseRequested;
     public event Action<int>? DayNavigateRequested;   // -1 전날, +1 다음날
@@ -33,29 +39,37 @@ public partial class DayPanel : UserControl
         InitializeComponent();
         Items.CollectionChanged += Items_CollectionChanged;
         CarriedItems.CollectionChanged += (_, _) => UpdateSummary();
+        _undoTimer.Tick += (_, _) => HideUndo();
     }
 
     // ---------- 날짜 불러오기 / 저장 ----------
 
-    public void Load(DateOnly date)
+    // direction: 이전 날짜면 -1, 다음 날짜면 +1 (내용이 그 방향에서 밀려 들어옴), 0이면 애니메이션 없음
+    public void Load(DateOnly date, int direction = 0)
     {
         Commit(); // 보고 있던 날짜 먼저 저장
+        HideUndo();
 
         _loading = true;
-        foreach (var old in Items.Concat(CarriedItems)) old.PropertyChanged -= Item_PropertyChanged;
+        foreach (var old in Items.Concat(CarriedItems))
+        {
+            old.PropertyChanged -= Item_PropertyChanged;
+            old.IsExpanded = false;
+        }
         Items.Clear();
         CarriedItems.Clear();
+        NewItemBox.Text = "";
 
         Date = date;
         _hasDate = true;
-        DateText.Text = date.ToString("M월 d일 dddd", Ko);
+        UpdateHeader();
 
         var today = DateOnly.FromDateTime(DateTime.Today);
         var (carried, own) = TodoStore.GetDayView(date, today);
 
         foreach (var item in carried)
         {
-            // 상태 줄 끝 " · 2일째", 마우스 올리면 "12/10부터 이어짐"
+            // 상태 줄 끝 " · 2일째", 마우스 올리면 "12/10부터 이어지는 일"
             var origin = TodoStore.FindOrigin(item) ?? date;
             int nth = date.DayNumber - origin.DayNumber + 1;
             item.CarryTip = $"{origin.ToString("M/d", CultureInfo.InvariantCulture)}부터 이어지는 일";
@@ -71,6 +85,9 @@ public partial class DayPanel : UserControl
         }
         _loading = false;
         UpdateSummary();
+        ListScroll.ScrollToTop();
+
+        if (direction != 0) AnimateList(direction);
     }
 
     // 같은 날짜 다시 계산 (자정 지났을 때 등)
@@ -79,11 +96,39 @@ public partial class DayPanel : UserControl
         if (_hasDate) Load(Date);
     }
 
+    private void AnimateList(int direction)
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(180);
+        ListShift.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(direction > 0 ? 14 : -14, 0, duration) { EasingFunction = ease });
+        ListStack.BeginAnimation(OpacityProperty, new DoubleAnimation(0.25, 1, duration));
+    }
+
+    // 머리: "12월 11일" / "금요일 · 오늘"
+    private void UpdateHeader()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        DateText.Text = Date.Year == today.Year ? Date.ToString("M월 d일", Ko) : Date.ToString("yyyy년 M월 d일", Ko);
+
+        int diff = Date.DayNumber - today.DayNumber;
+        string relative = diff switch
+        {
+            0 => "오늘",
+            -1 => "어제",
+            1 => "내일",
+            < 0 => $"{-diff}일 전",
+            _ => $"{diff}일 후"
+        };
+        SubText.Text = $"{Date.ToString("dddd", Ko)} · {relative}";
+        OwnHeader.Text = diff == 0 ? "오늘 할 일" : "이 날 할 일";
+    }
+
     // 이 패널 내용을 저장소에 반영하고 파일 저장
     public void Commit()
     {
         if (!_hasDate || _loading) return;
-        // 제목 빈 항목(입력하다 만 것)은 저장 안 함
+        // 제목 빈 항목은 저장 안 함
         TodoStore.SetItems(Date, Items.Where(i => !string.IsNullOrWhiteSpace(i.Title)).ToList());
         TodoStore.Save();
     }
@@ -96,67 +141,248 @@ public partial class DayPanel : UserControl
 
     private void Item_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        UpdateSummary();
         // 저장 시점: 상태 버튼 누를 때(Status_Click), 제목/메모 입력칸에서 빠져나올 때
-        // v3: if (e.PropertyName == nameof(TodoItem.Status)) Commit();  -> 실행 기록이 쌓이기 전에 저장돼서 옮김
+        if (e.PropertyName is nameof(TodoItem.Status) or nameof(TodoItem.Title))
+            UpdateSummary();
     }
 
+    // 진행률 막대 + "5개 중 2개 완료 · 1개 진행 중"
     private void UpdateSummary()
     {
         var all = CarriedItems.Concat(Items).ToList();
+        int total = all.Count;
+        int done = all.Count(i => i.Status == TodoStatus.Done);
         int doing = all.Count(i => i.Status == TodoStatus.InProgress);
-        int left = all.Count(i => i.Status != TodoStatus.Done);
-        int done = all.Count - left;
-        // v5: "이어짐 n · 남은 n · 작업중 n · 전체 n" -> 길어서 잘림. 이어짐 개수는 묶음 머리글로 옮김
-        SummaryText.Text = all.Count == 0 ? "할 일 없음" : $"작업중 {doing} · 남은 {left} · 끝 {done}";
-        EmptyText.Visibility = all.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        ProgressArea.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyState.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        if (total > 0)
+        {
+            DoneCol.Width = new GridLength(done, GridUnitType.Star);
+            DoingCol.Width = new GridLength(doing, GridUnitType.Star);
+            RestCol.Width = new GridLength(total - done - doing, GridUnitType.Star);
+
+            string text = done == total ? $"{total}개 모두 완료" : $"{total}개 중 {done}개 완료";
+            if (doing > 0) text += $" · {doing}개 진행 중";
+            SummaryText.Text = text;
+        }
 
         // 이어지는 일이 있을 때만 두 묶음 머리글 표시
         bool hasCarried = CarriedItems.Count > 0;
-        var headers = hasCarried ? Visibility.Visible : Visibility.Collapsed;
-        CarriedHeader.Text = $"이어지는 일  {CarriedItems.Count}";
-        OwnHeader.Text = Items.Count > 0 ? $"이 날 할 일  {Items.Count}" : "이 날 할 일";
-        CarriedHeader.Visibility = headers;
-        OwnHeader.Visibility = headers;
-        OwnHint.Visibility = hasCarried && Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        CarriedHeader.Text = $"이어지는 일 · {CarriedItems.Count}";
+        CarriedHeader.Visibility = hasCarried ? Visibility.Visible : Visibility.Collapsed;
+        OwnHeader.Visibility = hasCarried ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ---------- 바로 입력 줄 ----------
+
+    public void FocusNewItem()
+    {
+        NewItemBox.Focus();
+        Keyboard.Focus(NewItemBox);
+        AddRow.BringIntoView();
+    }
+
+    // 예전 이름 유지 (Ctrl+N)
+    public void AddNewItem() => FocusNewItem();
+
+    private void Add_Click(object sender, RoutedEventArgs e) => FocusNewItem();
+
+    private void AddRow_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        FocusNewItem();
+        e.Handled = true;
+    }
+
+    private void NewItemBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            var title = NewItemBox.Text.Trim();
+            if (title.Length > 0)
+            {
+                var item = new TodoItem { Title = title };
+                item.PropertyChanged += Item_PropertyChanged;
+                Items.Add(item);            // -> Commit 으로 저장
+                NewItemBox.Text = "";       // 계속 이어서 입력
+                AddRow.BringIntoView();
+            }
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            NewItemBox.Text = "";
+            FocusWindow();
+            e.Handled = true;
+        }
+    }
+
+    private void NewItemBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateNewItemHint();
+
+    private void NewItemBox_FocusChanged(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        // 입력 중이면 테두리 강조 + 아이콘 노랑
+        bool focused = NewItemBox.IsKeyboardFocused;
+        AddRow.BorderBrush = (Brush)FindResource(focused ? "AccentLineBrush" : "LineBrush");
+        AddIcon.Foreground = (Brush)FindResource(focused ? "AccentBrush" : "MutedBrush");
+        UpdateNewItemHint();
+    }
+
+    private void UpdateNewItemHint()
+    {
+        NewItemHint.Visibility = NewItemBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        NewItemHint.Text = NewItemBox.IsKeyboardFocused ? "적고 Enter" : "새 할 일";
     }
 
     // ---------- 머리 버튼 ----------
-
-    private void Add_Click(object sender, RoutedEventArgs e) => AddNewItem();
-
-    public void AddNewItem()
-    {
-        var item = new TodoItem { IsNew = true };
-        item.PropertyChanged += Item_PropertyChanged;
-        Items.Add(item);
-    }
 
     private void PrevDay_Click(object sender, RoutedEventArgs e) => DayNavigateRequested?.Invoke(-1);
     private void NextDay_Click(object sender, RoutedEventArgs e) => DayNavigateRequested?.Invoke(1);
     private void Collapse_Click(object sender, RoutedEventArgs e) => CollapseRequested?.Invoke();
 
-    // ---------- 항목 ----------
+    // ---------- 카드 ----------
 
     private void Status_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: TodoItem item })
+        if (sender is Button { DataContext: TodoItem item } button)
         {
             item.MoveNext();   // 상태 변경 + 실행 기록 추가
             Commit();
+            Bounce(button);
         }
     }
 
-    // ▾ 버튼: 메모/실행 기록 펼치기
+    // 상태 버튼 누른 느낌: 살짝 줄었다가 튕기듯 원래 크기로
+    private static void Bounce(UIElement target)
+    {
+        var scale = new ScaleTransform(0.82, 0.82);
+        target.RenderTransform = scale;
+        var anim = new DoubleAnimation(0.82, 1, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.5 }
+        };
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, anim);
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, anim);
+    }
+
+    // 펼치기 버튼 또는 상태 줄 클릭: 메모/기록 펼치기
     private void Expand_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: TodoItem item })
             item.IsExpanded = !item.IsExpanded;
     }
 
+    private void StatusLine_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: TodoItem item })
+        {
+            item.IsExpanded = !item.IsExpanded;
+            e.Handled = true;
+        }
+    }
+
     private void MemoBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (!_loading) Commit();
+    }
+
+    private void Delete_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: TodoItem item })
+            RemoveCard(item, showUndo: true);
+    }
+
+    // 카드 삭제. 이어진 일이면 원래 날짜에서 지움 (모든 날에서 사라짐)
+    private void RemoveCard(TodoItem item, bool showUndo)
+    {
+        item.PropertyChanged -= Item_PropertyChanged;
+        item.IsExpanded = false;
+
+        int ownIndex = Items.IndexOf(item);
+        if (ownIndex >= 0)
+        {
+            Items.RemoveAt(ownIndex);   // -> CollectionChanged -> Commit
+            if (showUndo) ShowUndo(item, wasOwn: true, ownIndex, null);
+            return;
+        }
+        if (CarriedItems.Remove(item))
+        {
+            var origin = TodoStore.RemoveItem(item);
+            TodoStore.Save();
+            if (showUndo) ShowUndo(item, wasOwn: false, -1, origin);
+        }
+    }
+
+    private void ShowUndo(TodoItem item, bool wasOwn, int ownIndex, (DateOnly Date, int Index)? origin)
+    {
+        _undo = (item, wasOwn, ownIndex, origin);
+        var title = item.Title.Length > 14 ? item.Title[..14] + "…" : item.Title;
+        UndoText.Text = $"'{title}' 삭제함";
+        UndoToast.Visibility = Visibility.Visible;
+        UndoToast.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150)));
+        _undoTimer.Stop();
+        _undoTimer.Start();
+    }
+
+    private void HideUndo()
+    {
+        _undoTimer.Stop();
+        _undo = null;
+        UndoToast.Visibility = Visibility.Collapsed;
+    }
+
+    private void Undo_Click(object sender, RoutedEventArgs e) => Undo();
+
+    public void Undo()
+    {
+        if (_undo is not { } u) return;
+        HideUndo();
+
+        if (u.WasOwn)
+        {
+            u.Item.PropertyChanged += Item_PropertyChanged;
+            Items.Insert(Math.Clamp(u.OwnIndex, 0, Items.Count), u.Item);   // -> Commit
+        }
+        else if (u.Origin is { } o)
+        {
+            TodoStore.InsertItem(o.Date, o.Index, u.Item);
+            TodoStore.Save();
+            Reload();
+        }
+    }
+
+    // ---------- 키보드 ----------
+
+    private void FocusWindow()
+    {
+        Keyboard.ClearFocus();
+        Window.GetWindow(this)?.Focus();   // 방향키 단축키가 다시 먹도록 창으로 포커스
+    }
+
+    private void TitleBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key is Key.Enter or Key.Escape)
+        {
+            FocusWindow();   // 입력 끝 -> LostKeyboardFocus에서 저장
+            e.Handled = true;
+        }
+    }
+
+    private void TitleBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (_loading) return; // 날짜 바꾸는 중에 사라지는 입력칸은 무시
+        if (sender is TextBox { DataContext: TodoItem item })
+        {
+            // 제목을 다 지우고 빠져나오면 삭제 (되돌리기 가능)
+            if (string.IsNullOrWhiteSpace(item.Title))
+            {
+                RemoveCard(item, showUndo: false);
+                return;
+            }
+            item.Title = item.Title.Trim();
+            Commit();
+        }
     }
 
     // 패널 안 입력칸 공통 키 처리
@@ -172,7 +398,7 @@ public partial class DayPanel : UserControl
             _ => e.Key
         };
 
-        // Alt + ↑/↓ : 할 일 순서 바꾸기 (달력 점 순서도 같이 바뀜)
+        // Alt + ↑/↓ : 할 일 순서 바꾸기 (이 날 할 일 안에서)
         if (Keyboard.Modifiers == ModifierKeys.Alt && (key == Key.Up || key == Key.Down)
             && box.DataContext is TodoItem moving)
         {
@@ -181,15 +407,14 @@ public partial class DayPanel : UserControl
             return;
         }
 
-        // 띄어쓰기 보정: 스페이스를 눌렀는데 입력칸에 공백이 안 들어갔으면 직접 넣어줌
-        // (다른 곳에서 스페이스를 가로채도 입력은 되게 하는 안전장치. 정상 입력되면 아무것도 안 함)
+        // 띄어쓰기 보정: 스페이스를 눌렀는데 공백이 안 들어갔으면 직접 넣어줌 (정상 입력되면 아무것도 안 함)
         if (key == Key.Space && Keyboard.Modifiers == ModifierKeys.None)
         {
             int spacesBefore = box.Text.Count(c => c == ' ');
             Dispatcher.InvokeAsync(() =>
             {
                 if (!box.IsKeyboardFocused) return;
-                if (box.Text.Count(c => c == ' ') > spacesBefore) return; // 정상적으로 들어감
+                if (box.Text.Count(c => c == ' ') > spacesBefore) return;
                 int pos = box.SelectionStart;
                 box.SelectedText = " ";
                 box.CaretIndex = pos + 1;
@@ -205,57 +430,30 @@ public partial class DayPanel : UserControl
         Items.Move(from, to);   // CollectionChanged -> Commit 으로 저장됨
     }
 
-    private void Delete_Click(object sender, RoutedEventArgs e)
+    // ---------- 점검(스냅샷) 모드용 ----------
+
+    public void SetExpanded(int index, bool expanded)
     {
-        if (sender is FrameworkElement { DataContext: TodoItem item })
-            RemoveCard(item);
+        var all = CarriedItems.Concat(Items).ToList();
+        if (index >= 0 && index < all.Count) all[index].IsExpanded = expanded;
     }
 
-    // 카드 삭제. 이어진 일이면 원래 날짜에서 지움 (그 날과 이후 모든 날에서 사라짐)
-    private void RemoveCard(TodoItem item)
+    public void AddForTest(string title)
     {
-        item.PropertyChanged -= Item_PropertyChanged;
-        if (Items.Remove(item)) return;   // 이 날 할 일 -> CollectionChanged -> Commit
-        if (CarriedItems.Remove(item))
-        {
-            TodoStore.RemoveItem(item);
-            TodoStore.Save();
-        }
+        NewItemBox.Text = title;
+        var item = new TodoItem { Title = title };
+        item.PropertyChanged += Item_PropertyChanged;
+        Items.Add(item);
+        NewItemBox.Text = "";
     }
 
-    // 새로 만든 항목이면 바로 입력할 수 있게 포커스
-    private void TitleBox_Loaded(object sender, RoutedEventArgs e)
+    public TodoItem? LastOwnItem => Items.LastOrDefault();
+
+    public void CycleForTest(TodoItem item)
     {
-        if (sender is TextBox { DataContext: TodoItem { IsNew: true } item } box)
-        {
-            item.IsNew = false;
-            box.Focus();
-            box.BringIntoView();
-        }
+        item.MoveNext();
+        Commit();
     }
 
-    private void TitleBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key is Key.Enter or Key.Escape)
-        {
-            Keyboard.ClearFocus();   // 입력 끝 -> LostKeyboardFocus에서 저장
-            e.Handled = true;
-        }
-    }
-
-    private void TitleBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
-    {
-        if (_loading) return; // 날짜 바꾸는 중에 사라지는 입력칸은 무시
-        if (sender is TextBox { DataContext: TodoItem item })
-        {
-            // 아무것도 안 쓰고 빠져나오면 그 항목은 없앰
-            if (string.IsNullOrWhiteSpace(item.Title))
-            {
-                RemoveCard(item);
-                return;
-            }
-            item.Title = item.Title.Trim();
-            Commit();
-        }
-    }
+    public void DeleteForTest(TodoItem item) => RemoveCard(item, showUndo: true);
 }
