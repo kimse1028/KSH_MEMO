@@ -28,6 +28,8 @@ public partial class MainWindow : Window
 
         var data = TodoStore.Data;
         SetTopmost(data.Topmost);
+        ApplyScale(data.UiScale is double saved ? Math.Clamp(saved, MinScale, MaxScale) : AutoScale());
+
         WindowStartupLocation = WindowStartupLocation.Manual;
         if (data.WidgetLeft is double l && data.WidgetTop is double t && IsOnScreen(l, t))
         {
@@ -35,12 +37,15 @@ public partial class MainWindow : Window
         }
         else
         {
-            // 처음 실행: 화면 오른쪽 위
-            Left = SystemParameters.WorkArea.Right - 580;   // v1.4: 520 (달력 448 기준)
-            Top = SystemParameters.WorkArea.Top + 24;
+            // 처음 실행: 화면 가운데 (패널 펼친 크기 기준)
+            // v1.5: 오른쪽 위 (WorkArea.Right - 580, Top + 24)
+            var area = SystemParameters.WorkArea;
+            Left = area.Left + Math.Max(0, (area.Width - BaseOpenWidth * _scale) / 2);
+            Top = area.Top + Math.Max(0, (area.Height - BaseHeight * _scale) / 2);
         }
 
         UpdateTodayText();
+        _hintTimer.Tick += (_, _) => { _hintTimer.Stop(); UpdateTodayText(); };
 
         CalView.DateClicked += Calendar_DateClicked;
         CalView.TodayChanged += CalView_TodayChanged;
@@ -59,6 +64,70 @@ public partial class MainWindow : Window
 
         // 지난번에 패널 열어둔 채 껐으면 오늘 패널 열고 시작
         if (TodoStore.Data.PanelOpen) ShowDay(CalView.Today);
+
+        // 커진 크기 때문에 화면 밖으로 나갔으면 안으로
+        Dispatcher.BeginInvoke(new Action(KeepOnScreen), DispatcherPriority.Loaded);
+    }
+
+    // ---------- 크기 (전체를 같은 비율로) ----------
+    // 디자인 기준(100%) 크기: 패널 펼친 폭 899 x 높이 645 (그림자 여백 32 포함, 보이는 위젯은 867 x 613)
+    // 기본 "자동": 보이는 폭이 1280이 되게 (약 148%). 화면이 작으면 들어가게 줄임
+    // Ctrl+휠 / Ctrl + = - 로 10%씩, Ctrl+0 은 자동으로. 정한 값은 저장됨
+    private const double ShadowMargin = 32;
+    private const double BaseHeight = 645;
+    private const double TargetWidth = 1280;
+    private const double MinScale = 0.8, MaxScale = 2.0, ScaleStep = 0.1;
+    private double BaseOpenWidth => CalView.Width + DayView.Width + 3 + ShadowMargin;   // 3 = 구분선 1 + 테두리 2
+
+    private double _scale = 1;
+    private readonly DispatcherTimer _hintTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
+
+    private double AutoScale()
+    {
+        var area = SystemParameters.WorkArea;
+        double want = TargetWidth / (BaseOpenWidth - ShadowMargin);
+        double fit = Math.Min(area.Width / BaseOpenWidth, area.Height / BaseHeight);
+        return Math.Round(Math.Clamp(Math.Min(want, fit), MinScale, MaxScale), 3);
+    }
+
+    private void ApplyScale(double scale)
+    {
+        _scale = scale;
+        RootScale.ScaleX = RootScale.ScaleY = scale;
+        // 100%에선 픽셀에 맞추는 Display가 선명하고, 키우면 Ideal이 글자 간격이 고름 (VS 편집기 확대와 같은 규칙)
+        TextOptions.SetTextFormattingMode(this,
+            Math.Abs(scale - 1) < 0.001 ? TextFormattingMode.Display : TextFormattingMode.Ideal);
+    }
+
+    private void Zoom(int direction)
+    {
+        double scale = Math.Round(Math.Clamp(_scale + direction * ScaleStep, MinScale, MaxScale), 2);
+        TodoStore.Data.UiScale = scale;
+        ApplyScale(scale);
+        AfterResize($"크기 {scale * 100:0}%");
+    }
+
+    private void ResetZoom()
+    {
+        TodoStore.Data.UiScale = null;
+        ApplyScale(AutoScale());
+        AfterResize($"크기 자동 ({_scale * 100:0}%)");
+    }
+
+    private void AfterResize(string hint)
+    {
+        // 상단 바 날짜 자리에 잠깐 배율 표시
+        TodayText.Text = hint;
+        _hintTimer.Stop();
+        _hintTimer.Start();
+        Dispatcher.BeginInvoke(new Action(() => { KeepOnScreen(); SaveWindowState(); }), DispatcherPriority.Loaded);
+    }
+
+    private void Window_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control) return;   // 그냥 휠은 달력 달 넘기기
+        Zoom(e.Delta > 0 ? 1 : -1);
+        e.Handled = true;
     }
 
     private static bool IsOnScreen(double left, double top)
@@ -90,6 +159,17 @@ public partial class MainWindow : Window
             DayView.FocusNewItem();
             e.Handled = true;
             return;
+        }
+
+        // 크기: Ctrl + = 키우기, Ctrl + - 줄이기, Ctrl + 0 자동
+        if (Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            switch (key)
+            {
+                case Key.OemPlus or Key.Add: Zoom(1); e.Handled = true; return;
+                case Key.OemMinus or Key.Subtract: Zoom(-1); e.Handled = true; return;
+                case Key.D0 or Key.NumPad0: ResetZoom(); e.Handled = true; return;
+            }
         }
 
         // 글자 입력 중에는 방향키/문자를 입력칸에 양보
@@ -172,16 +252,23 @@ public partial class MainWindow : Window
         _shiftedLeft = 0;
     }
 
-    // 오른쪽으로 펼치다 화면 밖으로 나가면 그만큼 왼쪽으로 밀기
+    // 오른쪽으로 펼치다 화면 밖으로 나가면 그만큼 왼쪽으로 밀기. 아래로 나가면 위로 올림
     private void KeepOnScreen()
     {
         UpdateLayout(); // SizeToContent로 늘어난 폭을 바로 반영
-        double overflow = Left + ActualWidth - SystemParameters.WorkArea.Right;
+        var area = SystemParameters.WorkArea;
+        double overflow = Left + ActualWidth - area.Right;
         if (overflow > 0)
         {
-            Left -= overflow;
-            _shiftedLeft += overflow;
+            double move = Math.Min(overflow, Left - area.Left);   // 왼쪽 끝을 넘어가진 않게
+            if (move > 0)
+            {
+                Left -= move;
+                _shiftedLeft += move;
+            }
         }
+        double overflowY = Top + ActualHeight - area.Bottom;
+        if (overflowY > 0) Top = Math.Max(area.Top, Top - overflowY);
     }
 
     // ---------- 상단 바 ----------

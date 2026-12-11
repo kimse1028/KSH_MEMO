@@ -11,12 +11,17 @@
         UseLayoutRounding="True"
         Loaded="Window_Loaded"
         Closing="Window_Closing"
-        PreviewKeyDown="Window_PreviewKeyDown">
+        PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewMouseWheel="Window_PreviewMouseWheel">
     <!-- TextFormattingMode=Display: 작은 글자를 픽셀에 맞춰 선명하게 (기본값 Ideal은 흐릿함)
          UseLayoutRounding: 선/테두리가 반 픽셀에 걸려 번지는 것 방지 -->
 
-    <!-- 바깥 여백 16 = 그림자 자리 (v1.3: 12에 BlurRadius 18이라 그림자가 잘렸음) -->
-    <Grid Margin="16">
+    <!-- 바깥 여백 16 = 그림자 자리 (v1.3: 12에 BlurRadius 18이라 그림자가 잘렸음)
+         RootScale: 전체를 같은 비율로 키우고 줄임 (글자, 간격, 선, 둥근 모서리 모두). MainWindow.xaml.cs 의 크기 부분 -->
+    <Grid x:Name="Root" Margin="16">
+        <Grid.LayoutTransform>
+            <ScaleTransform x:Name="RootScale" ScaleX="1" ScaleY="1"/>
+        </Grid.LayoutTransform>
         <!-- 그림자 전용 바탕 (글자에 그림자가 번지지 않게 내용과 분리) -->
         <Border CornerRadius="16" Background="{StaticResource BgBrush}">
             <Border.Effect>

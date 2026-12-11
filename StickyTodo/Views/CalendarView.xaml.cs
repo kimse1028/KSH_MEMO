@@ -20,6 +20,7 @@ public partial class CalendarView : UserControl
     private const int MaxLanes = 5;          // 칸 하나에 쌓이는 선 줄 수. 넘치면 "+n"
     private const double NumberRow = 32;     // 날짜 숫자 줄 높이
     private const double LaneRow = 9;        // 선 한 줄 높이 (점 7px 이 위아래 줄과 안 닿게)
+    private const int MaxDots = 6;           // 하루짜리 점을 한 줄에 몇 개까지 (넘치면 +n)
     // v1.2.0: 제목 글자가 들어간 12px 막대 -> 투박하다는 피드백. v1.3부터 얇은 선 + 점 타임라인
 
     private DateOnly _month;        // 보고 있는 달의 1일
@@ -155,11 +156,17 @@ public partial class CalendarView : UserControl
             .OrderBy(g => g.Col).ThenBy(g => g.Span.Order)
             .ToList();
 
+        // 하루짜리 일(그 날 만들고 그 날 끝났거나, 오늘 만든 일)은 선이 없으니 줄을 따로 주지 않고
+        // 그 날 칸의 선들 바로 아래 한 줄에 점으로 가로로 모음 (애플 캘린더의 일정 점처럼)
+        // v1.5: 하루짜리도 줄을 하나씩 차지 -> 점이 세로로 쌓여 선 아래 매달린 것처럼 보였음
+        var singles = segments.Where(g => g.Length == 1 && !g.OpenLeft && !g.OpenRight).ToList();
+        var lines = segments.Where(g => !singles.Contains(g)).ToList();
+
         // 줄 배정: 위에서부터 비어 있는 줄에 넣음. MaxLanes 넘치면 숨기고 날짜별 개수 셈
         var laneLastCol = new List<int>();
         var hidden = new int[7];
         var placed = new List<(Segment Seg, int Lane)>();
-        foreach (var seg in segments)
+        foreach (var seg in lines)
         {
             int lane = laneLastCol.FindIndex(last => last < seg.Col);
             if (lane < 0) { lane = laneLastCol.Count; laneLastCol.Add(0); }
@@ -167,6 +174,22 @@ public partial class CalendarView : UserControl
 
             if (lane < MaxLanes) placed.Add((seg, lane));
             else for (int c = seg.Col; c < seg.Col + seg.Length; c++) hidden[c]++;
+        }
+
+        // 하루짜리 점 줄 위치: 그 날 칸에서 선이 차지한 가장 아래 줄 다음
+        var nextLane = new int[7];
+        foreach (var (seg, lane) in placed)
+            for (int c = seg.Col; c < seg.Col + seg.Length; c++) nextLane[c] = Math.Max(nextLane[c], lane + 1);
+        for (int c = 0; c < 7; c++) if (hidden[c] > 0) nextLane[c] = MaxLanes;   // 선만으로 꽉 찬 날
+
+        var dotRows = new List<(int Col, int Lane, List<TodoSpan> Spans)>();
+        foreach (var group in singles.GroupBy(g => g.Col))
+        {
+            int col = group.Key;
+            var day = group.Select(g => g.Span).OrderBy(sp => sp.Order).ToList();
+            if (nextLane[col] >= MaxLanes) { hidden[col] += day.Count; continue; }
+            if (day.Count > MaxDots) { hidden[col] += day.Count - MaxDots; day = day.Take(MaxDots).ToList(); }
+            dotRows.Add((col, nextLane[col], day));
         }
 
         // 1) 날짜 칸 (누를 수 있는 바탕)
@@ -186,6 +209,32 @@ public partial class CalendarView : UserControl
             Grid.SetColumn(track, seg.Col);
             Grid.SetColumnSpan(track, seg.Length);
             grid.Children.Add(track);
+        }
+
+        // 3) 하루짜리 점 (가로로 나란히, 칸 가운데 정렬)
+        foreach (var (col, lane, day) in dotRows)
+        {
+            var row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, IsHitTestVisible = false,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+            foreach (var sp in day)
+            {
+                var brush = StatusBrush(sp.Item.Status);
+                bool live = sp.Item.Status == TodoStatus.InProgress && sp.End == _today;
+                var dot = new Ellipse
+                {
+                    Width = 5, Height = 5, Fill = brush, Margin = new Thickness(1.5, 0, 1.5, 0),
+                    Opacity = sp.Item.Status switch { TodoStatus.InProgress => 1.0, TodoStatus.Done => 0.5, _ => 0.75 }
+                };
+                if (live && brush is SolidColorBrush sc)
+                    dot.Effect = new DropShadowEffect { Color = sc.Color, BlurRadius = 6, ShadowDepth = 0, Opacity = 0.8 };
+                row.Children.Add(dot);
+            }
+            Grid.SetRow(row, lane + 1);
+            Grid.SetColumn(row, col);
+            grid.Children.Add(row);
         }
         return grid;
     }

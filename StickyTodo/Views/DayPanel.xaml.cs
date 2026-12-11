@@ -307,6 +307,22 @@ public partial class DayPanel : UserControl
         }
     }
 
+    // 접힌 카드의 메모 글자를 누르면: 펼치고 같은 자리 입력칸에 커서 (글 끝)
+    private void MemoView_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: TodoItem item } view) return;
+        e.Handled = true;
+        item.IsExpanded = true;
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (view.Parent is Panel area && area.Children.OfType<TextBox>().FirstOrDefault() is { } box)
+            {
+                box.Focus();
+                box.CaretIndex = box.Text.Length;
+            }
+        }), DispatcherPriority.Loaded);
+    }
+
     private void MemoBox_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (!_loading) Commit();

@@ -42,6 +42,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <!-- 제목 + 상태 줄 -->
@@ -61,10 +62,7 @@
                             <TextBlock x:Name="CarryBadge" Text="{Binding CarryText, StringFormat=' · {0}'}" FontSize="11"
                                        FontWeight="Bold" Foreground="{StaticResource AccentBrush}"
                                        ToolTip="{Binding CarryTip}" Visibility="Collapsed" VerticalAlignment="Center"/>
-                            <!-- 메모 있음 (E70B 메모 아이콘) -->
-                            <TextBlock x:Name="MemoMark" Text="&#xE70B;" FontFamily="{StaticResource IconFont}" FontSize="11"
-                                       Margin="7,1,0,0" Visibility="Collapsed" ToolTip="메모 있음"
-                                       Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                            <!-- v1.5: 메모 있음 연필 아이콘(MemoMark) -> 메모 본문이 카드에 바로 보이므로 없앰 -->
                         </WrapPanel>
                     </StackPanel>
 
@@ -83,20 +81,34 @@
                             Margin="4,0,0,0" VerticalAlignment="Center"
                             Content="&#xE768;" ToolTip="시작" Click="Status_Click"/>
 
-                    <!-- 펼친 영역: 메모 + 실행 기록 -->
-                    <StackPanel x:Name="Details" Grid.Row="1" Grid.ColumnSpan="4" Margin="0,10,4,2" Visibility="Collapsed">
-                        <Border Background="{StaticResource BgBrush}" CornerRadius="8" Padding="10,8">
-                            <Grid>
-                                <TextBox x:Name="MemoBox" Style="{StaticResource BareTextBox}"
-                                         Text="{Binding Memo, UpdateSourceTrigger=PropertyChanged}"
-                                         AcceptsReturn="True" TextWrapping="Wrap" MinHeight="36" MaxHeight="160"
-                                         VerticalScrollBarVisibility="Auto" FontSize="12"
-                                         LostKeyboardFocus="MemoBox_LostKeyboardFocus"/>
-                                <TextBlock x:Name="MemoHint" Text="메모 남기기" FontSize="12"
-                                           Foreground="{StaticResource WaitingBrush}" IsHitTestVisible="False"/>
-                            </Grid>
-                        </Border>
+                    <!-- 메모: 있으면 접힌 카드에도 항상 보임 (왼쪽 얇은 세로줄 + 본문, 최대 4줄).
+                         누르거나 카드를 펼치면 같은 자리에서 바로 편집 (보기 글자 <-> 입력칸이 자리를 바꿔서 화면이 안 튐)
+                         v1.5: 연필 표시만 있고 펼쳐야 메모가 보였음, 편집칸은 어두운 상자 -->
+                    <Grid x:Name="MemoArea" Grid.Row="1" Grid.ColumnSpan="4" Margin="0,7,4,1" Visibility="Collapsed">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="MemoRule" Width="2" CornerRadius="1" Margin="0,2,9,2"
+                                Background="{StaticResource LineBrush}"/>
+                        <TextBlock x:Name="MemoView" Grid.Column="1" Text="{Binding Memo}" Margin="2,0,2,0"
+                                   FontSize="12" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                   LineHeight="17" LineStackingStrategy="BlockLineHeight" MaxHeight="68"
+                                   Foreground="{StaticResource SecondaryBrush}" Background="Transparent" Cursor="IBeam"
+                                   MouseLeftButtonUp="MemoView_MouseLeftButtonUp"/>
+                        <TextBox x:Name="MemoBox" Grid.Column="1" Style="{StaticResource BareTextBox}" Visibility="Collapsed"
+                                 Text="{Binding Memo, UpdateSourceTrigger=PropertyChanged}"
+                                 AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160"
+                                 VerticalScrollBarVisibility="Auto" FontSize="12"
+                                 TextBlock.LineHeight="17" TextBlock.LineStackingStrategy="BlockLineHeight"
+                                 Foreground="{StaticResource TextBrush}"
+                                 LostKeyboardFocus="MemoBox_LostKeyboardFocus"/>
+                        <TextBlock x:Name="MemoHint" Grid.Column="1" Text="메모 남기기" FontSize="12" Margin="2,0,0,0"
+                                   Foreground="{StaticResource WaitingBrush}" IsHitTestVisible="False" Visibility="Collapsed"/>
+                    </Grid>
 
+                    <!-- 펼친 영역: 실행 기록 -->
+                    <StackPanel x:Name="Details" Grid.Row="2" Grid.ColumnSpan="4" Margin="0,2,4,2" Visibility="Collapsed">
                         <!-- 실행 기록: 시각 · 점 · 내용 -->
                         <TextBlock x:Name="LogHeader" Text="기록" FontSize="11" FontWeight="Bold" Margin="2,12,0,6"
                                    Foreground="{StaticResource MutedBrush}" Visibility="Collapsed"/>
@@ -156,16 +168,21 @@
                     <Setter TargetName="StatusButton" Property="ToolTip" Value="대기로 되돌리기"/>
                     <Setter TargetName="TitleBox" Property="Foreground" Value="{StaticResource MutedBrush}"/>
                     <Setter TargetName="TitleBox" Property="TextDecorations" Value="Strikethrough"/>
+                    <Setter TargetName="MemoArea" Property="Opacity" Value="0.6"/>
                 </DataTrigger>
 
+                <!-- 메모 있음: 접혀 있어도 메모 줄 보임 -->
                 <DataTrigger Binding="{Binding HasMemo}" Value="True">
-                    <Setter TargetName="MemoMark" Property="Visibility" Value="Visible"/>
-                    <Setter TargetName="MemoHint" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="MemoArea" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding HasLog}" Value="True">
                     <Setter TargetName="LogHeader" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
+                <!-- 펼침: 메모 줄이 입력칸으로 바뀜 (메모 없으면 "메모 남기기") + 기록 -->
                 <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                    <Setter TargetName="MemoArea" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="MemoView" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="MemoBox" Property="Visibility" Value="Visible"/>
                     <Setter TargetName="Details" Property="Visibility" Value="Visible"/>
                     <Setter TargetName="ExpandButton" Property="Visibility" Value="Visible"/>
                     <Setter TargetName="ExpandButton" Property="Content" Value="&#xE70E;"/>
@@ -175,6 +192,18 @@
                 <DataTrigger Binding="{Binding IsCarried}" Value="True">
                     <Setter TargetName="CarryBadge" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
+                <!-- 펼쳤는데 메모가 비었으면 안내 글자 -->
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsExpanded}" Value="True"/>
+                        <Condition Binding="{Binding HasMemo}" Value="False"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter TargetName="MemoHint" Property="Visibility" Value="Visible"/>
+                </MultiDataTrigger>
+                <!-- 메모 입력 중이면 세로줄이 노랗게 -->
+                <Trigger SourceName="MemoBox" Property="IsKeyboardFocused" Value="True">
+                    <Setter TargetName="MemoRule" Property="Background" Value="{StaticResource AccentBrush}"/>
+                </Trigger>
             </DataTemplate.Triggers>
         </DataTemplate>
     </UserControl.Resources>
