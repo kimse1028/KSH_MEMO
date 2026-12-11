@@ -41,8 +41,9 @@
                       MouseLeftButtonDown="TopBar_MouseLeftButtonDown">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                         <!-- 하루 얼굴 (v1.9: 체크 노트 아이콘 16px, v2.0~2.1: SD 얼굴) -->
-                        <Image Source="/Assets/haru-head-32.png" Width="20" Height="20" VerticalAlignment="Center"
-                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <!-- v2.3: 마우스 올리면 버전/커밋/빌드 시각/실행 위치 (MainWindow.xaml.cs BuildVersionTip) -->
+                        <Image x:Name="HaruIcon" Source="/Assets/haru-head-32.png" Width="20" Height="20" VerticalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="HighQuality" ToolTipService.InitialShowDelay="300"/>
                         <TextBlock x:Name="TodayText" Text="" Margin="8,0,0,0" FontSize="12"
                                    Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                     </StackPanel>

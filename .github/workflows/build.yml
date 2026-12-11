@@ -20,12 +20,13 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # 태그 v1.2.3 -> 버전 1.2.3, 태그가 아니면 0.0.0
+      # 태그 v1.2.3 -> 버전 1.2.3, 태그가 아니면 csproj 의 <Version> (v2.2까지: 태그 아니면 0.0.0)
       - name: Version
         id: ver
         shell: pwsh
         run: |
-          $v = '0.0.0'
+          $v = @(([xml](Get-Content StickyTodo/StickyTodo.csproj -Raw)).Project.PropertyGroup.Version | Where-Object { $_ })[0]
+          if (-not $v) { $v = '0.0.0' }
           if ('${{ github.ref }}' -like 'refs/tags/v*') { $v = '${{ github.ref_name }}'.TrimStart('v') }
           "version=$v" >> $env:GITHUB_OUTPUT
 
@@ -55,6 +56,7 @@ jobs:
           Write-Output "::notice title=Layout sizes::$($sizes -join ' | ')"
           if ($issues) { Write-Output "::warning title=Layout issues ($(@($issues).Count))::$($issues -join ' | ')" }
           else { Write-Output "::notice title=Layout issues::none" }
+          if (Test-Path "$out\version.txt") { Write-Output "::notice title=App version::$(Get-Content "$out\version.txt" -Raw)" }
 
       - uses: actions/upload-artifact@v4
         if: always()

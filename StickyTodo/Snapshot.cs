@@ -122,6 +122,7 @@ public static class Snapshot
             await Settle();
 
             File.WriteAllText(Path.Combine(dir, "layout.txt"), Layout.ToString());
+            File.WriteAllText(Path.Combine(dir, "version.txt"), AppInfo.OneLine + " | title " + w.Title);
             File.WriteAllText(Path.Combine(dir, "ok.txt"), "ok");
             Application.Current.Shutdown(0);
         }

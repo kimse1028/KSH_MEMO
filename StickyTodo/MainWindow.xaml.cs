@@ -44,6 +44,10 @@ public partial class MainWindow : Window
             Top = area.Top + Math.Max(0, (area.Height - BaseHeight * _scale) / 2);
         }
 
+        // v2.3: 버전 표시. 작업표시줄/Alt+Tab 이름 + 하루 얼굴 툴팁 (v2.2까지: Title "StickyTodo" 고정, 툴팁 없음)
+        Title = $"StickyTodo {AppInfo.Version}";
+        HaruIcon.ToolTip = BuildVersionTip();
+
         UpdateTodayText();
         _hintTimer.Tick += (_, _) => { _hintTimer.Stop(); UpdateTodayText(); };
 
@@ -138,6 +142,25 @@ public partial class MainWindow : Window
 
     private void UpdateTodayText()
         => TodayText.Text = DateTime.Today.ToString("M월 d일 dddd", Ko);
+
+    // 하루 얼굴 툴팁: 버전 / 커밋·빌드 시각 / 실행 파일 위치
+    private object BuildVersionTip()
+    {
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock { Text = $"StickyTodo {AppInfo.Version}", FontWeight = FontWeights.SemiBold });
+        panel.Children.Add(new TextBlock
+        {
+            Text = AppInfo.BuildLine, Margin = new Thickness(0, 3, 0, 0),
+            Foreground = (Brush)FindResource("MutedBrush")
+        });
+        if (AppInfo.ExePath.Length > 0)
+            panel.Children.Add(new TextBlock
+            {
+                Text = AppInfo.ExePath, Margin = new Thickness(0, 2, 0, 0), FontSize = 11, MaxWidth = 420,
+                TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("MutedBrush")
+            });
+        return panel;
+    }
 
     // ---------- 키보드 ----------
     //  ← →        전날 / 다음날 (패널 닫혀 있으면 오늘부터 열기)
