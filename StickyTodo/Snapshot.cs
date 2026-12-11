@@ -1,5 +1,10 @@
+using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using StickyTodo.Models;
@@ -98,6 +103,7 @@ public static class Snapshot
             w.ClosePanel();
             await Settle();
 
+            File.WriteAllText(Path.Combine(dir, "layout.txt"), Layout.ToString());
             File.WriteAllText(Path.Combine(dir, "ok.txt"), "ok");
             Application.Current.Shutdown(0);
         }
@@ -118,13 +124,97 @@ public static class Snapshot
         Application.Current?.Shutdown(1);
     }
 
+    // ---------- 레이아웃 점검 ----------
+    // 화면마다 글자가 잘리거나(칸보다 긴 글자) 창 밖으로 나간 요소가 있는지 기록. 주요 크기도 같이 남김.
+    // CI 로그에서 경고로 보여줌 (빌드 실패는 아님)
+    private static readonly StringBuilder Layout = new();
+
+    private static void CheckLayout(MainWindow w, string screen)
+    {
+        if (w.Content is not FrameworkElement root) return;
+        root.UpdateLayout();
+        var seen = new HashSet<string>();
+        void Issue(string text) { if (seen.Add(text)) Layout.AppendLine($"[{screen}] {text}"); }
+
+        Layout.AppendLine($"[{screen}] size window {w.ActualWidth:0}x{w.ActualHeight:0}, calendar {w.CalView.ActualWidth:0}x{w.CalView.ActualHeight:0}, " +
+                          $"panel {(w.DayView.IsVisible ? $"{w.DayView.ActualWidth:0}x{w.DayView.ActualHeight:0}, list {w.DayView.ListScroll.ViewportHeight:0}/{w.DayView.ListScroll.ExtentHeight:0}" : "closed")}");
+
+        foreach (var el in Descendants(root))
+        {
+            if (!el.IsVisible || el.ActualWidth <= 0 || el.Opacity == 0) continue;
+
+            if (el is TextBlock tb && tb.TextWrapping == TextWrapping.NoWrap)
+            {
+                double need = TextWidth(tb);
+                double have = tb.ActualWidth - tb.Padding.Left - tb.Padding.Right;
+                if (need > have + 0.5)
+                    Issue($"text cut: \"{Short(tb.Text)}\" needs {need:0.0}px, has {have:0.0}px");
+            }
+            else if (el is TextBox box && box.TextWrapping == TextWrapping.NoWrap && box.ExtentWidth > box.ViewportWidth + 1)
+            {
+                Issue($"textbox overflow: \"{Short(box.Text)}\" {box.ExtentWidth:0}/{box.ViewportWidth:0}px");
+            }
+
+            if (InsideScroll(el, root)) continue;
+            var r = el.TransformToAncestor(root).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+            if (r.Left < -1 || r.Top < -1 || r.Right > root.ActualWidth + 1 || r.Bottom > root.ActualHeight + 1)
+                Issue($"outside window: {el.GetType().Name} {el.Name} {r.Left:0},{r.Top:0} {r.Width:0}x{r.Height:0}");
+        }
+    }
+
+    private static IEnumerable<FrameworkElement> Descendants(DependencyObject parent)
+    {
+        int n = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < n; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is FrameworkElement fe)
+            {
+                if (fe.Visibility != Visibility.Visible) continue;
+                yield return fe;
+            }
+            foreach (var d in Descendants(child)) yield return d;
+        }
+    }
+
+    private static bool InsideScroll(DependencyObject el, DependencyObject root)
+    {
+        for (var p = VisualTreeHelper.GetParent(el); p != null && p != root; p = VisualTreeHelper.GetParent(p))
+            if (p is ScrollContentPresenter) return true;
+        return false;
+    }
+
+    // 글자 실제 폭 (Run이 여러 개면 각자 크기/굵기로 더함)
+    private static double TextWidth(TextBlock tb)
+    {
+        double dip = VisualTreeHelper.GetDpi(tb).PixelsPerDip;
+        double Measure(string text, double size, FontWeight weight, FontFamily family, FontStyle style)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            var ft = new FormattedText(text, CultureInfo.CurrentUICulture, tb.FlowDirection,
+                new Typeface(family, style, weight, tb.FontStretch), size, Brushes.Black, dip);
+            return ft.WidthIncludingTrailingWhitespace;
+        }
+
+        if (tb.Inlines.Count > 0 && tb.Inlines.All(i => i is Run))
+            return tb.Inlines.Cast<Run>().Sum(r => Measure(r.Text, r.FontSize, r.FontWeight, r.FontFamily, r.FontStyle));
+        return Measure(tb.Text, tb.FontSize, tb.FontWeight, tb.FontFamily, tb.FontStyle);
+    }
+
+    private static string Short(string text)
+    {
+        text = text.Replace("\r", " ").Replace("\n", " ");
+        return text.Length > 30 ? text[..30] + "…" : text;
+    }
+
     // 애니메이션(최대 220ms)과 레이아웃이 끝날 때까지 기다림
     private static Task Settle() => Task.Delay(450);
 
     // 창을 2배 해상도 PNG로 저장 (바탕화면 느낌의 회색 위에)
-    private static void Save(Window w, string dir, string name)
+    private static void Save(MainWindow w, string dir, string name)
     {
         w.UpdateLayout();
+        CheckLayout(w, Path.GetFileNameWithoutExtension(name));
         double width = w.ActualWidth, height = w.ActualHeight;
         int pw = (int)Math.Ceiling(width * 2), ph = (int)Math.Ceiling(height * 2);
 

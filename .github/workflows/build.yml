@@ -48,6 +48,13 @@ jobs:
             exit 1
           }
           Get-ChildItem $out
+          # 레이아웃 점검 결과: 크기는 notice, 글자 잘림/창 밖 요소는 warning 으로 표시
+          $lines = Get-Content "$out\layout.txt"
+          $sizes = $lines | Where-Object { $_ -match '\] size ' }
+          $issues = $lines | Where-Object { $_ -notmatch '\] size ' -and $_.Trim() }
+          Write-Output "::notice title=Layout sizes::$($sizes -join ' | ')"
+          if ($issues) { Write-Output "::warning title=Layout issues ($(@($issues).Count))::$($issues -join ' | ')" }
+          else { Write-Output "::notice title=Layout issues::none" }
 
       - uses: actions/upload-artifact@v4
         if: always()
