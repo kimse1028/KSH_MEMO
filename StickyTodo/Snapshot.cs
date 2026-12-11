@@ -145,7 +145,8 @@ public static class Snapshot
         {
             if (!el.IsVisible || el.ActualWidth <= 0 || el.Opacity == 0) continue;
 
-            if (el is TextBlock tb && tb.TextWrapping == TextWrapping.NoWrap)
+            // 일부러 … 로 자르게 한 글자(달력 제목 등)는 빼고, 말없이 잘리는 글자만 찾음
+            if (el is TextBlock tb && tb.TextWrapping == TextWrapping.NoWrap && tb.TextTrimming == TextTrimming.None)
             {
                 double need = TextWidth(tb);
                 double have = tb.ActualWidth - tb.Padding.Left - tb.Padding.Right;

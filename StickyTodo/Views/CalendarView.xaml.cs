@@ -15,12 +15,11 @@ namespace StickyTodo.Views;
 // 날짜를 누르면 DateClicked 이벤트를 MainWindow로 보냄
 public partial class CalendarView : UserControl
 {
-    // 주 한 줄 높이 82 = 숫자 32 + 선 5줄 x 9 + 아래 여백 5 (CalendarView.xaml WeeksHost Height = 82 x 6)
-    // v1.4: MaxLanes 3, NumberRow 34, LaneRow 8 -> 4개만 겹쳐도 +n. 사용자 요청으로 5줄
-    private const int MaxLanes = 5;          // 칸 하나에 쌓이는 선 줄 수. 넘치면 "+n"
+    // 주 한 줄 높이 113 = 숫자 32 + 할 일 5줄 x 15 + 아래 여백 6 (CalendarView.xaml WeeksHost Height = 113 x 6)
+    // v1.4: 3줄 x 8, v1.5: 5줄 x 9 (선만). v1.7: 칸이 넓어져(100) 줄마다 "점 + 제목 + 얇은 선"
+    private const int MaxLanes = 5;          // 칸 하나에 쌓이는 줄 수. 넘치면 "+n"
     private const double NumberRow = 32;     // 날짜 숫자 줄 높이
-    private const double LaneRow = 9;        // 선 한 줄 높이 (점 7px 이 위아래 줄과 안 닿게)
-    private const int MaxDots = 6;           // 하루짜리 점을 한 줄에 몇 개까지 (넘치면 +n)
+    private const double LaneRow = 15;       // 할 일 한 줄 높이 (제목 11px)
     // v1.2.0: 제목 글자가 들어간 12px 막대 -> 투박하다는 피드백. v1.3부터 얇은 선 + 점 타임라인
 
     private DateOnly _month;        // 보고 있는 달의 1일
@@ -143,7 +142,7 @@ public partial class CalendarView : UserControl
         for (int l = 0; l < MaxLanes; l++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(LaneRow) });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
-        // 이 주에 걸치는 선 조각
+        // 이 주에 걸치는 할 일 조각
         var segments = spans
             .Where(s => s.Start <= weekEnd && s.End >= weekStart)
             .Select(s =>
@@ -156,17 +155,11 @@ public partial class CalendarView : UserControl
             .OrderBy(g => g.Col).ThenBy(g => g.Span.Order)
             .ToList();
 
-        // 하루짜리 일(그 날 만들고 그 날 끝났거나, 오늘 만든 일)은 선이 없으니 줄을 따로 주지 않고
-        // 그 날 칸의 선들 바로 아래 한 줄에 점으로 가로로 모음 (애플 캘린더의 일정 점처럼)
-        // v1.5: 하루짜리도 줄을 하나씩 차지 -> 점이 세로로 쌓여 선 아래 매달린 것처럼 보였음
-        var singles = segments.Where(g => g.Length == 1 && !g.OpenLeft && !g.OpenRight).ToList();
-        var lines = segments.Where(g => !singles.Contains(g)).ToList();
-
         // 줄 배정: 위에서부터 비어 있는 줄에 넣음. MaxLanes 넘치면 숨기고 날짜별 개수 셈
         var laneLastCol = new List<int>();
         var hidden = new int[7];
         var placed = new List<(Segment Seg, int Lane)>();
-        foreach (var seg in lines)
+        foreach (var seg in segments)
         {
             int lane = laneLastCol.FindIndex(last => last < seg.Col);
             if (lane < 0) { lane = laneLastCol.Count; laneLastCol.Add(0); }
@@ -174,22 +167,6 @@ public partial class CalendarView : UserControl
 
             if (lane < MaxLanes) placed.Add((seg, lane));
             else for (int c = seg.Col; c < seg.Col + seg.Length; c++) hidden[c]++;
-        }
-
-        // 하루짜리 점 줄 위치: 그 날 칸에서 선이 차지한 가장 아래 줄 다음
-        var nextLane = new int[7];
-        foreach (var (seg, lane) in placed)
-            for (int c = seg.Col; c < seg.Col + seg.Length; c++) nextLane[c] = Math.Max(nextLane[c], lane + 1);
-        for (int c = 0; c < 7; c++) if (hidden[c] > 0) nextLane[c] = MaxLanes;   // 선만으로 꽉 찬 날
-
-        var dotRows = new List<(int Col, int Lane, List<TodoSpan> Spans)>();
-        foreach (var group in singles.GroupBy(g => g.Col))
-        {
-            int col = group.Key;
-            var day = group.Select(g => g.Span).OrderBy(sp => sp.Order).ToList();
-            if (nextLane[col] >= MaxLanes) { hidden[col] += day.Count; continue; }
-            if (day.Count > MaxDots) { hidden[col] += day.Count - MaxDots; day = day.Take(MaxDots).ToList(); }
-            dotRows.Add((col, nextLane[col], day));
         }
 
         // 1) 날짜 칸 (누를 수 있는 바탕)
@@ -201,7 +178,7 @@ public partial class CalendarView : UserControl
             grid.Children.Add(cell);
         }
 
-        // 2) 선 (클릭은 아래 날짜 칸으로 통과)
+        // 2) 할 일 줄: 점 + 제목 + 선 (클릭은 아래 날짜 칸으로 통과)
         foreach (var (seg, lane) in placed)
         {
             var track = BuildTrack(seg);
@@ -211,31 +188,6 @@ public partial class CalendarView : UserControl
             grid.Children.Add(track);
         }
 
-        // 3) 하루짜리 점 (가로로 나란히, 칸 가운데 정렬)
-        foreach (var (col, lane, day) in dotRows)
-        {
-            var row = new StackPanel
-            {
-                Orientation = Orientation.Horizontal, IsHitTestVisible = false,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-            };
-            foreach (var sp in day)
-            {
-                var brush = StatusBrush(sp.Item.Status);
-                bool live = sp.Item.Status == TodoStatus.InProgress && sp.End == _today;
-                var dot = new Ellipse
-                {
-                    Width = 5, Height = 5, Fill = brush, Margin = new Thickness(1.5, 0, 1.5, 0),
-                    Opacity = sp.Item.Status switch { TodoStatus.InProgress => 1.0, TodoStatus.Done => 0.5, _ => 0.75 }
-                };
-                if (live && brush is SolidColorBrush sc)
-                    dot.Effect = new DropShadowEffect { Color = sc.Color, BlurRadius = 6, ShadowDepth = 0, Opacity = 0.8 };
-                row.Children.Add(dot);
-            }
-            Grid.SetRow(row, lane + 1);
-            Grid.SetColumn(row, col);
-            grid.Children.Add(row);
-        }
         return grid;
     }
 
@@ -298,59 +250,85 @@ public partial class CalendarView : UserControl
         return button;
     }
 
-    // 할 일 하나의 선 조각.
-    // 칸을 반으로 나눈 격자 위에 그려서, 시작 날짜 가운데 점 -> 선 -> 끝 날짜 가운데 점으로 이어지게 함.
-    // 주 경계를 넘으면 그쪽은 점 없이 칸 끝까지 선을 그어 다음 줄과 이어져 보이게 함
-    private Grid BuildTrack(Segment seg)
+    // 할 일 하나의 줄 (주 하나 안에서):  ● 제목 ───────●
+    //  - 시작 날짜 칸 왼쪽에서 점 + 제목(11px, 상자 없음), 이어서 얇은 선이 끝 날짜 칸까지, 끝에 점
+    //  - 하루짜리는 "● 제목" 만 (애플 캘린더 월 보기의 일정 점처럼)
+    //  - 지난주에서 이어지면 왼쪽 끝에서 짧은 선으로 시작, 다음 주로 이어지면 오른쪽 끝까지 선 (점 없음)
+    //  - 칸보다 긴 제목은 … 으로 자름. 전체 제목은 날짜에 마우스 올리면 나오는 목록에서
+    // v1.2: 12px 색 막대 안에 제목 -> 투박함("극혐"). v1.3~1.6: 제목 없이 선 + 점만 -> 칸이 커지니 정보가 너무 적음
+    private FrameworkElement BuildTrack(Segment seg)
     {
         var item = seg.Span.Item;
         var color = StatusBrush(item.Status);
-        double opacity = item.Status switch
+        double markOpacity = item.Status switch
         {
             TodoStatus.InProgress => 1.0,
             TodoStatus.Done => 0.5,
             _ => 0.75
         };
-
-        int halves = seg.Length * 2;
-        var track = new Grid { IsHitTestVisible = false, Opacity = opacity, VerticalAlignment = VerticalAlignment.Center };
-        for (int i = 0; i < halves; i++) track.ColumnDefinitions.Add(new ColumnDefinition());
-
-        // 선: 시작 칸 가운데(또는 왼쪽 끝) ~ 끝 칸 가운데(또는 오른쪽 끝)
-        int from = seg.OpenLeft ? 0 : 1;
-        int to = seg.OpenRight ? halves : halves - 1;
-        if (to > from)
-        {
-            var line = new Border { Height = 2, CornerRadius = new CornerRadius(1), Background = color };
-            Grid.SetColumn(line, from);
-            Grid.SetColumnSpan(line, to - from);
-            track.Children.Add(line);
-        }
-
-        // 점: 시작 날짜 가운데, 끝 날짜 가운데 (주 경계에서 끊긴 쪽은 점 없음)
-        bool startDot = !seg.OpenLeft;
-        bool endDot = !seg.OpenRight && (seg.Length > 1 || seg.OpenLeft);
-
         // 작업중인 일의 오늘 끝점은 조금 크게 + 은은한 빛 (아직 이어지는 중이라는 표시)
         bool live = item.Status == TodoStatus.InProgress && !seg.OpenRight && seg.Span.End == _today;
+        bool single = seg.Length == 1 && !seg.OpenLeft && !seg.OpenRight;
 
-        if (startDot) AddDot(track, 0, color, live && !endDot ? 7 : 5, glow: live && !endDot);
-        if (endDot) AddDot(track, halves - 2, color, live ? 7 : 5, glow: live);
+        var track = new DockPanel
+        {
+            IsHitTestVisible = false, LastChildFill = true, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(seg.OpenLeft ? 0 : 8, 0, seg.OpenRight ? 0 : 8, 0)
+        };
+
+        // 왼쪽: 시작 점 (이어진 줄이면 짧은 선)
+        if (seg.OpenLeft)
+            AddDocked(track, new Border { Width = 6, Height = 2, CornerRadius = new CornerRadius(1), Background = color,
+                                     Opacity = markOpacity, VerticalAlignment = VerticalAlignment.Center }, Dock.Left);
+        else
+            AddDocked(track, Dot(color, single && live ? 7 : 5, single && live, markOpacity), Dock.Left);
+
+        // 오른쪽: 끝 점 (여러 날짜에 걸칠 때만)
+        if (!single && !seg.OpenRight)
+            AddDocked(track, Dot(color, live ? 7 : 5, live, markOpacity), Dock.Right);
+
+        // 제목: 작업중은 밝게, 대기는 보통, 종료는 흐리게
+        var title = new TextBlock
+        {
+            Text = item.Title, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(5, 0, 0, 1),
+            Foreground = item.Status switch
+            {
+                TodoStatus.InProgress => Res("TextBrush"),
+                TodoStatus.Done => Res("MutedBrush"),
+                _ => Res("SecondaryBrush")
+            },
+            Opacity = item.Status == TodoStatus.Done ? 0.8 : 1
+        };
+        AddDocked(track, title, Dock.Left);
+
+        // 나머지: 선 (제목 뒤 ~ 끝 점, 또는 오른쪽 끝까지)
+        if (!single)
+            track.Children.Add(new Border
+            {
+                Height = 2, CornerRadius = new CornerRadius(1), Background = color, Opacity = markOpacity,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0),
+                MinWidth = 0
+            });
         return track;
     }
 
-    private static void AddDot(Grid track, int column, Brush color, double size, bool glow)
+    private static void AddDocked(DockPanel panel, UIElement child, Dock side)
+    {
+        DockPanel.SetDock(child, side);
+        panel.Children.Add(child);
+    }
+
+    private static Ellipse Dot(Brush color, double size, bool glow, double opacity)
     {
         var dot = new Ellipse
         {
-            Width = size, Height = size, Fill = color,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            Width = size, Height = size, Fill = color, Opacity = opacity,
+            VerticalAlignment = VerticalAlignment.Center
         };
         if (glow && color is SolidColorBrush sc)
             dot.Effect = new DropShadowEffect { Color = sc.Color, BlurRadius = 8, ShadowDepth = 0, Opacity = 0.9 };
-        Grid.SetColumn(dot, column);
-        Grid.SetColumnSpan(dot, 2);   // 칸 하나(반칸 2개) 가운데
-        track.Children.Add(dot);
+        return dot;
     }
 
     // 날짜 칸 툴팁: "12월 11일 금요일" + 할 일 목록 (상태 색 점 + 제목)

@@ -70,14 +70,13 @@ public partial class MainWindow : Window
     }
 
     // ---------- 크기 (전체를 같은 비율로) ----------
-    // 디자인 기준(100%) 크기: 패널 펼친 폭 899 x 높이 645 (그림자 여백 32 포함, 보이는 위젯은 867 x 613)
-    // 기본 "자동": 보이는 폭이 1280이 되게 (약 148%). 화면이 작으면 들어가게 줄임
-    // Ctrl+휠 / Ctrl + = - 로 10%씩, Ctrl+0 은 자동으로. 정한 값은 저장됨
+    // 기본은 100% (글자·아이콘·간격 원래 크기). 위젯 자체가 패널 펼친 폭 1280 (달력 728 + 패널 548)으로 넓어짐.
+    // 화면이 작아 안 들어가면 그때만 들어가게 줄임. Ctrl+휠 / Ctrl + = - 로 10%씩, Ctrl+0 은 기본으로. 정한 값은 저장됨
+    // v1.6: 기본을 148%로 확대 -> 글자까지 커져서 이상하다는 피드백 ("공간이 넓어지길 원한 것")
     private const double ShadowMargin = 32;
-    private const double BaseHeight = 645;
-    private const double TargetWidth = 1280;
     private const double MinScale = 0.8, MaxScale = 2.0, ScaleStep = 0.1;
     private double BaseOpenWidth => CalView.Width + DayView.Width + 3 + ShadowMargin;   // 3 = 구분선 1 + 테두리 2
+    private double BaseHeight => CalView.WeeksHost.Height + 153;   // 153 = 달력 머리·요일·여백 83 + 상단 바 36 + 테두리 2 + 그림자 여백 32
 
     private double _scale = 1;
     private readonly DispatcherTimer _hintTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
@@ -85,9 +84,8 @@ public partial class MainWindow : Window
     private double AutoScale()
     {
         var area = SystemParameters.WorkArea;
-        double want = TargetWidth / (BaseOpenWidth - ShadowMargin);
         double fit = Math.Min(area.Width / BaseOpenWidth, area.Height / BaseHeight);
-        return Math.Round(Math.Clamp(Math.Min(want, fit), MinScale, MaxScale), 3);
+        return Math.Round(Math.Clamp(Math.Min(1.0, fit), MinScale, MaxScale), 3);
     }
 
     private void ApplyScale(double scale)
@@ -111,7 +109,7 @@ public partial class MainWindow : Window
     {
         TodoStore.Data.UiScale = null;
         ApplyScale(AutoScale());
-        AfterResize($"크기 자동 ({_scale * 100:0}%)");
+        AfterResize($"크기 기본 ({_scale * 100:0}%)");
     }
 
     private void AfterResize(string hint)
@@ -161,7 +159,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        // 크기: Ctrl + = 키우기, Ctrl + - 줄이기, Ctrl + 0 자동
+        // 크기: Ctrl + = 키우기, Ctrl + - 줄이기, Ctrl + 0 기본
         if (Keyboard.Modifiers == ModifierKeys.Control)
         {
             switch (key)

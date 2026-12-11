@@ -17,7 +17,7 @@ public class AppData
     public bool Topmost { get; set; }
     public bool PanelOpen { get; set; } = true;   // 끌 때 패널이 열려 있었으면 다음엔 오늘 패널을 열고 시작
 
-    // 화면 크기 배율 (Ctrl+휠, Ctrl +/-). null = 자동 (패널 펼친 폭이 1280이 되게, 화면이 작으면 줄임)
+    // 화면 크기 배율 (Ctrl+휠, Ctrl +/-). null = 기본 100% (화면이 작으면 들어가게 줄임)
     public double? UiScale { get; set; }
 
     // 키: "2026-12-10" 형식 날짜
