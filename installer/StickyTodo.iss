@@ -34,7 +34,10 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-UninstallDisplayIcon={app}\{#MyAppExeName}
+; v2.5: 아이콘을 exe 대신 따로 둔 haru.ico 에서 (Windows 아이콘 캐시에 남은 옛 체크 아이콘을 안 쓰게)
+UninstallDisplayIcon={app}\haru.ico
+; 설치 끝나면 탐색기에 "아이콘 바뀜" 알림 -> 바로가기/작업표시줄 아이콘 새로고침
+ChangesAssociations=yes
 ; 설치 프로그램 자체 아이콘
 SetupIconFile=..\StickyTodo\Assets\haru.ico
 ; 설치/삭제할 때 실행 중인 StickyTodo를 닫아줌
@@ -49,14 +52,18 @@ Name: "startup"; Description: "Windows 시작할 때 자동 실행"; GroupDescri
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\StickyTodo\Assets\haru.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+; v2.5: IconFilename 추가 (v2.4까지: exe 아이콘 -> 예전에 캐시된 체크 아이콘이 계속 보였음)
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\haru.ico"
 Name: "{group}\{#MyAppName} 제거"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
-Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startup
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\haru.ico"; Tasks: desktopicon
+Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\haru.ico"; Tasks: startup
 
 [Run]
+; Windows 아이콘 캐시 새로고침 (Win10/11). 작업표시줄에 고정한 옛 아이콘도 이걸로 바뀜
+Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden waituntilterminated skipifdoesntexist
 Filename: "{app}\{#MyAppExeName}"; Description: "StickyTodo 실행"; Flags: nowait postinstall skipifsilent
 
 ; 할 일 데이터(%LocalAppData%\StickyTodo\data.json)는 삭제해도 남겨둠

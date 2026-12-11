@@ -121,6 +121,11 @@
 - `main`에 push만 하면 빌드 + 화면 점검만 함 (Actions > 실행 > Artifacts에서 설치파일과 화면 캡처를 받을 수 있음)
 - 설치 프로그램 스크립트: `installer/StickyTodo.iss` (Inno Setup 6)
 
+## 아이콘이 옛날 것(체크 아이콘)으로 보이면
+Windows가 예전 아이콘을 기억(캐시)하고 있어서임. v2.5 설치 프로그램은 끝날 때 캐시를 새로고침함. 그래도 남아 있으면
+1. 작업표시줄의 StickyTodo 오른쪽 클릭 → 작업 표시줄에서 제거 → 앱 실행 후 다시 고정
+2. 그래도 그대로면 명령 프롬프트에서 `ie4uinit.exe -show` 실행
+
 ## 저장 위치
 `%LocalAppData%\StickyTodo\data.json`
 - 날짜별 할 일, 위젯 위치, 핀, 패널 열림 여부
