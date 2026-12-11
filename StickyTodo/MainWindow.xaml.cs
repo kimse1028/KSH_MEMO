@@ -36,7 +36,7 @@ public partial class MainWindow : Window
         else
         {
             // 처음 실행: 화면 오른쪽 위
-            Left = SystemParameters.WorkArea.Right - 520;
+            Left = SystemParameters.WorkArea.Right - 580;   // v1.4: 520 (달력 448 기준)
             Top = SystemParameters.WorkArea.Top + 24;
         }
 

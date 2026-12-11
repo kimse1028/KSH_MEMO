@@ -48,9 +48,11 @@ public static class Snapshot
         Add(-9, Item("레시피 구조 정리", -9, TodoStatus.InProgress, startOffset: -9,
                      memo: "검사 항목별로 파라미터 묶기\n이전 버전과 호환 확인"));
         Add(-3, Item("검사 로그 정리", -3, TodoStatus.Done, startOffset: -3, doneOffset: -1));
-        Add(-1, Item("PLC map browser 시간 표시 확인", -1, TodoStatus.InProgress, startOffset: -1),
+        Add(-2, Item("Recipe 한번에 저장", -2, TodoStatus.InProgress, startOffset: -1));
+        Add(-1, Item("PLC map browser에서 시간 제대로 나오는지 확인", -1, TodoStatus.InProgress, startOffset: -1),
                 Item("Starter 업데이트", -1, TodoStatus.Waiting));
-        Add(0, Item("고객사 회신 메일", 0, TodoStatus.Waiting),
+        Add(0, Item("SPC+ Solace Upload 정상동작", 0, TodoStatus.InProgress, startOffset: 0),
+               Item("고객사 회신 메일", 0, TodoStatus.Waiting),
                Item("그랩 에러 재현", 0, TodoStatus.Done, startOffset: 0, doneOffset: 0));
         Add(3, Item("현장 방문 준비", 3, TodoStatus.Waiting));
 

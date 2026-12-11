@@ -15,9 +15,11 @@ namespace StickyTodo.Views;
 // 날짜를 누르면 DateClicked 이벤트를 MainWindow로 보냄
 public partial class CalendarView : UserControl
 {
-    private const int MaxLanes = 3;          // 칸 하나에 쌓이는 선 줄 수. 넘치면 "+n"
-    private const double NumberRow = 34;     // 날짜 숫자 줄 높이
-    private const double LaneRow = 8;        // 선 한 줄 높이
+    // 주 한 줄 높이 82 = 숫자 32 + 선 5줄 x 9 + 아래 여백 5 (CalendarView.xaml WeeksHost Height = 82 x 6)
+    // v1.4: MaxLanes 3, NumberRow 34, LaneRow 8 -> 4개만 겹쳐도 +n. 사용자 요청으로 5줄
+    private const int MaxLanes = 5;          // 칸 하나에 쌓이는 선 줄 수. 넘치면 "+n"
+    private const double NumberRow = 32;     // 날짜 숫자 줄 높이
+    private const double LaneRow = 9;        // 선 한 줄 높이 (점 7px 이 위아래 줄과 안 닿게)
     // v1.2.0: 제목 글자가 들어간 12px 막대 -> 투박하다는 피드백. v1.3부터 얇은 선 + 점 타임라인
 
     private DateOnly _month;        // 보고 있는 달의 1일
@@ -223,12 +225,13 @@ public partial class CalendarView : UserControl
         content.Children.Add(badge);
         if (hiddenCount > 0)
         {
-            // 선이 3줄 넘게 겹치면 숨긴 개수 표시 (칸 오른쪽 아래)
+            // 선이 5줄 넘게 겹치면 숨긴 개수를 날짜 숫자 오른쪽 위에 작게 (선 끝점과 안 부딪히게)
+            // v1.4: 칸 오른쪽 아래 -> 마지막 줄 끝점에 붙어서 어색했음
             content.Children.Add(new TextBlock
             {
-                Text = $"+{hiddenCount}", FontSize = 10, Foreground = Res("MutedBrush"),
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(0, 0, 5, 2)
+                Text = $"+{hiddenCount}", FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = Res("MutedBrush"),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 10, 7, 0)
             });
         }
 
