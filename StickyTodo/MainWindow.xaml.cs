@@ -74,7 +74,7 @@ public partial class MainWindow : Window
     // 화면이 작아 안 들어가면 그때만 들어가게 줄임. Ctrl+휠 / Ctrl + = - 로 10%씩, Ctrl+0 은 기본으로. 정한 값은 저장됨
     // v1.6: 기본을 148%로 확대 -> 글자까지 커져서 이상하다는 피드백 ("공간이 넓어지길 원한 것")
     private const double ShadowMargin = 32;
-    private const double MinScale = 0.8, MaxScale = 2.0, ScaleStep = 0.1;
+    private const double MinScale = 0.6, MaxScale = 2.0, ScaleStep = 0.1;   // v1.6: 최소 0.8 -> 작은 화면(1024 폭)에서 다 안 들어가 오른쪽이 잘림
     private double BaseOpenWidth => CalView.Width + DayView.Width + 3 + ShadowMargin;   // 3 = 구분선 1 + 테두리 2
     private double BaseHeight => CalView.WeeksHost.Height + 153;   // 153 = 달력 머리·요일·여백 83 + 상단 바 36 + 테두리 2 + 그림자 여백 32
 
