@@ -29,7 +29,7 @@ public partial class MainWindow : Window
         else
         {
             // 처음 실행: 화면 오른쪽 위
-            Left = SystemParameters.WorkArea.Right - 380;
+            Left = SystemParameters.WorkArea.Right - 500; // v5: 380 (달력 키움)
             Top = SystemParameters.WorkArea.Top + 30;
         }
 

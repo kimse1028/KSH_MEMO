@@ -105,14 +105,19 @@ public partial class DayPanel : UserControl
         var all = CarriedItems.Concat(Items).ToList();
         int doing = all.Count(i => i.Status == TodoStatus.InProgress);
         int left = all.Count(i => i.Status != TodoStatus.Done);
-        string carried = CarriedItems.Count > 0 ? $"이어짐 {CarriedItems.Count} · " : "";
-        SummaryText.Text = all.Count == 0 ? "할 일 없음" : $"{carried}남은 {left} · 작업중 {doing} · 전체 {all.Count}";
+        int done = all.Count - left;
+        // v5: "이어짐 n · 남은 n · 작업중 n · 전체 n" -> 길어서 잘림. 이어짐 개수는 묶음 머리글로 옮김
+        SummaryText.Text = all.Count == 0 ? "할 일 없음" : $"작업중 {doing} · 남은 {left} · 끝 {done}";
         EmptyText.Visibility = all.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         // 이어지는 일이 있을 때만 두 묶음 머리글 표시
-        var headers = CarriedItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        bool hasCarried = CarriedItems.Count > 0;
+        var headers = hasCarried ? Visibility.Visible : Visibility.Collapsed;
+        CarriedHeader.Text = $"이어지는 일  {CarriedItems.Count}";
+        OwnHeader.Text = Items.Count > 0 ? $"이 날 할 일  {Items.Count}" : "이 날 할 일";
         CarriedHeader.Visibility = headers;
         OwnHeader.Visibility = headers;
+        OwnHint.Visibility = hasCarried && Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     // ---------- 머리 버튼 ----------

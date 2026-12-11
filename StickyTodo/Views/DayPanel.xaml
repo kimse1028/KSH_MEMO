@@ -174,7 +174,7 @@
             </StackPanel>
         </Grid>
 
-        <Grid Grid.Row="1" Height="322">
+        <Grid Grid.Row="1" Height="442"> <!-- v5: 322, 달력 키운 만큼 늘림 -->
             <TextBlock x:Name="EmptyText" Text="+ 를 눌러 할 일을 추가" Foreground="{StaticResource MutedBrush}"
                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
 
@@ -186,7 +186,10 @@
                                   ItemTemplate="{StaticResource TodoCardTemplate}"/>
 
                     <!-- 이 날 새로 만든 할 일 (이어지는 일이 있을 때만 머리글 표시) -->
-                    <TextBlock x:Name="OwnHeader" Text="이 날 할 일" Style="{StaticResource SectionHeader}"/>
+                    <TextBlock x:Name="OwnHeader" Text="이 날 할 일" Style="{StaticResource SectionHeader}" Margin="2,8,0,5"/>
+                    <!-- 이어지는 일만 있고 이 날 할 일이 없을 때 안내 -->
+                    <TextBlock x:Name="OwnHint" Text="+ 로 이 날 할 일 추가" FontSize="11" Margin="2,0,0,0"
+                               Foreground="{StaticResource WaitingBrush}" Visibility="Collapsed"/>
                     <ItemsControl ItemsSource="{Binding Items, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                   ItemTemplate="{StaticResource TodoCardTemplate}"/>
                 </StackPanel>
