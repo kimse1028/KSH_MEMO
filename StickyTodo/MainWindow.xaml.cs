@@ -179,6 +179,14 @@ public partial class MainWindow : Window
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
 
+        // 카드를 끄는 중에는 다른 키를 막고, Esc 는 취소 (제자리로)
+        if (DayView.IsDragging)
+        {
+            if (key == Key.Escape) DayView.CancelDrag();
+            e.Handled = true;
+            return;
+        }
+
         if (key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
         {
             OpenSearch();

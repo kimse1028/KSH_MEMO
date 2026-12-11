@@ -31,6 +31,9 @@ public class TodoItem : INotifyPropertyChanged
     // v4: 실행 기록 (상태 바꿀 때마다 한 줄씩 쌓임, 지우지 않음)
     public List<TodoLog> Log { get; set; } = new();
 
+    // v2.6: "이어지는 일" 묶음 안에서 끌어서 정한 순서. 정한 적 없으면 null (= 날짜 순, 파일에 안 써짐)
+    public int? CarryRank { get; set; }
+
     public string Title
     {
         get => _title;

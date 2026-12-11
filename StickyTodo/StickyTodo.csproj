@@ -12,7 +12,7 @@
     <ApplicationIcon>Assets\haru.ico</ApplicationIcon>
     <!-- 버전 (v2.3). 상단 바 하루 얼굴에 마우스 올리면 보임. 새 버전 낼 때 같이 올림.
          태그(v1.2.3)로 배포할 땐 Actions가 태그 번호로 덮어씀. 커밋 해시는 SDK가 자동으로 붙임 -->
-    <Version>2.5.0</Version>
+    <Version>2.6.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

@@ -122,6 +122,42 @@ public static class Snapshot
             await Settle();
             Save(w, dir, "07-reordered.png");
 
+            // 끌어서 순서 바꾸기 (v2.6): 화면에서와 같은 경로 (떠오른 카드 -> 다른 카드 비켜남 -> 놓기 애니메이션 -> 순서)
+            var dragged = own[0];
+            if (!w.DayView.StartDragForTest(dragged, 120)) throw new InvalidOperationException("끌기가 시작 안 됨");
+            await Settle();
+            int dragTarget = w.DayView.DragTargetForTest;
+            if (dragTarget < 1) throw new InvalidOperationException($"아래로 끌었는데 놓일 자리가 그대로: {dragTarget}");
+            Save(w, dir, "07b-dragging.png");
+            w.DayView.EndDragForTest(apply: true);
+            await Settle();
+            if (w.DayView.IsDragging || own.ToList().IndexOf(dragged) != dragTarget)
+                throw new InvalidOperationException($"놓은 뒤 순서 틀림: {own.ToList().IndexOf(dragged)} (기대 {dragTarget})");
+
+            // 취소(Esc)는 제자리
+            var stay = own[0];
+            w.DayView.StartDragForTest(stay, 120);
+            await Settle();
+            w.DayView.EndDragForTest(apply: false);
+            await Settle();
+            if (own[0] != stay) throw new InvalidOperationException("끌기 취소했는데 순서가 바뀜");
+
+            // 이어지는 일도 묶음 안에서 옮겨지고, 다시 열어도 그 순서
+            var carriedNow = w.DayView.CarriedItemsForTest;
+            if (carriedNow.Count >= 2)
+            {
+                var lastCarried = carriedNow[^1];
+                if (!w.DayView.StartDragForTest(lastCarried, -600)) throw new InvalidOperationException("이어지는 일 끌기가 시작 안 됨");
+                await Settle();
+                w.DayView.EndDragForTest(apply: true);
+                await Settle();
+                if (carriedNow[0] != lastCarried) throw new InvalidOperationException("이어지는 일 맨 위로 안 옮겨짐");
+                w.ShowDay(today.AddDays(-1));
+                w.ShowDay(today);
+                await Settle();
+                if (w.DayView.CarriedItemsForTest[0] != lastCarried) throw new InvalidOperationException("이어지는 일 순서가 다시 열면 원래대로 돌아감");
+            }
+
             // 검색 (v2.4): 규칙 점검 -> 전체 기록 -> 검색어 -> 결과 열기 -> 다시 열고 닫기
             CheckSearchRules();
             w.OpenSearch();

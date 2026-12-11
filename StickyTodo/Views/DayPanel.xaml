@@ -46,8 +46,8 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- 끌어서 순서 바꾸기 손잡이: 카드 왼쪽 여백에 점 6개 (이 날 할 일만, 마우스 올리면 보임).
-                         손잡이뿐 아니라 카드의 글자 입력칸/버튼이 아닌 곳은 어디든 잡고 끌 수 있음 -->
+                    <!-- 끌어서 순서 바꾸기 손잡이: 카드 왼쪽 여백에 점 6개 (마우스 올리면 보임).
+                         손잡이뿐 아니라 버튼이 아닌 곳은 어디든 잡고 끌 수 있음 (제목 글자 위도: 누르고 움직이면 끌기, 그냥 누르면 고치기) -->
                     <Canvas Grid.RowSpan="3" Width="0" HorizontalAlignment="Left" VerticalAlignment="Center">
                         <UniformGrid x:Name="Grip" Canvas.Left="-9" Canvas.Top="-5" Width="5" Height="10"
                                      Rows="3" Columns="2" Visibility="Hidden" IsHitTestVisible="False">
@@ -208,13 +208,10 @@
                 <DataTrigger Binding="{Binding IsCarried}" Value="True">
                     <Setter TargetName="CarryBadge" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
-                <MultiDataTrigger>
-                    <MultiDataTrigger.Conditions>
-                        <Condition Binding="{Binding IsMouseOver, ElementName=Card}" Value="True"/>
-                        <Condition Binding="{Binding IsCarried}" Value="False"/>
-                    </MultiDataTrigger.Conditions>
+                <!-- 손잡이: 마우스 올리면 (v2.6: 이어지는 일도 옮길 수 있어서 모든 카드. v2.0~2.5: 이 날 할 일만) -->
+                <Trigger SourceName="Card" Property="IsMouseOver" Value="True">
                     <Setter TargetName="Grip" Property="Visibility" Value="Visible"/>
-                </MultiDataTrigger>
+                </Trigger>
                 <!-- 펼쳤는데 메모가 비었으면 안내 글자 -->
                 <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
@@ -340,11 +337,9 @@
                            Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
             </StackPanel>
 
-            <!-- 끌어서 순서 바꿀 때 놓일 자리 표시 (얇은 노란 선) -->
-            <Canvas x:Name="DragLayer" IsHitTestVisible="False" ClipToBounds="True">
-                <Border x:Name="DropLine" Height="2" CornerRadius="1" Background="{StaticResource AccentBrush}"
-                        Visibility="Collapsed"/>
-            </Canvas>
+            <!-- 끌어서 순서 바꿀 때 떠오른 카드가 여기 뜸 (v2.6). 그림자가 잘리지 않게 ClipToBounds 끔
+                 v2.0~2.5: 놓일 자리 노란 선(DropLine) -->
+            <Canvas x:Name="DragLayer" IsHitTestVisible="False" ClipToBounds="False"/>
 
             <!-- 삭제 되돌리기 알림 (5초) -->
             <Border x:Name="UndoToast" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="0,0,0,2"
