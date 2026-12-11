@@ -294,7 +294,8 @@
                     <!-- 이전 날부터 이어지는 일 (끝나지 않은 대기/작업중, 또는 이 날 끝낸 일) -->
                     <TextBlock x:Name="CarriedHeader" Text="이어지는 일" Style="{StaticResource SectionHeader}"
                                Visibility="Collapsed"/>
-                    <ItemsControl ItemsSource="{Binding CarriedItems, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    <ItemsControl x:Name="CarriedList"
+                                  ItemsSource="{Binding CarriedItems, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                   ItemTemplate="{StaticResource TodoCardTemplate}" Focusable="False"/>
 
                     <!-- 이 날 할 일 (이어지는 일이 있을 때만 머리글 표시) -->

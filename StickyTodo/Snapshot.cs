@@ -115,6 +115,33 @@ public static class Snapshot
             await Settle();
             Save(w, dir, "07-reordered.png");
 
+            // 검색 (v2.4): 규칙 점검 -> 전체 기록 -> 검색어 -> 결과 열기 -> 다시 열고 닫기
+            CheckSearchRules();
+            w.OpenSearch();
+            await Settle();
+            if (!w.IsSearching || w.SearchView.Hits.Count < 9) throw new InvalidOperationException($"검색 전체 기록 개수 이상: {w.SearchView.Hits.Count}");
+            Save(w, dir, "08-search-all.png");
+
+            w.SearchView.SetQueryForTest("검사");
+            await Settle();
+            if (w.SearchView.Hits.Count != 2) throw new InvalidOperationException($"\"검사\" 결과 2개여야 함: {w.SearchView.Hits.Count}");
+            Save(w, dir, "09-search-query.png");
+
+            var target = w.SearchView.Hits[0];
+            w.SearchView.OpenSelectedForTest();
+            await Settle();
+            if (w.IsSearching || !w.IsPanelOpen || w.DayView.Date != target.Date || !w.DayView.ContainsForTest(target.Item))
+                throw new InvalidOperationException("검색 결과를 눌러도 그 날짜 패널이 안 열림");
+            Save(w, dir, "10-search-opened.png");
+
+            var openedDate = w.DayView.Date;
+            w.OpenSearch();
+            await Settle();
+            w.CloseSearch(restore: true);
+            await Settle();
+            if (w.IsSearching || !w.IsPanelOpen || w.DayView.Date != openedDate)
+                throw new InvalidOperationException("검색을 닫았는데 원래 패널로 안 돌아옴");
+
             // 달 이동, 패널 닫기
             w.CalView.MoveMonth(1);
             w.CalView.MoveMonth(-1);
@@ -130,6 +157,76 @@ public static class Snapshot
         {
             Fail(ex);
         }
+    }
+
+    // 검색 규칙: 띄어쓰기/대소문자/기호 무시, 여러 단어, 빼기, 초성, 치는 중, 한/영 자판, 날짜, 상태
+    private static void CheckSearchRules()
+    {
+        var today = new DateOnly(2026, 12, 11);
+        var data = new AppData();
+        TodoItem Mk(string title, TodoStatus status, DateOnly origin, string memo = "", DateTime? done = null)
+        {
+            var item = new TodoItem { Title = title, Memo = memo, CreatedAt = origin.ToDateTime(new TimeOnly(9, 0)) };
+            if (status != TodoStatus.Waiting)
+            {
+                item.StartedAt = origin.ToDateTime(new TimeOnly(10, 0));
+                item.Log.Add(new TodoLog { Time = item.StartedAt.Value, Status = TodoStatus.InProgress });
+            }
+            if (done is { } d)
+            {
+                item.DoneAt = d;
+                item.Log.Add(new TodoLog { Time = d, Status = TodoStatus.Done });
+            }
+            item.Status = status;
+            var list = data.Days.TryGetValue(TodoStore.Key(origin), out var note) ? note.Items : (data.Days[TodoStore.Key(origin)] = new DayNote()).Items;
+            list.Add(item);
+            return item;
+        }
+
+        Mk("NTP 시간 설정", TodoStatus.InProgress, new DateOnly(2026, 12, 1), "12월 5일 밤 10시 53분 서버 공격 후 NTP 먹통 추정");
+        Mk("FTP 이미지 저장", TodoStatus.InProgress, new DateOnly(2026, 12, 10), "DNS 설정 전체 공정 적용 완료\n10.32.169.120\n10.32.169.121");
+        Mk("SPC+ Solace Upload 정상동작", TodoStatus.Done, new DateOnly(2026, 12, 10), done: new DateTime(2026, 12, 11, 16, 42, 0));
+        Mk("Recipe 한번에 저장", TodoStatus.Waiting, new DateOnly(2026, 11, 2));
+
+        const string A = "NTP 시간 설정", B = "FTP 이미지 저장", C = "SPC+ Solace Upload 정상동작", D = "Recipe 한번에 저장";
+        void Expect(string query, params string[] want)
+        {
+            var got = TodoSearch.Run(data, query, today, out _).Select(h => h.Item.Title).OrderBy(t => t, StringComparer.Ordinal).ToList();
+            var sorted = want.OrderBy(t => t, StringComparer.Ordinal).ToList();
+            if (!got.SequenceEqual(sorted))
+                throw new InvalidOperationException($"검색 \"{query}\": 기대 [{string.Join(", ", sorted)}] 결과 [{string.Join(", ", got)}]");
+        }
+
+        Expect("", A, B, C, D);
+        Expect("ntp", A);
+        Expect("NTP시간", A);              // 띄어쓰기/대소문자
+        Expect("시간 ntp", A);             // 여러 단어, 순서 상관없음
+        Expect("ㅅㄱㅅㅈ", A);             // 초성 (시간 설정)
+        Expect("시가", A);                 // 치는 중 (시간)
+        Expect("tlrks", A);                // 한/영: 영문으로 친 "시간"
+        Expect("ㅜ세", A);                 // 한/영: 한글로 친 "ntp"
+        Expect("169.120", B);
+        Expect("169120", B);               // 기호 무시
+        Expect("120", B);                  // 숫자는 날짜(12/01)에 안 걸림
+        Expect("spcsolace", C);            // 기호(+)/띄어쓰기 무시
+        Expect("recipe", D);
+        Expect("\"공정 적용\"", B);        // 따옴표 = 한 덩어리
+        Expect("dns 적용", B);
+        Expect("ntp -설정");               // 빼기
+        Expect("저장 -ftp", D);
+        Expect("종료", C);                 // 상태
+        Expect("완료", B, C);              // 메모 글자 + 종료 상태
+        Expect("작업중", A, B);
+        Expect("메모", A, B);
+        Expect("12/10", B, C);             // 날짜
+        Expect("12/11", C);                // 끝낸 날
+        Expect("11월", D);
+        Expect("오늘", C);                 // 오늘 끝냄
+
+        var ntp = TodoSearch.Run(data, "ntp", today, out _)[0];
+        if (ntp.TitleMarks.Count == 0 || ntp.TitleMarks[0] != (0, 3)) throw new InvalidOperationException("검색: 제목 표시 위치 틀림");
+        var ip = TodoSearch.Run(data, "169.120", today, out _)[0];
+        if (ip.Snippet != "10.32.169.120" || ip.SnippetMarks.Count == 0) throw new InvalidOperationException($"검색: 메모 줄 틀림 ({ip.Snippet})");
     }
 
     public static void Fail(Exception ex)

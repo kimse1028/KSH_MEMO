@@ -55,6 +55,10 @@ public partial class MainWindow : Window
         CalView.TodayChanged += CalView_TodayChanged;
         DayView.CollapseRequested += ClosePanel;
         DayView.DayNavigateRequested += delta => ShowDay(DayView.Date.AddDays(delta));
+
+        SearchView.Opened += OpenSearchHit;
+        SearchView.Previewed += hit => { if (CalView.SelectedDate != hit.Date) { CalView.ShowMonthOf(hit.Date); CalView.SelectedDate = hit.Date; } };
+        SearchView.CloseRequested += () => CloseSearch(restore: true);
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -170,12 +174,21 @@ public partial class MainWindow : Window
     //  Enter      선택한 날짜 패널 열기
     //  Esc        패널 닫기
     //  Ctrl+N     새 할 일 입력 (어디서든)
+    //  Ctrl+F     검색 (어디서든)
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
 
+        if (key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            OpenSearch();
+            e.Handled = true;
+            return;
+        }
+
         if (key == Key.N && Keyboard.Modifiers == ModifierKeys.Control)
         {
+            if (_searching) CloseSearch(restore: true);
             if (!_panelOpen) ShowDay(CalView.SelectedDate ?? CalView.Today);
             DayView.FocusNewItem();
             e.Handled = true;
@@ -211,6 +224,7 @@ public partial class MainWindow : Window
             case Key.PageDown: CalView.MoveMonth(1); break;
             case Key.T: ShowDay(CalView.Today); break;
             case Key.Enter: ShowDay(current); break;
+            case Key.Escape when _searching: CloseSearch(restore: true); break;
             case Key.Escape when _panelOpen: ClosePanel(); break;
             default: return;
         }
@@ -237,6 +251,7 @@ public partial class MainWindow : Window
 
     public void ShowDay(DateOnly date)
     {
+        if (_searching) CloseSearch(restore: false);   // 검색 중 달력 날짜를 누르면 그 날짜로
         int direction = _panelOpen ? date.CompareTo(DayView.Date) : 0;
         DayView.Load(date, direction);
         CalView.ShowMonthOf(date);
@@ -265,6 +280,11 @@ public partial class MainWindow : Window
 
     public void ClosePanel()
     {
+        if (_searching)
+        {
+            _searching = false;
+            SearchView.Visibility = Visibility.Collapsed;
+        }
         DayView.Commit();
         _panelOpen = false;
         DayView.Visibility = Visibility.Collapsed;
@@ -274,6 +294,78 @@ public partial class MainWindow : Window
         // 펼칠 때 왼쪽으로 밀었으면 원래 자리로
         Left += _shiftedLeft;
         _shiftedLeft = 0;
+    }
+
+    // ---------- 검색 (v2.4) ----------
+    // 할 일 패널 자리에 검색 패널을 띄움. 닫으면 열기 전 상태로 (패널이 열려 있었으면 그 날짜, 아니면 접힘)
+    // _panelOpen 은 "할 일 패널이 보이는지"라서 검색 중엔 false
+
+    private bool _searching;
+    private bool _dayOpenBeforeSearch;
+
+    public bool IsSearching => _searching;
+
+    private void Search_Click(object sender, RoutedEventArgs e) => OpenSearch();
+
+    public void OpenSearch()
+    {
+        if (_searching) { SearchView.FocusQuery(); return; }
+
+        bool slotWasOpen = _panelOpen;
+        _dayOpenBeforeSearch = _panelOpen;
+        if (_panelOpen)
+        {
+            DayView.Commit();
+            DayView.Visibility = Visibility.Collapsed;
+            _panelOpen = false;
+        }
+        _searching = true;
+        Divider.Visibility = Visibility.Visible;
+        SearchView.Visibility = Visibility.Visible;
+        SearchView.Activate();
+
+        // 패널 자리가 비어 있었으면 밀려 나오게, 이미 열려 있었으면 살짝 겹쳐 바뀌게
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var slide = new TranslateTransform(slotWasOpen ? 0 : -16, slotWasOpen ? 6 : 0);
+        SearchView.RenderTransform = slide;
+        if (slotWasOpen)
+            slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+        else
+            slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-16, 0, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+        SearchView.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
+
+        if (!slotWasOpen) Dispatcher.BeginInvoke(new Action(KeepOnScreen), DispatcherPriority.Loaded);
+    }
+
+    // restore: 검색 전 상태로 돌아감. false 면 검색만 치움 (바로 다른 날짜를 열 때)
+    public void CloseSearch(bool restore)
+    {
+        if (!_searching) return;
+        _searching = false;
+        SearchView.Visibility = Visibility.Collapsed;
+        if (!restore) return;
+
+        if (_dayOpenBeforeSearch)
+        {
+            _panelOpen = true;
+            DayView.Visibility = Visibility.Visible;
+            DayView.Reload();
+            CalView.ShowMonthOf(DayView.Date);
+            CalView.SelectedDate = DayView.Date;
+        }
+        else
+        {
+            Divider.Visibility = Visibility.Collapsed;
+            CalView.SelectedDate = null;
+            Left += _shiftedLeft;
+            _shiftedLeft = 0;
+        }
+    }
+
+    private void OpenSearchHit(SearchHit hit)
+    {
+        ShowDay(hit.Date);
+        DayView.Reveal(hit.Item);
     }
 
     // 오른쪽으로 펼치다 화면 밖으로 나가면 그만큼 왼쪽으로 밀기. 아래로 나가면 위로 올림
@@ -343,7 +435,7 @@ public partial class MainWindow : Window
         data.WidgetLeft = Left + _shiftedLeft;   // 패널 접힌 상태 기준 위치로 저장
         data.WidgetTop = Top;
         data.Topmost = Topmost;
-        data.PanelOpen = _panelOpen;
+        data.PanelOpen = _panelOpen || (_searching && _dayOpenBeforeSearch);
         TodoStore.Save();
     }
 }

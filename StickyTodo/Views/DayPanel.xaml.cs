@@ -229,6 +229,32 @@ public partial class DayPanel : UserControl
     // 예전 이름 유지 (Ctrl+N)
     public void AddNewItem() => FocusNewItem();
 
+    // ---------- 검색에서 열었을 때 (v2.4) ----------
+    // 그 카드가 보이게 스크롤하고, 테두리를 노랗게 잠깐 빛냈다가 사라지게 함
+    public void Reveal(TodoItem item)
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            var list = Items.Contains(item) ? OwnList : CarriedItems.Contains(item) ? CarriedList : null;
+            if (list?.ItemContainerGenerator.ContainerFromItem(item) is not ContentPresenter presenter) return;
+            presenter.BringIntoView(new Rect(0, -24, presenter.ActualWidth, presenter.ActualHeight + 48));
+            if (presenter.ContentTemplate?.FindName("Card", presenter) is not Border card) return;
+
+            var accent = ((SolidColorBrush)FindResource("AccentBrush")).Color;
+            var brush = new SolidColorBrush(accent);
+            card.BorderBrush = brush;
+            var fade = new ColorAnimation(Color.FromArgb(0, accent.R, accent.G, accent.B), TimeSpan.FromMilliseconds(900))
+            {
+                BeginTime = TimeSpan.FromMilliseconds(900),
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn }
+            };
+            fade.Completed += (_, _) => card.ClearValue(Border.BorderBrushProperty);   // 원래 테두리(템플릿 값)로
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, fade);
+        }, DispatcherPriority.Loaded);
+    }
+
+    public bool ContainsForTest(TodoItem item) => Items.Contains(item) || CarriedItems.Contains(item);
+
     private void Add_Click(object sender, RoutedEventArgs e) => FocusNewItem();
 
     private void AddRow_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

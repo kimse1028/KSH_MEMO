@@ -48,7 +48,9 @@
                                    Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
-                        <!-- 아이콘: E718 핀 / E840 고정됨, E921 최소화, E8BB 닫기 -->
+                        <!-- 아이콘: E721 검색, E718 핀 / E840 고정됨, E921 최소화, E8BB 닫기 -->
+                        <Button x:Name="SearchButton" Style="{StaticResource IconButton}" Content="&#xE721;"
+                                FontSize="12" ToolTip="검색 (Ctrl+F)" Click="Search_Click"/>
                         <Button x:Name="PinButton" Style="{StaticResource IconButton}" Content="&#xE718;"
                                 FontSize="11" ToolTip="항상 위에 표시" Click="Pin_Click"/>
                         <Button Style="{StaticResource IconButton}" Content="&#xE921;" FontSize="10"
@@ -72,6 +74,9 @@
                     <!-- 패널 높이 = 달력 높이 (할 일이 많아도 창이 늘어나지 않고 패널 안에서 스크롤) -->
                     <v:DayPanel x:Name="DayView" Visibility="Collapsed" VerticalAlignment="Top"
                                 Height="{Binding ActualHeight, ElementName=CalView}"/>
+                    <!-- v2.4: 검색. 할 일 패널과 같은 자리에 번갈아 뜸 -->
+                    <v:SearchPanel x:Name="SearchView" Visibility="Collapsed" VerticalAlignment="Top"
+                                   Height="{Binding ActualHeight, ElementName=CalView}"/>
                 </StackPanel>
                 </Grid>
             </Grid>

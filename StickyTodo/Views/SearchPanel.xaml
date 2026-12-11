@@ -1,0 +1,77 @@
+<UserControl x:Class="StickyTodo.Views.SearchPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="604">
+    <!-- 검색 (v2.4): 할 일 패널 자리에 뜸. Ctrl+F / 상단 바 돋보기.
+         결과는 최근 날짜부터, 달별로 묶음. 고른 결과의 날짜를 달력이 따라가고, Enter/클릭하면 그 날짜 패널로 -->
+    <Grid Margin="14,6,16,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- ===== 검색칸 ===== -->
+        <Grid Grid.Row="0" Margin="0,2,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="BoxBorder" Height="40" CornerRadius="10" BorderThickness="1"
+                    Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+                    Cursor="IBeam" MouseLeftButtonDown="BoxBorder_MouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="SearchIcon" Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="13"
+                               Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="13,0,10,0"/>
+                    <TextBox x:Name="QueryBox" Grid.Column="1" FontSize="14" VerticalAlignment="Center"
+                             BorderThickness="0" Background="Transparent" Padding="0"
+                             Foreground="{StaticResource TextBrush}" CaretBrush="{StaticResource AccentBrush}"
+                             SelectionBrush="{StaticResource AccentBrush}" SelectionOpacity="0.35"
+                             FontFamily="{StaticResource UiFont}"
+                             TextChanged="QueryBox_TextChanged" PreviewKeyDown="QueryBox_PreviewKeyDown"
+                             GotKeyboardFocus="QueryBox_FocusChanged" LostKeyboardFocus="QueryBox_FocusChanged"/>
+                    <TextBlock x:Name="QueryHint" Grid.Column="1" Text="제목, 메모, 날짜, 상태로 찾기" FontSize="14"
+                               Foreground="{StaticResource WaitingBrush}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <Button x:Name="ClearButton" Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE894;"
+                            FontSize="9" Width="24" Height="24" Margin="0,0,8,0" ToolTip="지우기 (Esc)"
+                            Visibility="Collapsed" Click="Clear_Click"/>
+                </Grid>
+            </Border>
+            <Button Grid.Column="1" Style="{StaticResource IconButton}" Content="&#xE89F;" Margin="8,0,0,0"
+                    VerticalAlignment="Center" ToolTip="검색 닫기 (Esc)" Click="Close_Click"/>
+        </Grid>
+
+        <!-- ===== 결과 수 / 쓰는 법 ===== -->
+        <StackPanel Grid.Row="1" Margin="4,10,0,6">
+            <TextBlock x:Name="InfoText" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}"
+                       Text="전체 기록"/>
+            <TextBlock x:Name="TipsText" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
+                       Foreground="{StaticResource WaitingBrush}" LineHeight="16"
+                       Text="띄어쓰기·대소문자·기호 상관없음  ·  초성 ㅅㄱ  ·  한/영 안 바꾸고 쳐도 됨&#x0a;날짜 12/10, 12월  ·  상태 작업중, 종료  ·  여러 단어는 모두 포함  ·  -단어 는 빼기"/>
+        </StackPanel>
+
+        <!-- ===== 결과 ===== -->
+        <Grid Grid.Row="2">
+            <ScrollViewer x:Name="ResultScroll" VerticalScrollBarVisibility="Auto" Padding="0,0,2,0"
+                          Focusable="False">
+                <StackPanel x:Name="ResultStack"/>
+            </ScrollViewer>
+
+            <!-- 찾는 게 없음 -->
+            <StackPanel x:Name="NoResult" VerticalAlignment="Center" HorizontalAlignment="Center"
+                        IsHitTestVisible="False" Margin="0,0,0,40" Visibility="Collapsed">
+                <Image Source="/Assets/haru-sd-384.png" Width="96" Opacity="0.5" HorizontalAlignment="Center"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                <TextBlock Text="찾는 게 없음" FontSize="13" Margin="0,14,0,0"
+                           Foreground="{StaticResource SecondaryBrush}" HorizontalAlignment="Center"/>
+                <TextBlock Text="더 짧게 치거나 초성으로 찾아보기" FontSize="11" Margin="0,4,0,0"
+                           Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>
