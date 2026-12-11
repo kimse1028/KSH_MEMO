@@ -147,7 +147,7 @@ public static class Snapshot
             {
                 double need = TextWidth(tb);
                 double have = tb.ActualWidth - tb.Padding.Left - tb.Padding.Right;
-                if (need > have + 0.5)
+                if (need > have + 1)
                     Issue($"text cut: \"{Short(tb.Text)}\" needs {need:0.0}px, has {have:0.0}px");
             }
             else if (el is TextBox box && box.TextWrapping == TextWrapping.NoWrap && box.ExtentWidth > box.ViewportWidth + 1)
@@ -191,8 +191,10 @@ public static class Snapshot
         double Measure(string text, double size, FontWeight weight, FontFamily family, FontStyle style)
         {
             if (string.IsNullOrEmpty(text)) return 0;
+            // 창이 Display 모드(글자 폭을 픽셀에 맞춤)라 같은 모드로 재야 함. 기본(Ideal)으로 재면 1px 남짓 크게 나옴
             var ft = new FormattedText(text, CultureInfo.CurrentUICulture, tb.FlowDirection,
-                new Typeface(family, style, weight, tb.FontStretch), size, Brushes.Black, dip);
+                new Typeface(family, style, weight, tb.FontStretch), size, Brushes.Black, null,
+                TextOptions.GetTextFormattingMode(tb), dip);
             return ft.WidthIncludingTrailingWhitespace;
         }
 

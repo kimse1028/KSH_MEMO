@@ -146,6 +146,30 @@ public partial class DayPanel : UserControl
             UpdateSummary();
     }
 
+    // 목록이 넘칠 때 위/아래 가장자리를 흐리게: 더 있다는 신호 (스크롤 막대만으로는 잘 안 보임)
+    private void ListScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        const double fade = 18;
+        double h = ListScroll.ActualHeight;
+        bool more = ListScroll.ScrollableHeight > 0.5;
+        bool top = more && ListScroll.VerticalOffset > 0.5;
+        bool bottom = more && ListScroll.VerticalOffset < ListScroll.ScrollableHeight - 0.5;
+        if ((!top && !bottom) || h <= fade * 2)
+        {
+            ListScroll.OpacityMask = null;
+            return;
+        }
+
+        double f = fade / h;
+        var mask = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        mask.GradientStops.Add(new GradientStop(top ? Colors.Transparent : Colors.Black, 0));
+        mask.GradientStops.Add(new GradientStop(Colors.Black, f));
+        mask.GradientStops.Add(new GradientStop(Colors.Black, 1 - f));
+        mask.GradientStops.Add(new GradientStop(bottom ? Colors.Transparent : Colors.Black, 1));
+        mask.Freeze();
+        ListScroll.OpacityMask = mask;
+    }
+
     // 진행률 막대 + "5개 중 2개 완료 · 1개 진행 중"
     private void UpdateSummary()
     {
@@ -155,6 +179,7 @@ public partial class DayPanel : UserControl
         int doing = all.Count(i => i.Status == TodoStatus.InProgress);
 
         ProgressArea.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SummaryText.Visibility = ProgressArea.Visibility;
         EmptyState.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         if (total > 0)
