@@ -16,10 +16,15 @@ namespace StickyTodo.Views;
 public partial class CalendarView : UserControl
 {
     // 달력은 한눈에 보는 요약만 (상태 색, 며칠째 이어지는지, 몇 개인지). 제목·메모 같은 자세한 건 오른쪽 패널 몫
-    // 주 한 줄 높이 113 = 숫자 32 + 선 7줄 x 10 + 아래 여백 11 (CalendarView.xaml WeeksHost Height = 113 x 6)
+    // 주 한 줄 높이 = 달력 높이 678 / 주 수. 숫자 40 + 선 n줄 x 10 + 아래 여백 (v2.4까지: 113 = 숫자 32 + 선 7줄 x 10 + 11, 6주 고정)
     // v1.4: 3줄 x 8, v1.5~1.6: 5줄 x 9. v1.7: 줄마다 제목 글자 -> "달력은 간단해야" 피드백으로 글자 뺌, 칸이 커진 만큼 줄 수만 늘림
-    private const int MaxLanes = 7;          // 칸 하나에 쌓이는 선 줄 수. 넘치면 "+n"
-    private const double NumberRow = 32;     // 날짜 숫자 줄 높이
+    // v2.5: 그 달에 필요한 주만 그림 (보통 5주, 많으면 6주). 달력 높이(678)는 그대로라 주 높이가 늘고(5주면 135),
+    //       늘어난 만큼 선 줄 수가 자동으로 늘어남 (_lanes). 날짜 숫자 13 -> 16
+    //       v1.8~2.4: 항상 6주 x 113 -> 다음 달 한 주가 통째로 보여 달력이 길어 보였음
+    private const int MaxLanes = 8;          // 선 줄 수 상한 (v2.4까지 7 고정)
+    private int _lanes = 7;                  // 이번 달 주 높이에 들어가는 선 줄 수. 넘치면 "+n"
+    private const double NumberRow = 40;     // 날짜 숫자 줄 높이 (v2.4: 32)
+    private const double WeekBottom = 11;    // 주 아래 여백
     private const double LaneRow = 10;       // 선 한 줄 높이 (점 7px 이 위아래 줄과 안 닿게)
     private const int MaxDots = 6;           // 하루짜리 점을 한 줄에 몇 개까지 (넘치면 +n)
     // v1.2.0: 제목 글자가 들어간 12px 막대 -> 투박하다는 피드백. v1.3부터 얇은 선 + 점 타임라인
@@ -103,11 +108,22 @@ public partial class CalendarView : UserControl
 
         var spans = BuildSpans();
 
-        // 첫 칸 = 1일이 있는 주의 일요일
+        // 첫 칸 = 1일이 있는 주의 일요일. 그 달 마지막 날이 든 주까지만 (4~6주)
         var start = _month.AddDays(-(int)_month.DayOfWeek);
+        int weeks = WeeksIn(_month);
+        double weekHeight = WeeksHost.Height / weeks;
+        _lanes = Math.Clamp((int)((weekHeight - NumberRow - WeekBottom) / LaneRow), 3, MaxLanes);
+        WeeksHost.Rows = weeks;
         WeeksHost.Children.Clear();
-        for (int w = 0; w < 6; w++)
+        for (int w = 0; w < weeks; w++)
             WeeksHost.Children.Add(BuildWeek(start.AddDays(w * 7), spans));
+    }
+
+    public static int WeeksIn(DateOnly month)
+    {
+        var first = new DateOnly(month.Year, month.Month, 1);
+        int days = DateTime.DaysInMonth(month.Year, month.Month);
+        return ((int)first.DayOfWeek + days + 6) / 7;
     }
 
     // 모든 할 일의 기간 계산. 패널의 "이어지는 일" 규칙과 같음
@@ -141,7 +157,7 @@ public partial class CalendarView : UserControl
         var grid = new Grid();
         for (int c = 0; c < 7; c++) grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(NumberRow) });
-        for (int l = 0; l < MaxLanes; l++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(LaneRow) });
+        for (int l = 0; l < _lanes; l++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(LaneRow) });
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
         // 이 주에 걸치는 선 조각
@@ -163,7 +179,7 @@ public partial class CalendarView : UserControl
         var singles = segments.Where(g => g.Length == 1 && !g.OpenLeft && !g.OpenRight).ToList();
         var lines = segments.Where(g => !singles.Contains(g)).ToList();
 
-        // 줄 배정: 위에서부터 비어 있는 줄에 넣음. MaxLanes 넘치면 숨기고 날짜별 개수 셈
+        // 줄 배정: 위에서부터 비어 있는 줄에 넣음. _lanes 넘치면 숨기고 날짜별 개수 셈
         var laneLastCol = new List<int>();
         var hidden = new int[7];
         var placed = new List<(Segment Seg, int Lane)>();
@@ -173,7 +189,7 @@ public partial class CalendarView : UserControl
             if (lane < 0) { lane = laneLastCol.Count; laneLastCol.Add(0); }
             laneLastCol[lane] = seg.Col + seg.Length - 1;
 
-            if (lane < MaxLanes) placed.Add((seg, lane));
+            if (lane < _lanes) placed.Add((seg, lane));
             else for (int c = seg.Col; c < seg.Col + seg.Length; c++) hidden[c]++;
         }
 
@@ -181,14 +197,14 @@ public partial class CalendarView : UserControl
         var nextLane = new int[7];
         foreach (var (seg, lane) in placed)
             for (int c = seg.Col; c < seg.Col + seg.Length; c++) nextLane[c] = Math.Max(nextLane[c], lane + 1);
-        for (int c = 0; c < 7; c++) if (hidden[c] > 0) nextLane[c] = MaxLanes;   // 선만으로 꽉 찬 날
+        for (int c = 0; c < 7; c++) if (hidden[c] > 0) nextLane[c] = _lanes;   // 선만으로 꽉 찬 날
 
         var dotRows = new List<(int Col, int Lane, List<TodoSpan> Spans)>();
         foreach (var group in singles.GroupBy(g => g.Col))
         {
             int col = group.Key;
             var day = group.Select(g => g.Span).OrderBy(sp => sp.Order).ToList();
-            if (nextLane[col] >= MaxLanes) { hidden[col] += day.Count; continue; }
+            if (nextLane[col] >= _lanes) { hidden[col] += day.Count; continue; }
             if (day.Count > MaxDots) { hidden[col] += day.Count - MaxDots; day = day.Take(MaxDots).ToList(); }
             dotRows.Add((col, nextLane[col], day));
         }
@@ -198,13 +214,13 @@ public partial class CalendarView : UserControl
         var gridLine = Res("GridLineBrush");
         var top = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Top, Background = gridLine, IsHitTestVisible = false };
         Grid.SetColumnSpan(top, 7);
-        Grid.SetRowSpan(top, MaxLanes + 2);
+        Grid.SetRowSpan(top, _lanes + 2);
         grid.Children.Add(top);
         for (int c = 1; c < 7; c++)
         {
             var v = new Border { Width = 1, HorizontalAlignment = HorizontalAlignment.Left, Background = gridLine, IsHitTestVisible = false };
             Grid.SetColumn(v, c);
-            Grid.SetRowSpan(v, MaxLanes + 2);
+            Grid.SetRowSpan(v, _lanes + 2);
             grid.Children.Add(v);
         }
 
@@ -213,7 +229,7 @@ public partial class CalendarView : UserControl
         {
             var cell = BuildDayCell(weekStart.AddDays(c), hidden[c], spans);
             Grid.SetColumn(cell, c);
-            Grid.SetRowSpan(cell, MaxLanes + 2);
+            Grid.SetRowSpan(cell, _lanes + 2);
             grid.Children.Add(cell);
         }
 
@@ -271,16 +287,17 @@ public partial class CalendarView : UserControl
             : date.DayOfWeek == DayOfWeek.Saturday ? Res("SatBrush")
             : Res("TextBrush");
 
+        // v2.5: 원 30, 숫자 16 (v2.4: 원 26, 숫자 13)
         var badge = new Border
         {
-            Width = 26, Height = 26, CornerRadius = new CornerRadius(13),
+            Width = 30, Height = 30, CornerRadius = new CornerRadius(15),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 4, 0, 0),
+            Margin = new Thickness(0, 5, 0, 0),
             Background = isSelected ? Res("AccentBrush") : Brushes.Transparent,
             Opacity = inMonth || isSelected ? 1 : 0.3,
             Child = new TextBlock
             {
-                Text = date.Day.ToString(), FontSize = 13, Foreground = numberBrush,
+                Text = date.Day.ToString(), FontSize = 16, Foreground = numberBrush,
                 FontWeight = isToday || isSelected ? FontWeights.Bold : FontWeights.Normal,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
             }
@@ -296,7 +313,7 @@ public partial class CalendarView : UserControl
             {
                 Text = $"+{hiddenCount}", FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = Res("MutedBrush"),
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 10, 7, 0)
+                Margin = new Thickness(0, 13, 7, 0)
             });
         }
 

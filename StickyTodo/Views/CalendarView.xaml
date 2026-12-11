@@ -56,7 +56,7 @@
             <UniformGrid.Resources>
                 <Style TargetType="TextBlock">
                     <Setter Property="HorizontalAlignment" Value="Center"/>
-                    <Setter Property="FontSize" Value="11"/>
+                    <Setter Property="FontSize" Value="12"/>  <!-- v2.5: 11 -> 12 (날짜 숫자 키운 만큼) -->
                     <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
                 </Style>
             </UniformGrid.Resources>
@@ -69,7 +69,9 @@
             <TextBlock Text="토" Foreground="{StaticResource SatBrush}" Opacity="0.85"/>
         </UniformGrid>
 
-        <!-- 6주. 주 하나 = 날짜 칸 7개 + 그 위에 할 일 선 (CalendarView.xaml.cs 의 BuildWeek) -->
+        <!-- 그 달에 필요한 주만 (4~6주, Rows 는 코드에서). 높이는 고정이라 달을 넘겨도 창 크기가 그대로.
+             주 하나 = 날짜 칸 7개 + 그 위에 할 일 선 (CalendarView.xaml.cs 의 BuildWeek)
+             v1.4~2.4: 항상 6주 -->
         <!-- v1.4: 448 폭, 주 68 높이, 3줄. v1.5: 504 폭, 주 82, 5줄(선만).
              v1.7: 728 폭(칸 100), 주 113, 5줄에 할 일 제목까지 -> 달력은 간단하게, 자세한 건 패널로.
              v1.8: 672 폭(칸 92), 주 113, 선 7줄 (글자 없음). 남은 폭은 패널(메모)로 -->

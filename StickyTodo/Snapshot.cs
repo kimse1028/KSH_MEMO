@@ -68,6 +68,13 @@ public static class Snapshot
             await Settle();
             Save(w, dir, "01-calendar.png");
 
+            // 달력 주 수 (v2.5): 그 달에 필요한 주만
+            if (Views.CalendarView.WeeksIn(new DateOnly(2026, 12, 1)) != 5 || Views.CalendarView.WeeksIn(new DateOnly(2027, 1, 1)) != 6
+                || Views.CalendarView.WeeksIn(new DateOnly(2026, 2, 1)) != 4)
+                throw new InvalidOperationException("달력 주 수 계산 틀림");
+            if (w.CalView.WeeksHost.Rows != Views.CalendarView.WeeksIn(new DateOnly(today.Year, today.Month, 1)))
+                throw new InvalidOperationException($"이번 달 주 수와 그린 줄 수가 다름: {w.CalView.WeeksHost.Rows}");
+
             w.ShowDay(today);
             await Settle();
             Save(w, dir, "02-today.png");
@@ -142,7 +149,16 @@ public static class Snapshot
             if (w.IsSearching || !w.IsPanelOpen || w.DayView.Date != openedDate)
                 throw new InvalidOperationException("검색을 닫았는데 원래 패널로 안 돌아옴");
 
-            // 달 이동, 패널 닫기
+            // 달 이동, 패널 닫기. 6주짜리 달도 한 장 (높이는 그대로여야 함)
+            double calHeight = w.CalView.ActualHeight;
+            var sixWeeks = new DateOnly(today.Year, today.Month, 1);
+            while (Views.CalendarView.WeeksIn(sixWeeks) != 6) sixWeeks = sixWeeks.AddMonths(1);
+            w.CalView.ShowMonthOf(sixWeeks);
+            await Settle();
+            Save(w, dir, "11-six-weeks.png");
+            if (Math.Abs(w.CalView.ActualHeight - calHeight) > 0.5)
+                throw new InvalidOperationException($"달에 따라 달력 높이가 바뀜: {calHeight:0} -> {w.CalView.ActualHeight:0}");
+            w.CalView.ShowMonthOf(today);
             w.CalView.MoveMonth(1);
             w.CalView.MoveMonth(-1);
             w.ClosePanel();
