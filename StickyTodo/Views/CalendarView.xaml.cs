@@ -31,6 +31,7 @@ public partial class CalendarView : UserControl
     private readonly DispatcherTimer _midnightTimer = new() { Interval = TimeSpan.FromMinutes(1) };
 
     public event Action<DateOnly>? DateClicked;
+    public event Action<DateOnly, DateOnly>? TodayChanged;   // (이전 오늘, 새 오늘)
 
     public DateOnly Today => _today;
 
@@ -54,7 +55,13 @@ public partial class CalendarView : UserControl
         _midnightTimer.Tick += (_, _) =>
         {
             var now = DateOnly.FromDateTime(DateTime.Today);
-            if (now != _today) { _today = now; Render(); }
+            if (now != _today)
+            {
+                var old = _today;
+                _today = now;
+                Render();
+                TodayChanged?.Invoke(old, now);
+            }
         };
         _midnightTimer.Start();
     }
@@ -80,8 +87,9 @@ public partial class CalendarView : UserControl
         for (int i = 0; i < 42; i++)
         {
             var date = start.AddDays(i);
-            var dots = TodoStore.GetItems(date)
-                                .Where(t => !string.IsNullOrWhiteSpace(t.Title))
+            // v5: 이어지는 일 먼저, 그다음 이 날 할 일 (패널과 같은 순서)
+            var (carried, own) = TodoStore.GetDayView(date, _today);
+            var dots = carried.Concat(own)
                                 // v3: 작업중 > 대기 > 종료 순으로 정렬했음 -> v4: 패널 목록 순서 그대로
                                 .Take(MaxDots)
                                 .Select(t => t.Status)

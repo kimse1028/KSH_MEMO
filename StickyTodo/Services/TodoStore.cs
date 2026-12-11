@@ -37,6 +37,54 @@ public static class TodoStore
         else Data.Days[Key(date)] = new DayNote { Items = items };
     }
 
+    // ---------- v5: 이어지는 일 ----------
+    // 할 일은 만든 날짜(Days 키)에 한 번만 저장됨. 복사하지 않고 같은 객체를 다른 날에도 보여주므로
+    // 어느 날 패널에서 상태/메모를 바꿔도 전부 같이 바뀜(자동 동기화).
+    //
+    // 날짜 D 패널에 보이는 것
+    //  - 이 날 할 일: D에 만든 것
+    //  - 이어지는 일: D 이전에 만든 것 중 (D가 오늘 이하일 때만)
+    //      * 아직 안 끝난 것(대기/작업중)  -> 끝날 때까지 매일 이어짐
+    //      * D 이후(또는 D 당일)에 끝난 것 -> 그날까진 진행 중이었으니 보여줌
+    public static (List<TodoItem> Carried, List<TodoItem> Own) GetDayView(DateOnly date, DateOnly today)
+    {
+        var own = GetItems(date).Where(i => !string.IsNullOrWhiteSpace(i.Title)).ToList();
+        var carried = new List<TodoItem>();
+        if (date > today) return (carried, own);   // 미래 날짜에는 이어 붙이지 않음
+
+        foreach (var (key, note) in Data.Days.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            if (!DateOnly.TryParseExact(key, "yyyy-MM-dd", out var origin) || origin >= date) continue;
+            foreach (var item in note.Items)
+            {
+                if (string.IsNullOrWhiteSpace(item.Title)) continue;
+                bool stillOpenThatDay = item.Status != TodoStatus.Done
+                    || (item.DoneAt is { } d && DateOnly.FromDateTime(d) >= date);
+                if (stillOpenThatDay) carried.Add(item);
+            }
+        }
+        return (carried, own);
+    }
+
+    // 항목이 원래 저장된 날짜 찾기
+    public static DateOnly? FindOrigin(TodoItem item)
+    {
+        foreach (var (key, note) in Data.Days)
+            if (note.Items.Contains(item) && DateOnly.TryParseExact(key, "yyyy-MM-dd", out var d))
+                return d;
+        return null;
+    }
+
+    // 어느 날짜에 있든 그 항목 삭제
+    public static void RemoveItem(TodoItem item)
+    {
+        foreach (var key in Data.Days.Keys.ToList())
+        {
+            var items = Data.Days[key].Items;
+            if (items.Remove(item) && items.Count == 0) Data.Days.Remove(key);
+        }
+    }
+
     public static void Load()
     {
         try

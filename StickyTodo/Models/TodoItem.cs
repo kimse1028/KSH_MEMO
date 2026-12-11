@@ -77,6 +77,25 @@ public class TodoItem : INotifyPropertyChanged
 
     [JsonIgnore] public bool HasMemo => !string.IsNullOrWhiteSpace(Memo);
 
+    // 다른 날 패널에 이어서 보일 때 배지 글자 ("12/10부터 · 2일째"). 원래 날짜에서 볼 땐 null
+    private string? _carryText;
+    [JsonIgnore]
+    public string? CarryText
+    {
+        get => _carryText;
+        set
+        {
+            if (_carryText != value)
+            {
+                _carryText = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsCarried));
+            }
+        }
+    }
+
+    [JsonIgnore] public bool IsCarried => CarryText != null;
+
     // 제목 아래 한 줄: "작업중 · 14:02 시작" / "종료 · 14:02~15:30 (1시간 28분)"
     [JsonIgnore]
     public string StatusLine => Status switch

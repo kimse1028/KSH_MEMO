@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         TodayText.Text = DateTime.Today.ToString("M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR"));
 
         CalView.DateClicked += Calendar_DateClicked;
+        CalView.TodayChanged += CalView_TodayChanged;
         DayView.CollapseRequested += ClosePanel;
         DayView.DayNavigateRequested += delta => ShowDay(DayView.Date.AddDays(delta));
 
@@ -62,6 +63,15 @@ public partial class MainWindow : Window
     }
 
     // ---------- 패널 열고 닫기 ----------
+
+    // 자정 지나면: 어제(=그때 오늘) 패널을 보고 있었으면 새 오늘로 넘어감. 이어지는 일이 따라옴
+    private void CalView_TodayChanged(DateOnly oldToday, DateOnly newToday)
+    {
+        TodayText.Text = DateTime.Today.ToString("M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR"));
+        if (!_panelOpen) return;
+        if (DayView.Date == oldToday) ShowDay(newToday);
+        else DayView.Reload();
+    }
 
     private void Calendar_DateClicked(DateOnly date)
     {

@@ -17,7 +17,10 @@ public partial class DayPanel : UserControl
     private static readonly CultureInfo Ko = CultureInfo.GetCultureInfo("ko-KR");
 
     public DateOnly Date { get; private set; }
-    public ObservableCollection<TodoItem> Items { get; } = new();
+    public ObservableCollection<TodoItem> Items { get; } = new();          // 이 날 만든 할 일
+
+    // v5: 이전 날부터 이어지는 할 일. 원래 날짜에 저장된 객체를 그대로 보여줌(복사 아님)
+    public ObservableCollection<TodoItem> CarriedItems { get; } = new();
 
     private bool _hasDate;
     private bool _loading;
@@ -29,6 +32,7 @@ public partial class DayPanel : UserControl
     {
         InitializeComponent();
         Items.CollectionChanged += Items_CollectionChanged;
+        CarriedItems.CollectionChanged += (_, _) => UpdateSummary();
     }
 
     // ---------- 날짜 불러오기 / 저장 ----------
@@ -38,20 +42,40 @@ public partial class DayPanel : UserControl
         Commit(); // 보고 있던 날짜 먼저 저장
 
         _loading = true;
-        foreach (var old in Items) old.PropertyChanged -= Item_PropertyChanged;
+        foreach (var old in Items.Concat(CarriedItems)) old.PropertyChanged -= Item_PropertyChanged;
         Items.Clear();
+        CarriedItems.Clear();
 
         Date = date;
         _hasDate = true;
         DateText.Text = date.ToString("M월 d일 dddd", Ko);
 
-        foreach (var item in TodoStore.GetItems(date).Where(i => !string.IsNullOrWhiteSpace(i.Title)))
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var (carried, own) = TodoStore.GetDayView(date, today);
+
+        foreach (var item in carried)
         {
+            // 배지: "12/10부터 · 2일째"
+            var origin = TodoStore.FindOrigin(item) ?? date;
+            int nth = date.DayNumber - origin.DayNumber + 1;
+            item.CarryText = $"{origin.ToString("M/d", CultureInfo.InvariantCulture)}부터 · {nth}일째";
+            item.PropertyChanged += Item_PropertyChanged;
+            CarriedItems.Add(item);
+        }
+        foreach (var item in own)
+        {
+            item.CarryText = null;
             item.PropertyChanged += Item_PropertyChanged;
             Items.Add(item);
         }
         _loading = false;
         UpdateSummary();
+    }
+
+    // 같은 날짜 다시 계산 (자정 지났을 때 등)
+    public void Reload()
+    {
+        if (_hasDate) Load(Date);
     }
 
     // 이 패널 내용을 저장소에 반영하고 파일 저장
@@ -78,10 +102,17 @@ public partial class DayPanel : UserControl
 
     private void UpdateSummary()
     {
-        int doing = Items.Count(i => i.Status == TodoStatus.InProgress);
-        int left = Items.Count(i => i.Status != TodoStatus.Done);
-        SummaryText.Text = Items.Count == 0 ? "할 일 없음" : $"남은 {left} · 작업중 {doing} · 전체 {Items.Count}";
-        EmptyText.Visibility = Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var all = CarriedItems.Concat(Items).ToList();
+        int doing = all.Count(i => i.Status == TodoStatus.InProgress);
+        int left = all.Count(i => i.Status != TodoStatus.Done);
+        string carried = CarriedItems.Count > 0 ? $"이어짐 {CarriedItems.Count} · " : "";
+        SummaryText.Text = all.Count == 0 ? "할 일 없음" : $"{carried}남은 {left} · 작업중 {doing} · 전체 {all.Count}";
+        EmptyText.Visibility = all.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        // 이어지는 일이 있을 때만 두 묶음 머리글 표시
+        var headers = CarriedItems.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        CarriedHeader.Visibility = headers;
+        OwnHeader.Visibility = headers;
     }
 
     // ---------- 머리 버튼 ----------
@@ -162,7 +193,7 @@ public partial class DayPanel : UserControl
 
     private void MoveItem(TodoItem item, int delta)
     {
-        int from = Items.IndexOf(item);
+        int from = Items.IndexOf(item);   // 이어진 일은 원래 날짜 순서를 따르므로 여기선 못 옮김
         int to = from + delta;
         if (from < 0 || to < 0 || to >= Items.Count) return;
         Items.Move(from, to);   // CollectionChanged -> Commit 으로 저장됨
@@ -171,9 +202,18 @@ public partial class DayPanel : UserControl
     private void Delete_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: TodoItem item })
+            RemoveCard(item);
+    }
+
+    // 카드 삭제. 이어진 일이면 원래 날짜에서 지움 (그 날과 이후 모든 날에서 사라짐)
+    private void RemoveCard(TodoItem item)
+    {
+        item.PropertyChanged -= Item_PropertyChanged;
+        if (Items.Remove(item)) return;   // 이 날 할 일 -> CollectionChanged -> Commit
+        if (CarriedItems.Remove(item))
         {
-            item.PropertyChanged -= Item_PropertyChanged;
-            Items.Remove(item);
+            TodoStore.RemoveItem(item);
+            TodoStore.Save();
         }
     }
 
@@ -205,8 +245,7 @@ public partial class DayPanel : UserControl
             // 아무것도 안 쓰고 빠져나오면 그 항목은 없앰
             if (string.IsNullOrWhiteSpace(item.Title))
             {
-                item.PropertyChanged -= Item_PropertyChanged;
-                Items.Remove(item);
+                RemoveCard(item);
                 return;
             }
             item.Title = item.Title.Trim();

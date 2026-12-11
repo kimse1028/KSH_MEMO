@@ -5,6 +5,150 @@
              Width="300"
              PreviewKeyDown="UserControl_PreviewKeyDown">
 
+    <UserControl.Resources>
+        <!-- 묶음 머리글 -->
+        <Style x:Key="SectionHeader" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="Margin" Value="2,2,0,5"/>
+            <Setter Property="Visibility" Value="Collapsed"/>
+        </Style>
+
+        <!-- 할 일 카드 하나 (두 묶음이 같이 씀) -->
+        <DataTemplate x:Key="TodoCardTemplate" DataType="{x:Type m:TodoItem}">
+            <Border x:Name="Card" Margin="0,0,4,6" CornerRadius="8"
+                    Background="{StaticResource SurfaceBrush}"
+                    BorderBrush="Transparent" BorderThickness="1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 왼쪽 상태 띠 (펼치면 아래까지 이어짐) -->
+                    <Border x:Name="Bar" Grid.Column="0" Grid.RowSpan="2" Margin="0,8" CornerRadius="2"
+                            Background="{StaticResource WaitingBrush}"/>
+
+                    <!-- 제목 + 상태 한 줄 -->
+                    <StackPanel Grid.Column="1" Margin="9,7,4,7" VerticalAlignment="Center">
+                        <TextBox x:Name="TitleBox"
+                                 Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
+                                 BorderThickness="0" Background="Transparent" Padding="0"
+                                 Foreground="{StaticResource TextBrush}"
+                                 CaretBrush="{StaticResource AccentBrush}"
+                                 SelectionBrush="{StaticResource AccentBrush}"
+                                 TextWrapping="Wrap" AcceptsReturn="False"
+                                 Loaded="TitleBox_Loaded"
+                                 KeyDown="TitleBox_KeyDown"
+                                 LostKeyboardFocus="TitleBox_LostKeyboardFocus"/>
+                        <WrapPanel Orientation="Horizontal" Margin="0,2,0,0">
+                            <!-- 이전 날에서 이어진 일: "12/10부터 · 2일째" 배지 -->
+                            <Border x:Name="CarryBadge" Background="{StaticResource AccentSoftBrush}" CornerRadius="4"
+                                    Padding="5,0,5,1" Margin="0,0,5,1" Visibility="Collapsed" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding CarryText}" FontSize="9.5" Foreground="{StaticResource AccentBrush}"/>
+                            </Border>
+                            <TextBlock x:Name="StatusText" Text="{Binding StatusLine}" FontSize="10"
+                                       Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                            <!-- 메모가 있으면 연필 표시 -->
+                            <TextBlock x:Name="MemoMark" Text="  ✎ 메모" FontSize="10" Visibility="Collapsed"
+                                       Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <!-- 마우스 올리면 보이는 삭제 -->
+                    <Button x:Name="DeleteButton" Grid.Column="2" Style="{StaticResource IconButton}"
+                            Content="✕" FontSize="10" Width="20" Height="22"
+                            Visibility="Hidden" ToolTip="삭제" Click="Delete_Click"/>
+
+                    <!-- 메모/기록 펼치기 -->
+                    <Button x:Name="ExpandButton" Grid.Column="3" Style="{StaticResource IconButton}"
+                            Content="▾" FontSize="12" Width="22" Height="24"
+                            ToolTip="메모 · 실행 기록" Click="Expand_Click"/>
+
+                    <!-- 상태 버튼: 대기 ▶ / 작업중 ■ / 종료 ✓ -->
+                    <Button x:Name="StatusButton" Grid.Column="4" Style="{StaticResource StatusButton}"
+                            Margin="2,0,8,0" Content="▶" ToolTip="시작" Click="Status_Click"/>
+
+                    <!-- 펼친 영역: 메모 + 실행 기록 -->
+                    <StackPanel x:Name="Details" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4"
+                                Margin="9,0,10,9" Visibility="Collapsed">
+                        <Grid>
+                            <TextBox x:Name="MemoBox"
+                                     Text="{Binding Memo, UpdateSourceTrigger=PropertyChanged}"
+                                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" MaxHeight="160"
+                                     VerticalScrollBarVisibility="Auto"
+                                     Background="{StaticResource BgBrush}" BorderThickness="0"
+                                     Padding="7,5" FontSize="12"
+                                     Foreground="{StaticResource TextBrush}"
+                                     CaretBrush="{StaticResource AccentBrush}"
+                                     SelectionBrush="{StaticResource AccentBrush}"
+                                     LostKeyboardFocus="MemoBox_LostKeyboardFocus"/>
+                            <!-- 빈 메모 안내 글 -->
+                            <TextBlock x:Name="MemoHint" Text="메모 (Enter로 줄바꿈)" FontSize="12" Margin="9,5,0,0"
+                                       Foreground="{StaticResource WaitingBrush}" IsHitTestVisible="False"/>
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding LogLines}" Margin="0,6,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" FontSize="10.5" Margin="0,1"
+                                               Foreground="{StaticResource MutedBrush}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Status}" Value="{x:Static m:TodoStatus.InProgress}">
+                    <Setter TargetName="Card" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
+                    <Setter TargetName="Card" Property="BorderBrush" Value="#6B5326"/>
+                    <Setter TargetName="Bar" Property="Background" Value="{StaticResource AccentBrush}"/>
+                    <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                    <Setter TargetName="StatusButton" Property="Background" Value="{StaticResource AccentBrush}"/>
+                    <Setter TargetName="StatusButton" Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
+                    <Setter TargetName="StatusButton" Property="Content" Value="■"/>
+                    <Setter TargetName="StatusButton" Property="ToolTip" Value="종료"/>
+                    <Setter TargetName="TitleBox" Property="FontWeight" Value="SemiBold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="{x:Static m:TodoStatus.Done}">
+                    <Setter TargetName="Bar" Property="Background" Value="{StaticResource DoneBrush}"/>
+                    <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource DoneBrush}"/>
+                    <Setter TargetName="StatusButton" Property="Background" Value="{StaticResource DoneBrush}"/>
+                    <Setter TargetName="StatusButton" Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
+                    <Setter TargetName="StatusButton" Property="Content" Value="✓"/>
+                    <Setter TargetName="StatusButton" Property="ToolTip" Value="대기로 되돌리기"/>
+                    <Setter TargetName="TitleBox" Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                    <Setter TargetName="TitleBox" Property="TextDecorations" Value="Strikethrough"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasMemo}" Value="True">
+                    <Setter TargetName="MemoMark" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="MemoHint" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                    <Setter TargetName="Details" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="ExpandButton" Property="Content" Value="▴"/>
+                    <Setter TargetName="ExpandButton" Property="Foreground" Value="{StaticResource AccentBrush}"/>
+                    <Setter TargetName="DeleteButton" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsCarried}" Value="True">
+                    <Setter TargetName="CarryBadge" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <Trigger SourceName="Card" Property="IsMouseOver" Value="True">
+                    <Setter TargetName="DeleteButton" Property="Visibility" Value="Visible"/>
+                </Trigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+
     <Grid Margin="12,4,12,12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -35,133 +179,17 @@
                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
 
             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <ItemsControl ItemsSource="{Binding Items, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type m:TodoItem}">
-                            <Border x:Name="Card" Margin="0,0,4,6" CornerRadius="8"
-                                    Background="{StaticResource SurfaceBrush}"
-                                    BorderBrush="Transparent" BorderThickness="1">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="3"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
+                <StackPanel>
+                    <!-- 이전 날부터 이어지는 일 (끝나지 않은 대기/작업중, 또는 이 날 끝낸 일) -->
+                    <TextBlock x:Name="CarriedHeader" Text="이어지는 일" Style="{StaticResource SectionHeader}"/>
+                    <ItemsControl ItemsSource="{Binding CarriedItems, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  ItemTemplate="{StaticResource TodoCardTemplate}"/>
 
-                                    <!-- 왼쪽 상태 띠 (펼치면 아래까지 이어짐) -->
-                                    <Border x:Name="Bar" Grid.Column="0" Grid.RowSpan="2" Margin="0,8" CornerRadius="2"
-                                            Background="{StaticResource WaitingBrush}"/>
-
-                                    <!-- 제목 + 상태 한 줄 -->
-                                    <StackPanel Grid.Column="1" Margin="9,7,4,7" VerticalAlignment="Center">
-                                        <TextBox x:Name="TitleBox"
-                                                 Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
-                                                 BorderThickness="0" Background="Transparent" Padding="0"
-                                                 Foreground="{StaticResource TextBrush}"
-                                                 CaretBrush="{StaticResource AccentBrush}"
-                                                 SelectionBrush="{StaticResource AccentBrush}"
-                                                 TextWrapping="Wrap" AcceptsReturn="False"
-                                                 Loaded="TitleBox_Loaded"
-                                                 KeyDown="TitleBox_KeyDown"
-                                                 LostKeyboardFocus="TitleBox_LostKeyboardFocus"/>
-                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                            <TextBlock x:Name="StatusText" Text="{Binding StatusLine}" FontSize="10"
-                                                       Foreground="{StaticResource MutedBrush}"/>
-                                            <!-- 메모가 있으면 연필 표시 -->
-                                            <TextBlock x:Name="MemoMark" Text="  ✎ 메모" FontSize="10" Visibility="Collapsed"
-                                                       Foreground="{StaticResource MutedBrush}"/>
-                                        </StackPanel>
-                                    </StackPanel>
-
-                                    <!-- 마우스 올리면 보이는 삭제 -->
-                                    <Button x:Name="DeleteButton" Grid.Column="2" Style="{StaticResource IconButton}"
-                                            Content="✕" FontSize="10" Width="20" Height="22"
-                                            Visibility="Hidden" ToolTip="삭제" Click="Delete_Click"/>
-
-                                    <!-- 메모/기록 펼치기 -->
-                                    <Button x:Name="ExpandButton" Grid.Column="3" Style="{StaticResource IconButton}"
-                                            Content="▾" FontSize="12" Width="22" Height="24"
-                                            ToolTip="메모 · 실행 기록" Click="Expand_Click"/>
-
-                                    <!-- 상태 버튼: 대기 ▶ / 작업중 ■ / 종료 ✓ -->
-                                    <Button x:Name="StatusButton" Grid.Column="4" Style="{StaticResource StatusButton}"
-                                            Margin="2,0,8,0" Content="▶" ToolTip="시작" Click="Status_Click"/>
-
-                                    <!-- 펼친 영역: 메모 + 실행 기록 -->
-                                    <StackPanel x:Name="Details" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4"
-                                                Margin="9,0,10,9" Visibility="Collapsed">
-                                        <Grid>
-                                            <TextBox x:Name="MemoBox"
-                                                     Text="{Binding Memo, UpdateSourceTrigger=PropertyChanged}"
-                                                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="44" MaxHeight="160"
-                                                     VerticalScrollBarVisibility="Auto"
-                                                     Background="{StaticResource BgBrush}" BorderThickness="0"
-                                                     Padding="7,5" FontSize="12"
-                                                     Foreground="{StaticResource TextBrush}"
-                                                     CaretBrush="{StaticResource AccentBrush}"
-                                                     SelectionBrush="{StaticResource AccentBrush}"
-                                                     LostKeyboardFocus="MemoBox_LostKeyboardFocus"/>
-                                            <!-- 빈 메모 안내 글 -->
-                                            <TextBlock x:Name="MemoHint" Text="메모 (Enter로 줄바꿈)" FontSize="12" Margin="9,5,0,0"
-                                                       Foreground="{StaticResource WaitingBrush}" IsHitTestVisible="False"/>
-                                        </Grid>
-                                        <ItemsControl ItemsSource="{Binding LogLines}" Margin="0,6,0,0">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding}" FontSize="10.5" Margin="0,1"
-                                                               Foreground="{StaticResource MutedBrush}"/>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-
-                            <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding Status}" Value="{x:Static m:TodoStatus.InProgress}">
-                                    <Setter TargetName="Card" Property="Background" Value="{StaticResource AccentSoftBrush}"/>
-                                    <Setter TargetName="Card" Property="BorderBrush" Value="#6B5326"/>
-                                    <Setter TargetName="Bar" Property="Background" Value="{StaticResource AccentBrush}"/>
-                                    <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource AccentBrush}"/>
-                                    <Setter TargetName="StatusButton" Property="Background" Value="{StaticResource AccentBrush}"/>
-                                    <Setter TargetName="StatusButton" Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
-                                    <Setter TargetName="StatusButton" Property="Content" Value="■"/>
-                                    <Setter TargetName="StatusButton" Property="ToolTip" Value="종료"/>
-                                    <Setter TargetName="TitleBox" Property="FontWeight" Value="SemiBold"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Status}" Value="{x:Static m:TodoStatus.Done}">
-                                    <Setter TargetName="Bar" Property="Background" Value="{StaticResource DoneBrush}"/>
-                                    <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource DoneBrush}"/>
-                                    <Setter TargetName="StatusButton" Property="Background" Value="{StaticResource DoneBrush}"/>
-                                    <Setter TargetName="StatusButton" Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
-                                    <Setter TargetName="StatusButton" Property="Content" Value="✓"/>
-                                    <Setter TargetName="StatusButton" Property="ToolTip" Value="대기로 되돌리기"/>
-                                    <Setter TargetName="TitleBox" Property="Foreground" Value="{StaticResource MutedBrush}"/>
-                                    <Setter TargetName="TitleBox" Property="TextDecorations" Value="Strikethrough"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding HasMemo}" Value="True">
-                                    <Setter TargetName="MemoMark" Property="Visibility" Value="Visible"/>
-                                    <Setter TargetName="MemoHint" Property="Visibility" Value="Collapsed"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding IsExpanded}" Value="True">
-                                    <Setter TargetName="Details" Property="Visibility" Value="Visible"/>
-                                    <Setter TargetName="ExpandButton" Property="Content" Value="▴"/>
-                                    <Setter TargetName="ExpandButton" Property="Foreground" Value="{StaticResource AccentBrush}"/>
-                                    <Setter TargetName="DeleteButton" Property="Visibility" Value="Visible"/>
-                                </DataTrigger>
-                                <Trigger SourceName="Card" Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="DeleteButton" Property="Visibility" Value="Visible"/>
-                                </Trigger>
-                            </DataTemplate.Triggers>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                    <!-- 이 날 새로 만든 할 일 (이어지는 일이 있을 때만 머리글 표시) -->
+                    <TextBlock x:Name="OwnHeader" Text="이 날 할 일" Style="{StaticResource SectionHeader}"/>
+                    <ItemsControl ItemsSource="{Binding Items, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  ItemTemplate="{StaticResource TodoCardTemplate}"/>
+                </StackPanel>
             </ScrollViewer>
         </Grid>
     </Grid>
