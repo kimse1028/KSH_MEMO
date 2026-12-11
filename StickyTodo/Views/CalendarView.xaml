@@ -1,7 +1,7 @@
 <UserControl x:Class="StickyTodo.Views.CalendarView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Width="728"
+             Width="672"
              PreviewMouseWheel="UserControl_PreviewMouseWheel">
 
     <UserControl.Resources>
@@ -70,7 +70,8 @@
 
         <!-- 6주. 주 하나 = 날짜 칸 7개 + 그 위에 할 일 선 (CalendarView.xaml.cs 의 BuildWeek) -->
         <!-- v1.4: 448 폭, 주 68 높이, 3줄. v1.5: 504 폭, 주 82, 5줄(선만).
-             v1.7: 728 폭(칸 100), 주 113, 5줄에 할 일 제목까지 (위젯 폭 1280, 글자 크기는 그대로) -->
+             v1.7: 728 폭(칸 100), 주 113, 5줄에 할 일 제목까지 -> 달력은 간단하게, 자세한 건 패널로.
+             v1.8: 672 폭(칸 92), 주 113, 선 7줄 (글자 없음). 남은 폭은 패널(메모)로 -->
         <UniformGrid Grid.Row="2" x:Name="WeeksHost" Rows="6" Columns="1" Height="678">
             <UniformGrid.RenderTransform>
                 <TranslateTransform x:Name="WeeksShift"/>
