@@ -11,7 +11,7 @@
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
-            <Setter Property="Margin" Value="4,4,0,8"/>
+            <Setter Property="Margin" Value="4,2,0,7"/>
         </Style>
 
         <!-- 입력칸 공통: 테두리/바탕 없는 TextBox -->
@@ -29,7 +29,7 @@
         <!-- ===== 할 일 카드 (두 묶음이 같이 씀) =====
              v1.3: 왼쪽 색 띠 + 작은 글자(10) + ▾ ✕ ▶ 기호가 제각각 -> 띠 없앰, 글자 11 이상, 아이콘 글꼴 통일 -->
         <DataTemplate x:Key="TodoCardTemplate" DataType="{x:Type m:TodoItem}">
-            <Border x:Name="Card" Margin="0,0,0,6" CornerRadius="10" Padding="12,8,8,8"
+            <Border x:Name="Card" Margin="0,0,0,5" CornerRadius="10" Padding="12,8,8,8"
                     Background="{StaticResource SurfaceBrush}"
                     BorderBrush="Transparent" BorderThickness="1">
                 <Grid>
@@ -239,13 +239,13 @@
 
                     <!-- 이 날 할 일 (이어지는 일이 있을 때만 머리글 표시) -->
                     <TextBlock x:Name="OwnHeader" Text="오늘 할 일" Style="{StaticResource SectionHeader}"
-                               Margin="4,10,0,8" Visibility="Collapsed"/>
+                               Margin="4,8,0,7" Visibility="Collapsed"/>
                     <ItemsControl ItemsSource="{Binding Items, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                   ItemTemplate="{StaticResource TodoCardTemplate}" Focusable="False"/>
 
                     <!-- 바로 입력 줄: 적고 Enter -> 추가, 계속 이어서 입력 가능 (미리 알림 앱 방식)
                          v1.3: + 누르면 빈 카드가 생기고 거기에 입력 -> 여러 개 연달아 적기 불편 -->
-                    <Border x:Name="AddRow" CornerRadius="10" BorderThickness="1" Padding="12,9"
+                    <Border x:Name="AddRow" CornerRadius="10" BorderThickness="1" Padding="12,8"
                             BorderBrush="{StaticResource LineBrush}" Background="Transparent" Cursor="IBeam"
                             MouseLeftButtonDown="AddRow_MouseLeftButtonDown">
                         <Grid>
