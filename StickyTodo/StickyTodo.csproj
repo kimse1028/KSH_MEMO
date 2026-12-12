@@ -8,11 +8,11 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>StickyTodo</RootNamespace>
     <AssemblyName>StickyTodo</AssemblyName>
-    <!-- exe 파일 아이콘 (탐색기, 바로가기). v2.2: 하루 얼굴 (v2.0~2.1 하루 SD, 그 전 app.ico 는 docs/old-icon) -->
-    <ApplicationIcon>Assets\haru.ico</ApplicationIcon>
+    <!-- exe 파일 아이콘 (탐색기, 바로가기). v2.8: 미온 얼굴 (v2.0~2.7 하루, 그 전 app.ico. 옛것은 docs/old-icon) -->
+    <ApplicationIcon>Assets\mion.ico</ApplicationIcon>
     <!-- 버전 (v2.3). 상단 바 하루 얼굴에 마우스 올리면 보임. 새 버전 낼 때 같이 올림.
          태그(v1.2.3)로 배포할 땐 Actions가 태그 번호로 덮어씀. 커밋 해시는 SDK가 자동으로 붙임 -->
-    <Version>2.7.0</Version>
+    <Version>2.8.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -29,11 +29,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- 창/작업표시줄 아이콘, 상단 바 로고, 패널의 하루(SD) 그림 -->
-    <Resource Include="Assets\haru.ico" />
-    <Resource Include="Assets\haru-head-32.png" />
-    <Resource Include="Assets\haru-sd-384.png" />
-    <Resource Include="Assets\haru-character-760.png" />
+    <!-- 마스코트 미온 (v2.8, 만드는 스크립트 tools/make_mion.py): 창/작업표시줄/알림 영역 아이콘, 상단 바 얼굴, 빈 날 SD, 달력 뒤 전신 -->
+    <Resource Include="Assets\mion.ico" />
+    <Resource Include="Assets\mion-head-48.png" />
+    <Resource Include="Assets\mion-sd-384.png" />
+    <Resource Include="Assets\mion-character-760.png" />
   </ItemGroup>
 
 </Project>

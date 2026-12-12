@@ -8,7 +8,7 @@ using StickyTodo.Services;
 
 namespace StickyTodo;
 
-// 작업표시줄 오른쪽 아래(알림 영역)의 하루 아이콘 (v2.7)
+// 작업표시줄 오른쪽 아래(알림 영역)의 마스코트 얼굴 아이콘 (v2.7, v2.8부터 미온)
 //  - 왼쪽 클릭: 위젯 보이기 / 숨기기
 //  - 오른쪽 클릭: 열기 · 새 할 일 · 검색 · 항상 위에 표시 · 종료 (앱과 같은 어두운 메뉴, App.xaml 의 ContextMenu/MenuItem 스타일)
 //  - 마우스 올리면: "StickyTodo / 오늘 남은 일 3개 · 진행 중 2개"
@@ -97,14 +97,14 @@ public sealed class TrayHost : IDisposable
         return item;
     }
 
-    // 알림 영역 아이콘 크기(배율 100% 16px, 150% 24px ...)에 맞는 그림을 haru.ico 안에서 골라 씀 (흐려지지 않게)
+    // 알림 영역 아이콘 크기(배율 100% 16px, 150% 24px ...)에 맞는 그림을 mion.ico 안에서 골라 씀 (흐려지지 않게)
     // IconSource(ImageSource) 대신 Icon 을 직접 넣음: 라이브러리가 ImageSource 를 주소(Uri)로만 풀어서 크기를 못 고름
     private static System.Drawing.Icon LoadIcon()
     {
         int size = GetSystemMetrics(SM_CXSMICON);
         if (size <= 0) size = 16;
-        var info = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/haru.ico"))
-                   ?? throw new InvalidOperationException("haru.ico 없음");
+        var info = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/mion.ico"))
+                   ?? throw new InvalidOperationException("mion.ico 없음");
         using var stream = info.Stream;
         return new System.Drawing.Icon(stream, size, size);   // ico 안에서 가장 가까운 크기를 고름
     }

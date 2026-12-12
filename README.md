@@ -1,7 +1,7 @@
 <p align="center">
-  <img src="docs/images/haru-sd.png" height="240" alt="하루">
+  <img src="docs/images/mion-face.png" height="180" alt="미온">
   &nbsp;&nbsp;
-  <img src="docs/images/haru-character.png" height="240" alt="하루">
+  <img src="docs/images/mion-sd.png" height="240" alt="미온">
 </p>
 
 <h1 align="center">StickyTodo</h1>
@@ -59,10 +59,10 @@
   - 목록 위/아래 끝 근처에 멈추면 계속 스크롤. Esc는 취소
   - "이어지는 일"과 "이 날 할 일" 각각 묶음 안에서 옮김. 이어지는 일 순서도 기억함 (다른 날에서도 같은 순서)
   - 키보드로는 입력 중 Alt + ↑/↓ (이 날 할 일)
-- 달력 뒤에는 하루 전신 그림이 왼쪽 아래부터 달력 높이만큼, 옅게(9%) 깔림. 날짜·선이 먼저 보이고 클릭은 그대로 통과
+- 달력 뒤에는 마스코트 미온 전신 그림이 왼쪽 아래부터 달력 높이만큼, 옅게(9%) 깔림. 날짜·선이 먼저 보이고 클릭은 그대로 통과
 - 날짜 칸은 아주 희미한 격자(주 사이 가로선, 날짜 사이 세로선)로 구분
 - 그 달에 필요한 주만 보임 (보통 5주, 많으면 6주). 달력 높이는 그대로라 달을 넘겨도 창 크기가 안 바뀌고, 5주인 달은 칸이 넓어진 만큼 선이 더 들어감
-- 할 일이 없는 날은 가운데에 하루(SD)와 안내가 보임
+- 할 일이 없는 날은 가운데에 노트 든 미온(SD)과 안내가 보임
 ### 검색 (Ctrl+F 또는 상단 바 돋보기)
 할 일 패널 자리에 검색이 뜸. 검색어가 없으면 전체 기록이 최근 날짜부터 달별로 보임
 - 어디서 찾나: 제목, 메모, 날짜(만든 날·시작·종료한 날), 상태
@@ -79,7 +79,7 @@
 - ↑↓ 로 고르면 달력이 그 날짜로 따라감. Enter나 클릭하면 그 날짜 패널이 열리고 그 할 일이 잠깐 노랗게 빛남
 - Esc: 검색어 지우기, 한 번 더 누르면 닫기 (열기 전 화면으로)
 
-- 버전 확인: 상단 바 하루 얼굴에 마우스를 올리면 버전, 커밋, 빌드 시각, 실행 파일 위치가 보임 (작업표시줄 이름에도 버전)
+- 버전 확인: 상단 바 미온 얼굴에 마우스를 올리면 버전, 커밋, 빌드 시각, 실행 파일 위치가 보임 (작업표시줄 이름에도 버전)
 - 한 번에 하나만 실행됨. 이미 떠 있는데 또 켜면 이전 것이 저장하고 닫힌 뒤 새로 켠 것이 뜸 (설치본과 VS 빌드가 겹쳐 예전 화면이 보이는 일 방지)
 
 ### 키보드
@@ -108,10 +108,10 @@
 
 ### 상단 바
 - 핀: 항상 위에 표시 (켜지면 노랑), 최소화, 닫기
-- 닫기(X)는 숨기기: 앱은 작업표시줄 오른쪽 아래 하루 아이콘으로 계속 실행됨 (처음 한 번 알림으로 안내)
+- 닫기(X)는 숨기기: 앱은 작업표시줄 오른쪽 아래 미온 아이콘으로 계속 실행됨 (처음 한 번 알림으로 안내)
 - 패널 연 채로 끄면 다음 실행 때 오늘 패널이 열린 채 시작
 
-### 작업표시줄 오른쪽 아래 (알림 영역) 하루 아이콘
+### 작업표시줄 오른쪽 아래 (알림 영역) 미온 아이콘
 - 왼쪽 클릭: 위젯 보이기 / 숨기기 (다른 창 뒤에 가려져 있으면 앞으로)
 - 오른쪽 클릭: 열기(숨기기) · 새 할 일 · 검색 · 항상 위에 표시 · 종료
 - 마우스 올리면 오늘 남은 일 개수 (예: `오늘 남은 일 3개 · 진행 중 1개 · 홀드 1개`)
@@ -121,20 +121,20 @@
 ## 개발
 1. `StickyTodo.slnx` 를 Visual Studio 2026으로 열기
 2. F5 실행 (.NET 10, WPF)
-3. 새 코드가 맞게 떴는지는 하루 얼굴 툴팁의 커밋 번호로 확인 (`git log -1 --oneline` 앞 7자리와 같아야 함)
+3. 새 코드가 맞게 떴는지는 상단 바 얼굴 툴팁의 커밋 번호로 확인 (`git log -1 --oneline` 앞 7자리와 같아야 함)
 
 ### 배포 (새 버전 올리기)
 - 태그를 올리면 GitHub Actions가 빌드해서 Releases에 설치파일과 zip을 붙임
   ```
   git pull
-  git tag v2.7.0
-  git push origin v2.7.0
+  git tag v2.8.0
+  git push origin v2.8.0
   ```
 - 태그 번호가 설치본 버전이 됨. 로컬 빌드 버전은 `StickyTodo/StickyTodo.csproj` 의 `<Version>` (새 버전 낼 때 같이 올림)
 - `main`에 push만 하면 빌드 + 화면 점검만 함 (Actions > 실행 > Artifacts에서 설치파일과 화면 캡처를 받을 수 있음)
 - 설치 프로그램 스크립트: `installer/StickyTodo.iss` (Inno Setup 6)
 
-## 아이콘이 옛날 것(체크 아이콘)으로 보이면
+## 아이콘이 옛날 것(체크 아이콘, 하루)으로 보이면
 Windows가 예전 아이콘을 기억(캐시)하고 있어서임. v2.5 설치 프로그램은 끝날 때 캐시를 새로고침함. 그래도 남아 있으면
 1. 작업표시줄의 StickyTodo 오른쪽 클릭 → 작업 표시줄에서 제거 → 앱 실행 후 다시 고정
 2. 그래도 그대로면 명령 프롬프트에서 `ie4uinit.exe -show` 실행
@@ -147,12 +147,12 @@ Windows가 예전 아이콘을 기억(캐시)하고 있어서임. v2.5 설치 �
 ## 파일 구조
 - `App.xaml` : 디자인 기준값(색, 글꼴, 아이콘 글꼴, 버튼/툴팁/메뉴/스크롤바 스타일). 여기만 고치면 전체에 적용
 - `MainWindow.xaml(.cs)` : 위젯 틀, 상단 바, 패널 펼치기/접기, 숨기기/다시 보이기
-- `TrayHost.cs` : 작업표시줄 오른쪽 아래 하루 아이콘과 메뉴 (H.NotifyIcon.Wpf). 메뉴 모양은 `App.xaml` 의 ContextMenu/MenuItem 스타일
+- `TrayHost.cs` : 작업표시줄 오른쪽 아래 미온 아이콘과 메뉴 (H.NotifyIcon.Wpf). 메뉴 모양은 `App.xaml` 의 ContextMenu/MenuItem 스타일
 - `Views/CalendarView.xaml(.cs)` : 왼쪽 달력 (v2 CalendarWindow를 위젯 크기로 줄임)
 - `Views/DayPanel.xaml(.cs)` : 오른쪽 할 일 패널 (v2 NoteWindow를 패널로 바꿈)
 - `Views/SearchPanel.xaml(.cs)` : 검색 패널 (할 일 패널 자리에 번갈아 뜸)
 - `Services/TodoSearch.cs` : 검색 규칙 (초성, 한/영 자판, 날짜·상태 낱말). 규칙 점검은 `Snapshot.cs` 의 CheckSearchRules
 - `Models/` : TodoItem, TodoStatus(그대로), AppData(저장 구조)
 - `Services/TodoStore.cs` : 저장/불러오기, 저장 시 달력 갱신 이벤트
-- `Assets/` : 앱 아이콘 `haru.ico`, 상단 바 얼굴 `haru-head-32.png`, 빈 날 그림 `haru-sd-384.png`, 달력 뒤 전신 그림 `haru-character-760.png` (마스코트 하루). 옛 아이콘(체크 노트, 하루 SD)은 `docs/old-icon`
+- `Assets/` : 마스코트 미온. 앱/알림 영역 아이콘 `mion.ico`, 상단 바 얼굴 `mion-head-48.png`, 빈 날 그림 `mion-sd-384.png`, 달력 뒤 전신 그림 `mion-character-760.png`. 원본 그림에서 다시 만들 땐 `tools/make_mion.py`. 옛 아이콘(체크 노트)과 v2.7까지의 마스코트 하루는 `docs/old-icon`
 - `Snapshot.cs` : 점검 모드 (`StickyTodo.exe --snapshot <폴더>`). 예시 데이터로 화면 PNG 저장 + 추가/상태 변경/삭제/되돌리기/끝낸 일 아래로/끌어서 순서 바꾸기/검색/숨겼다 다시 보이기/달 이동 실행, 알림 영역 메뉴 캡처. 실제 데이터는 안 건드림. Actions에서 매 빌드마다 돌고, 캡처는 Artifacts의 `snapshots`

@@ -219,7 +219,7 @@
             </Setter>
         </Style>
 
-        <!-- 오른쪽 클릭 메뉴 (v2.7: 알림 영역 하루 아이콘 메뉴, 입력칸의 잘라내기/복사/붙여넣기 메뉴도 같은 모양)
+        <!-- 오른쪽 클릭 메뉴 (v2.7: 알림 영역 아이콘 메뉴, 입력칸의 잘라내기/복사/붙여넣기 메뉴도 같은 모양)
              Windows 기본 회색 메뉴 대신 위젯과 같은 어두운 카드 + 둥근 모서리 + 옅은 그림자 -->
         <Style TargetType="ContextMenu">
             <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>

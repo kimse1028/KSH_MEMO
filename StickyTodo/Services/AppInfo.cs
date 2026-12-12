@@ -3,7 +3,7 @@ using System.Reflection;
 
 namespace StickyTodo.Services;
 
-// 지금 실행 중인 프로그램이 어느 버전인지. 상단 바 하루 얼굴에 마우스를 올리면 보임 (v2.3)
+// 지금 실행 중인 프로그램이 어느 버전인지. 상단 바 마스코트 얼굴에 마우스를 올리면 보임 (v2.3)
 //  - 버전: csproj 의 <Version>. 태그(v1.2.3)로 배포할 땐 Actions가 태그 번호로 덮어씀
 //  - 커밋: .NET SDK가 git 커밋 해시를 InformationalVersion 뒤에 "+해시"로 자동으로 붙임 (git 폴더에서 빌드할 때만)
 //  - 빌드 시각: csproj 에서 AssemblyMetadata("BuildTime", UTC) 로 넣음 -> 내 PC 시간으로 바꿔 보여줌

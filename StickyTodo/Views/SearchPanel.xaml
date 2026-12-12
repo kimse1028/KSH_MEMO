@@ -65,7 +65,7 @@
             <!-- 찾는 게 없음 -->
             <StackPanel x:Name="NoResult" VerticalAlignment="Center" HorizontalAlignment="Center"
                         IsHitTestVisible="False" Margin="0,0,0,40" Visibility="Collapsed">
-                <Image Source="/Assets/haru-sd-384.png" Width="96" Opacity="0.5" HorizontalAlignment="Center"
+                <Image Source="/Assets/mion-sd-384.png" Width="96" Opacity="0.5" HorizontalAlignment="Center"
                        RenderOptions.BitmapScalingMode="HighQuality"/>
                 <TextBlock Text="찾는 게 없음" FontSize="13" Margin="0,14,0,0"
                            Foreground="{StaticResource SecondaryBrush}" HorizontalAlignment="Center"/>

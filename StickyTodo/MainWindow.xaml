@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:StickyTodo.Views"
         Title="StickyTodo"
-        Icon="/Assets/haru.ico"
+        Icon="/Assets/mion.ico"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" SizeToContent="WidthAndHeight"
         FontFamily="{StaticResource UiFont}" FontSize="13"
@@ -40,9 +40,9 @@
                 <Grid Grid.Row="0" Height="36" Background="Transparent"
                       MouseLeftButtonDown="TopBar_MouseLeftButtonDown">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                        <!-- 하루 얼굴 (v1.9: 체크 노트 아이콘 16px, v2.0~2.1: SD 얼굴) -->
+                        <!-- 미온 얼굴 (v2.8. v1.9: 체크 노트 아이콘 16px, v2.0~2.7: 하루) -->
                         <!-- v2.3: 마우스 올리면 버전/커밋/빌드 시각/실행 위치 (MainWindow.xaml.cs BuildVersionTip) -->
-                        <Image x:Name="HaruIcon" Source="/Assets/haru-head-32.png" Width="20" Height="20" VerticalAlignment="Center"
+                        <Image x:Name="MascotIcon" Source="/Assets/mion-head-48.png" Width="20" Height="20" VerticalAlignment="Center"
                                RenderOptions.BitmapScalingMode="HighQuality" ToolTipService.InitialShowDelay="300"/>
                         <TextBlock x:Name="TodayText" Text="" Margin="8,0,0,0" FontSize="12"
                                    Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
@@ -62,9 +62,9 @@
 
                 <!-- 본문: 달력 | 구분선 | 할 일 패널 -->
                 <Grid Grid.Row="1">
-                <!-- 하루 전신: 달력 뒤 왼쪽 아래부터 달력 높이만큼 크게, 옅게 (날짜 숫자와 선이 먼저 보이게 9%). 클릭은 그대로 통과
+                <!-- 미온 전신 (v2.8, v2.2~2.7 하루): 달력 뒤 왼쪽 아래부터 달력 높이만큼 크게, 옅게 (날짜 숫자와 선이 먼저 보이게 9%). 클릭은 그대로 통과
                      v2.1: SD 그림 높이 640, 8% -->
-                <Image Source="/Assets/haru-character-760.png" Height="736" Opacity="0.09"
+                <Image Source="/Assets/mion-character-760.png" Height="736" Opacity="0.09"
                        HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="22,0,0,2"
                        IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <StackPanel Orientation="Horizontal">

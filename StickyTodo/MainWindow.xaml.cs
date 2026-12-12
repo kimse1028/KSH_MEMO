@@ -44,9 +44,9 @@ public partial class MainWindow : Window
             Top = area.Top + Math.Max(0, (area.Height - BaseHeight * _scale) / 2);
         }
 
-        // v2.3: 버전 표시. 작업표시줄/Alt+Tab 이름 + 하루 얼굴 툴팁 (v2.2까지: Title "StickyTodo" 고정, 툴팁 없음)
+        // v2.3: 버전 표시. 작업표시줄/Alt+Tab 이름 + 상단 바 얼굴 툴팁 (v2.2까지: Title "StickyTodo" 고정, 툴팁 없음)
         Title = $"StickyTodo {AppInfo.Version}";
-        HaruIcon.ToolTip = BuildVersionTip();
+        MascotIcon.ToolTip = BuildVersionTip();
 
         UpdateTodayText();
         _hintTimer.Tick += (_, _) => { _hintTimer.Stop(); UpdateTodayText(); };
@@ -75,11 +75,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        // v2.7: 작업표시줄 오른쪽 아래(알림 영역)에 하루 아이콘. 닫기(X)는 여기로 숨기기
+        // v2.7: 작업표시줄 오른쪽 아래(알림 영역)에 마스코트 얼굴 아이콘. 닫기(X)는 여기로 숨기기
         try
         {
             _tray = new TrayHost(this);
-            CloseButton.ToolTip = "닫기 · 오른쪽 아래 하루 아이콘에서 다시 열기";
+            CloseButton.ToolTip = "닫기 · 오른쪽 아래 미온 아이콘에서 다시 열기";
         }
         catch
         {
@@ -163,7 +163,7 @@ public partial class MainWindow : Window
     private void UpdateTodayText()
         => TodayText.Text = DateTime.Today.ToString("M월 d일 dddd", Ko);
 
-    // 하루 얼굴 툴팁: 버전 / 커밋·빌드 시각 / 실행 파일 위치
+    // 상단 바 얼굴 툴팁: 버전 / 커밋·빌드 시각 / 실행 파일 위치
     private object BuildVersionTip()
     {
         var panel = new StackPanel();
@@ -470,7 +470,7 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 
-    // ---------- 알림 영역(작업표시줄 오른쪽 아래) 하루 아이콘 (v2.7, TrayHost.cs) ----------
+    // ---------- 알림 영역(작업표시줄 오른쪽 아래) 미온 아이콘 (v2.7, TrayHost.cs) ----------
     private TrayHost? _tray;
     private bool _exiting;
     private DateTime _deactivatedAt;
@@ -507,7 +507,7 @@ public partial class MainWindow : Window
             TodoStore.Data.TrayHintShown = true;
             TodoStore.Save();
             _tray.ShowHint("StickyTodo는 계속 실행 중",
-                "오른쪽 아래 하루 아이콘을 누르면 다시 열림. 완전히 끄려면 아이콘을 오른쪽 클릭해서 종료");
+                "오른쪽 아래 미온 아이콘을 누르면 다시 열림. 완전히 끄려면 아이콘을 오른쪽 클릭해서 종료");
         }
     }
 

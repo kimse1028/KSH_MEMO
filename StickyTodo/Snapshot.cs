@@ -204,7 +204,7 @@ public static class Snapshot
             if (w.IsSearching || !w.IsPanelOpen || w.DayView.Date != openedDate)
                 throw new InvalidOperationException("검색을 닫았는데 원래 패널로 안 돌아옴");
 
-            // 알림 영역 (v2.7): 숨겼다 다시 열면 그대로 (패널, 날짜). 하루 아이콘 오른쪽 클릭 메뉴 모양
+            // 알림 영역 (v2.7): 숨겼다 다시 열면 그대로 (패널, 날짜). 알림 영역 아이콘 오른쪽 클릭 메뉴 모양
             // (점검 모드는 알림 영역 아이콘 자체는 안 만듦. 메뉴만 같은 걸 열어 봄)
             bool panelBefore = w.IsPanelOpen;
             var dateBefore = w.DayView.Date;
