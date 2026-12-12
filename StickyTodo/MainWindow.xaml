@@ -40,11 +40,22 @@
                 <Grid Grid.Row="0" Height="36" Background="Transparent"
                       MouseLeftButtonDown="TopBar_MouseLeftButtonDown">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
-                        <!-- 미온 얼굴 (v2.8. v1.9: 체크 노트 아이콘 16px, v2.0~2.7: 하루) -->
-                        <!-- v2.3: 마우스 올리면 버전/커밋/빌드 시각/실행 위치 (MainWindow.xaml.cs BuildVersionTip) -->
-                        <Image x:Name="MascotIcon" Source="/Assets/mion-head-48.png" Width="20" Height="20" VerticalAlignment="Center"
-                               RenderOptions.BitmapScalingMode="HighQuality" ToolTipService.InitialShowDelay="300"/>
-                        <TextBlock x:Name="TodayText" Text="" Margin="8,0,0,0" FontSize="12"
+                        <!-- 왼쪽 위: [미온 얼굴] Mion's Note v2.9.1 · 12월 12일 토요일  (v2.9.1)
+                             이름은 보조 글자색 굵게, 버전은 그보다 한 단계 작고 흐리게(날짜보다 눈에 안 띄게), 날짜는 그대로
+                             마우스 올리면 버전/커밋/빌드 시각/실행 위치 (MainWindow.xaml.cs BuildVersionTip)
+                             v2.3~2.9: 얼굴 + 날짜만 (버전은 얼굴 툴팁에만) -->
+                        <StackPanel x:Name="AppBadge" Orientation="Horizontal" Background="Transparent"
+                                    ToolTipService.InitialShowDelay="300">
+                            <Image x:Name="MascotIcon" Source="/Assets/mion-head-48.png" Width="20" Height="20" VerticalAlignment="Center"
+                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                            <!-- Run 으로 한 줄에: 크기가 달라도 글자 밑선이 맞음 -->
+                            <TextBlock x:Name="AppTitle" Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center">
+                                <Run x:Name="AppNameRun" FontWeight="SemiBold" Foreground="{StaticResource SecondaryBrush}"/><Run
+                                     x:Name="VersionRun" FontSize="11" Foreground="{StaticResource WaitingBrush}"/>
+                            </TextBlock>
+                        </StackPanel>
+                        <TextBlock Text="·" Margin="8,0" FontSize="12" Foreground="{StaticResource WaitingBrush}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TodayText" Text="" FontSize="12"
                                    Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">

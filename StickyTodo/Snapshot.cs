@@ -68,6 +68,7 @@ public static class Snapshot
             await Settle();
             Save(w, dir, "01-calendar.png");
             if (w.Title != $"{AppInfo.Name} {AppInfo.Version}") throw new InvalidOperationException($"창 제목이 앱 이름과 다름: {w.Title}");
+            if (w.AppTitle.Text != $"{AppInfo.Name}  v{AppInfo.Version}") throw new InvalidOperationException($"왼쪽 위 이름/버전 표시가 다름: {w.AppTitle.Text}");
 
             // 달력 주 수 (v2.5): 그 달에 필요한 주만
             if (Views.CalendarView.WeeksIn(new DateOnly(2026, 12, 1)) != 5 || Views.CalendarView.WeeksIn(new DateOnly(2027, 1, 1)) != 6
