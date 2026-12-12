@@ -52,7 +52,7 @@
                        Text="전체 기록"/>
             <TextBlock x:Name="TipsText" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
                        Foreground="{StaticResource WaitingBrush}" LineHeight="16"
-                       Text="띄어쓰기·대소문자·기호 상관없음  ·  초성 ㅅㄱ  ·  한/영 안 바꾸고 쳐도 됨&#x0a;날짜 12/10, 12월  ·  상태 작업중, 종료  ·  여러 단어는 모두 포함  ·  -단어 는 빼기"/>
+                       Text="띄어쓰기·대소문자·기호 상관없음  ·  초성 ㅅㄱ  ·  한/영 안 바꾸고 쳐도 됨&#x0a;날짜 12/10, 12월  ·  상태 작업중, 종료, 홀드  ·  여러 단어는 모두 포함  ·  -단어 는 빼기"/>
         </StackPanel>
 
         <!-- ===== 결과 ===== -->

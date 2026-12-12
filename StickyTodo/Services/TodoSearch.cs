@@ -185,6 +185,7 @@ public static class TodoSearch
         {
             TodoStatus.InProgress => new[] { "작업중", "진행중", "시작" },
             TodoStatus.Done => new[] { "종료", "완료", "끝", "끝남" },
+            TodoStatus.Hold => new[] { "홀드", "보류", "hold", "멈춤", "중단" },   // v2.7
             _ => new[] { "대기", "할일" }
         });
         if (item.HasMemo) words.Add("메모");

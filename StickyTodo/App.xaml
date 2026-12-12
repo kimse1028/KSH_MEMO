@@ -30,6 +30,7 @@
         <SolidColorBrush x:Key="AccentSoftBrush"  Color="#2E2618"/>  <!-- 작업중 카드 바탕 -->
         <SolidColorBrush x:Key="AccentLineBrush"  Color="#5A4622"/>  <!-- 작업중 카드 테두리 -->
         <SolidColorBrush x:Key="DoneBrush"        Color="#7DB386"/>  <!-- 종료 -->
+        <SolidColorBrush x:Key="HoldBrush"        Color="#E06A5C"/>  <!-- 홀드 (v2.7). 닫기/삭제 빨강과 같은 계열 -->
         <SolidColorBrush x:Key="DangerBrush"      Color="#D9695C"/>  <!-- 닫기/삭제 -->
         <SolidColorBrush x:Key="OnAccentBrush"    Color="#1C1B19"/>  <!-- 강조색 위 글자 -->
         <SolidColorBrush x:Key="SunBrush"         Color="#E0806F"/>
@@ -167,7 +168,7 @@
             </Setter>
         </Style>
 
-        <!-- 할 일 상태 버튼 (지름 28 원). 대기: 빈 고리 / 작업중: 노랑 / 종료: 초록 -->
+        <!-- 할 일 상태 버튼 (지름 28 원). 대기: 빈 고리 / 작업중: 노랑 / 종료: 초록 / 홀드: 빨강 -->
         <Style x:Key="StatusButton" TargetType="Button">
             <Setter Property="Width" Value="28"/>
             <Setter Property="Height" Value="28"/>

@@ -129,7 +129,7 @@ public partial class SearchPanel : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        // 상태 점: 대기 회색, 작업중 노랑, 종료 초록
+        // 상태 점: 대기 회색, 작업중 노랑, 종료 초록, 홀드 빨강
         var dot = new Ellipse
         {
             Width = 7, Height = 7, Margin = new Thickness(0, 6, 11, 0), VerticalAlignment = VerticalAlignment.Top,
@@ -137,6 +137,7 @@ public partial class SearchPanel : UserControl
             {
                 TodoStatus.InProgress => "AccentBrush",
                 TodoStatus.Done => "DoneBrush",
+                TodoStatus.Hold => "HoldBrush",
                 _ => "WaitingBrush"
             })
         };

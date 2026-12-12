@@ -93,7 +93,7 @@
                             Content="&#xE70D;" FontSize="10" Width="26" Height="26" VerticalAlignment="Center"
                             Visibility="Hidden" ToolTip="메모 · 기록" Click="Expand_Click"/>
 
-                    <!-- 상태 버튼: 대기 ▷ / 작업중 ■ / 종료 ✓ (E768 / E71A / E73E) -->
+                    <!-- 상태 버튼: 대기 ▷ / 작업중 ■ / 종료 ✓ / 홀드 ‖ (E768 / E71A / E73E / E769) -->
                     <Button x:Name="StatusButton" Grid.Column="3" Style="{StaticResource StatusButton}"
                             Margin="4,0,0,0" VerticalAlignment="Center"
                             Content="&#xE768;" ToolTip="시작" Click="Status_Click"/>
@@ -147,6 +147,9 @@
                                         <DataTrigger Binding="{Binding Status}" Value="{x:Static m:TodoStatus.Done}">
                                             <Setter TargetName="LogDot" Property="Fill" Value="{StaticResource DoneBrush}"/>
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding Status}" Value="{x:Static m:TodoStatus.Hold}">
+                                            <Setter TargetName="LogDot" Property="Fill" Value="{StaticResource HoldBrush}"/>
+                                        </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -181,10 +184,20 @@
                     <Setter TargetName="StatusButton" Property="BorderBrush" Value="{StaticResource DoneBrush}"/>
                     <Setter TargetName="StatusButton" Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
                     <Setter TargetName="StatusButton" Property="Content" Value="&#xE73E;"/>
-                    <Setter TargetName="StatusButton" Property="ToolTip" Value="대기로 되돌리기"/>
+                    <Setter TargetName="StatusButton" Property="ToolTip" Value="홀드"/>   <!-- v2.6까지: "대기로 되돌리기" -->
                     <Setter TargetName="TitleBox" Property="Foreground" Value="{StaticResource MutedBrush}"/>
                     <Setter TargetName="TitleBox" Property="TextDecorations" Value="Strikethrough"/>
                     <Setter TargetName="MemoArea" Property="Opacity" Value="0.6"/>
+                </DataTrigger>
+
+                <!-- 홀드 (v2.7): 빨강 ‖ + 상태 글자 빨강. 작업중(노랑)과 헷갈리지 않게. 제목은 그대로 (안 끝난 일) -->
+                <DataTrigger Binding="{Binding Status}" Value="{x:Static m:TodoStatus.Hold}">
+                    <Setter TargetName="StatusText" Property="Foreground" Value="{StaticResource HoldBrush}"/>
+                    <Setter TargetName="StatusButton" Property="Background" Value="{StaticResource HoldBrush}"/>
+                    <Setter TargetName="StatusButton" Property="BorderBrush" Value="{StaticResource HoldBrush}"/>
+                    <Setter TargetName="StatusButton" Property="Foreground" Value="{StaticResource OnAccentBrush}"/>
+                    <Setter TargetName="StatusButton" Property="Content" Value="&#xE769;"/>
+                    <Setter TargetName="StatusButton" Property="ToolTip" Value="대기로 되돌리기"/>
                 </DataTrigger>
 
                 <!-- 메모 있음: 접혀 있어도 메모 줄 보임 -->
@@ -259,17 +272,19 @@
                            Margin="0,0,2,1" Foreground="{StaticResource MutedBrush}"/>
             </Grid>
 
-            <!-- 진행률: 얇은 막대 (초록=종료, 노랑=작업중)
+            <!-- 진행률: 얇은 막대 (초록=종료, 노랑=작업중, 빨강=홀드)
                  v1.3: "작업중 3 · 남은 3 · 끝 0" 글자만 -> 한눈에 안 들어옴 -->
             <Grid x:Name="ProgressArea" Height="3" Margin="0,9,2,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="DoneCol" Width="0*"/>
                     <ColumnDefinition x:Name="DoingCol" Width="0*"/>
+                    <ColumnDefinition x:Name="HoldCol" Width="0*"/>
                     <ColumnDefinition x:Name="RestCol" Width="1*"/>
                 </Grid.ColumnDefinitions>
-                <Border Grid.ColumnSpan="3" Background="{StaticResource LineBrush}" CornerRadius="1.5"/>
+                <Border Grid.ColumnSpan="4" Background="{StaticResource LineBrush}" CornerRadius="1.5"/>
                 <Border Grid.Column="0" Background="{StaticResource DoneBrush}" CornerRadius="1.5"/>
                 <Border Grid.Column="1" Background="{StaticResource AccentBrush}" CornerRadius="1.5" Margin="1,0,0,0"/>
+                <Border Grid.Column="2" Background="{StaticResource HoldBrush}" CornerRadius="1.5" Margin="1,0,0,0"/>
             </Grid>
         </StackPanel>
 

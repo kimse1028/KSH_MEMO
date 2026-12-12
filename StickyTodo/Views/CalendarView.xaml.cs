@@ -128,7 +128,7 @@ public partial class CalendarView : UserControl
 
     // 모든 할 일의 기간 계산. 패널의 "이어지는 일" 규칙과 같음
     //  - 시작: 만든 날짜
-    //  - 끝: 종료했으면 끝낸 날, 안 끝났으면 오늘 (미래 날짜에 만든 건 그 날 하루)
+    //  - 끝: 종료했으면 끝낸 날, 안 끝났으면(대기/작업중/홀드) 오늘 (미래 날짜에 만든 건 그 날 하루)
     private List<TodoSpan> BuildSpans()
     {
         var list = new List<TodoSpan>();
@@ -258,7 +258,7 @@ public partial class CalendarView : UserControl
                 var dot = new Ellipse
                 {
                     Width = 5, Height = 5, Fill = brush, Margin = new Thickness(1.5, 0, 1.5, 0),
-                    Opacity = sp.Item.Status switch { TodoStatus.InProgress => 1.0, TodoStatus.Done => 0.5, _ => 0.75 }
+                    Opacity = StatusOpacity(sp.Item.Status)
                 };
                 if (live && brush is SolidColorBrush sc)
                     dot.Effect = new DropShadowEffect { Color = sc.Color, BlurRadius = 6, ShadowDepth = 0, Opacity = 0.8 };
@@ -338,12 +338,7 @@ public partial class CalendarView : UserControl
     {
         var item = seg.Span.Item;
         var color = StatusBrush(item.Status);
-        double opacity = item.Status switch
-        {
-            TodoStatus.InProgress => 1.0,
-            TodoStatus.Done => 0.5,
-            _ => 0.75
-        };
+        double opacity = StatusOpacity(item.Status);
 
         int halves = seg.Length * 2;
         var track = new Grid { IsHitTestVisible = false, Opacity = opacity, VerticalAlignment = VerticalAlignment.Center };
@@ -417,11 +412,22 @@ public partial class CalendarView : UserControl
         return panel;
     }
 
+    // 노랑=작업중, 초록=종료, 빨강=홀드(v2.7), 회색=대기
     private Brush StatusBrush(TodoStatus status) => status switch
     {
         TodoStatus.InProgress => Res("AccentBrush"),
         TodoStatus.Done => Res("DoneBrush"),
+        TodoStatus.Hold => Res("HoldBrush"),
         _ => Res("MutedBrush")
+    };
+
+    // 진행 중인 건 선명하게, 끝낸 건 흐리게. 홀드는 눈에 띄되 작업중(빛나는 끝점)보다는 한 단계 아래
+    private static double StatusOpacity(TodoStatus status) => status switch
+    {
+        TodoStatus.InProgress => 1.0,
+        TodoStatus.Hold => 0.9,
+        TodoStatus.Done => 0.5,
+        _ => 0.75
     };
 
     private Brush Res(string key) => (Brush)FindResource(key);

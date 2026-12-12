@@ -45,7 +45,7 @@ public static class TodoStore
     // 날짜 D 패널에 보이는 것
     //  - 이 날 할 일: D에 만든 것
     //  - 이어지는 일: D 이전에 만든 것 중 (D가 오늘 이하일 때만)
-    //      * 아직 안 끝난 것(대기/작업중)  -> 끝날 때까지 매일 이어짐
+    //      * 아직 안 끝난 것(대기/작업중/홀드)  -> 끝날 때까지 매일 이어짐
     //      * D 이후(또는 D 당일)에 끝난 것 -> 그날까진 진행 중이었으니 보여줌
     public static (List<TodoItem> Carried, List<TodoItem> Own) GetDayView(DateOnly date, DateOnly today)
     {

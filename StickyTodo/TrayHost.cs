@@ -75,10 +75,12 @@ public sealed class TrayHost : IDisposable
         var all = carried.Concat(own).ToList();
         int left = all.Count(i => i.Status != TodoStatus.Done);
         int doing = all.Count(i => i.Status == TodoStatus.InProgress);
+        int held = all.Count(i => i.Status == TodoStatus.Hold);
         string line = all.Count == 0 ? "오늘 할 일 없음"
             : left == 0 ? $"오늘 {all.Count}개 모두 완료"
-            : doing > 0 ? $"오늘 남은 일 {left}개 · 진행 중 {doing}개"
             : $"오늘 남은 일 {left}개";
+        if (doing > 0) line += $" · 진행 중 {doing}개";
+        if (held > 0) line += $" · 홀드 {held}개";
         _icon.ToolTipText = $"StickyTodo\n{line}";
     }
 

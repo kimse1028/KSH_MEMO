@@ -192,13 +192,14 @@ public partial class DayPanel : UserControl
         ListScroll.OpacityMask = mask;
     }
 
-    // 진행률 막대 + "5개 중 2개 완료 · 1개 진행 중"
+    // 진행률 막대 + "5개 중 2개 완료 · 1개 진행 중 · 1개 홀드"
     private void UpdateSummary()
     {
         var all = CarriedItems.Concat(Items).ToList();
         int total = all.Count;
         int done = all.Count(i => i.Status == TodoStatus.Done);
         int doing = all.Count(i => i.Status == TodoStatus.InProgress);
+        int held = all.Count(i => i.Status == TodoStatus.Hold);
 
         ProgressArea.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
         SummaryText.Visibility = ProgressArea.Visibility;
@@ -209,10 +210,12 @@ public partial class DayPanel : UserControl
         {
             DoneCol.Width = new GridLength(done, GridUnitType.Star);
             DoingCol.Width = new GridLength(doing, GridUnitType.Star);
-            RestCol.Width = new GridLength(total - done - doing, GridUnitType.Star);
+            HoldCol.Width = new GridLength(held, GridUnitType.Star);
+            RestCol.Width = new GridLength(total - done - doing - held, GridUnitType.Star);
 
             string text = done == total ? $"{total}개 모두 완료" : $"{total}개 중 {done}개 완료";
             if (doing > 0) text += $" · {doing}개 진행 중";
+            if (held > 0) text += $" · {held}개 홀드";
             SummaryText.Text = text;
         }
 

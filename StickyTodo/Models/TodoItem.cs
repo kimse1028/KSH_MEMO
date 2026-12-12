@@ -12,7 +12,7 @@ public record LogRow(string Time, string Action, TodoStatus Status);
 public class TodoLog
 {
     public DateTime Time { get; set; }
-    public TodoStatus Status { get; set; }   // 바뀐 뒤 상태 (InProgress=시작, Done=종료, Waiting=대기로)
+    public TodoStatus Status { get; set; }   // 바뀐 뒤 상태 (InProgress=시작, Done=종료, Hold=홀드, Waiting=대기로)
 }
 
 // 할 일 한 건. 값이 바뀌면 PropertyChanged를 쏴서 화면(XAML 바인딩)이 자동 갱신됨
@@ -113,8 +113,14 @@ public class TodoItem : INotifyPropertyChanged
         TodoStatus.Done when StartedAt is { } s && DoneAt is { } d => $"종료 · {Clock(s)}~{Clock(d)} ({Duration(d - s)})",
         TodoStatus.Done when DoneAt is { } d => $"종료 · {Clock(d)}",
         TodoStatus.Done => "종료",
+        TodoStatus.Hold when HeldSince is { } h => $"홀드 · {Clock(h)}부터",
+        TodoStatus.Hold => "홀드",
         _ => Log.Count > 0 ? "대기 (다시)" : "대기"
     };
+
+    // 홀드한 시각 (마지막 홀드 기록)
+    [JsonIgnore]
+    public DateTime? HeldSince => Status == TodoStatus.Hold ? Log.LastOrDefault(l => l.Status == TodoStatus.Hold)?.Time : null;
 
     // 펼쳤을 때 보이는 실행 기록 줄들 (최근 것이 위)
     [JsonIgnore]
@@ -126,6 +132,7 @@ public class TodoItem : INotifyPropertyChanged
             {
                 TodoStatus.InProgress => "시작",
                 TodoStatus.Done => "종료",
+                TodoStatus.Hold => "홀드",
                 _ => "대기로 되돌림"
             },
             l.Status))
@@ -133,7 +140,8 @@ public class TodoItem : INotifyPropertyChanged
 
     [JsonIgnore] public bool HasLog => Log.Count > 0;
 
-    // > 버튼 누를 때 호출. 대기 -> 작업중 -> 종료 -> 대기. 바꿀 때마다 기록 남김
+    // > 버튼 누를 때 호출. 대기 -> 작업중 -> 종료 -> 홀드 -> 대기. 바꿀 때마다 기록 남김
+    // v2.6까지: 종료 -> 대기
     public void MoveNext()
     {
         var now = DateTime.Now;
@@ -148,7 +156,15 @@ public class TodoItem : INotifyPropertyChanged
                 DoneAt = now;
                 Status = TodoStatus.Done;
                 break;
-            default:
+            case TodoStatus.Done:
+                // 홀드: 안 끝난 일로 돌아감 (종료 시각 지움, 시작 시각은 남김). 다음 날로 다시 이어짐
+                // 홀드하려고 종료를 거쳐 바로 누른 거면(5초 안) 그 종료 기록은 지움 (끝낸 적 없는 일이라)
+                if (Log.Count > 0 && Log[^1].Status == TodoStatus.Done && now - Log[^1].Time < TimeSpan.FromSeconds(5))
+                    Log.RemoveAt(Log.Count - 1);
+                DoneAt = null;
+                Status = TodoStatus.Hold;
+                break;
+            default:   // 홀드 -> 대기
                 // v3까지는 시각을 지웠지만, 이제 기록(Log)에 남으므로 표시만 초기화
                 StartedAt = null;
                 DoneAt = null;

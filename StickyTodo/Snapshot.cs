@@ -106,6 +106,25 @@ public static class Snapshot
             w.DayView.Undo();
             if (w.DayView.LastOwnItem != item) throw new InvalidOperationException("되돌리기 후 할 일이 복구 안 됨");
 
+            // 홀드 (v2.7): 종료 다음 누르면 홀드(빨강), 한 번 더 누르면 대기. 홀드는 안 끝난 일이라 다음 날로 이어짐
+            w.DayView.AddForTest("홀드 점검");
+            var held = w.DayView.LastOwnItem ?? throw new InvalidOperationException("홀드 점검용 할 일이 목록에 없음");
+            w.DayView.CycleForTest(held);   // 작업중
+            w.DayView.CycleForTest(held);   // 종료
+            w.DayView.CycleForTest(held);   // 홀드
+            if (held.Status != TodoStatus.Hold || held.DoneAt != null || !held.StatusLine.StartsWith("홀드 · "))
+                throw new InvalidOperationException($"홀드로 안 바뀜: {held.Status} / {held.StatusLine}");
+            if (held.Log.Any(l => l.Status == TodoStatus.Done))
+                throw new InvalidOperationException("종료를 거쳐 바로 홀드했는데 종료 기록이 남음");
+            if (!TodoStore.GetDayView(today.AddDays(1), today.AddDays(1)).Carried.Contains(held))
+                throw new InvalidOperationException("홀드한 일이 다음 날로 안 이어짐");
+            w.DayView.FlushPlacementForTest();
+            await Settle();
+            Save(w, dir, "05b-hold.png");
+            var heldCopy = new TodoItem { Status = TodoStatus.Hold };
+            heldCopy.MoveNext();
+            if (heldCopy.Status != TodoStatus.Waiting) throw new InvalidOperationException("홀드 다음이 대기가 아님");
+
             // 끝낸 일은 묶음 맨 아래로, 대기로 되돌리면 끝낸 일들 위로, 끌어서 순서 바꾸기
             var own = w.DayView.OwnItemsForTest;
             var first = own[0];
@@ -264,8 +283,10 @@ public static class Snapshot
         Mk("FTP 이미지 저장", TodoStatus.InProgress, new DateOnly(2026, 12, 10), "DNS 설정 전체 공정 적용 완료\n10.32.169.120\n10.32.169.121");
         Mk("SPC+ Solace Upload 정상동작", TodoStatus.Done, new DateOnly(2026, 12, 10), done: new DateTime(2026, 12, 11, 16, 42, 0));
         Mk("Recipe 한번에 저장", TodoStatus.Waiting, new DateOnly(2026, 11, 2));
+        var hold = Mk("장비 반입 일정", TodoStatus.Hold, new DateOnly(2026, 12, 3));
+        hold.Log.Add(new TodoLog { Time = new DateTime(2026, 12, 4, 15, 0, 0), Status = TodoStatus.Hold });
 
-        const string A = "NTP 시간 설정", B = "FTP 이미지 저장", C = "SPC+ Solace Upload 정상동작", D = "Recipe 한번에 저장";
+        const string A = "NTP 시간 설정", B = "FTP 이미지 저장", C = "SPC+ Solace Upload 정상동작", D = "Recipe 한번에 저장", E = "장비 반입 일정";
         void Expect(string query, params string[] want)
         {
             var got = TodoSearch.Run(data, query, today, out _).Select(h => h.Item.Title).OrderBy(t => t, StringComparer.Ordinal).ToList();
@@ -274,7 +295,7 @@ public static class Snapshot
                 throw new InvalidOperationException($"검색 \"{query}\": 기대 [{string.Join(", ", sorted)}] 결과 [{string.Join(", ", got)}]");
         }
 
-        Expect("", A, B, C, D);
+        Expect("", A, B, C, D, E);
         Expect("ntp", A);
         Expect("NTP시간", A);              // 띄어쓰기/대소문자
         Expect("시간 ntp", A);             // 여러 단어, 순서 상관없음
@@ -294,6 +315,9 @@ public static class Snapshot
         Expect("종료", C);                 // 상태
         Expect("완료", B, C);              // 메모 글자 + 종료 상태
         Expect("작업중", A, B);
+        Expect("홀드", E);                 // v2.7 홀드 상태
+        Expect("보류", E);
+        Expect("ghfem", E);                // 한/영: 영문으로 친 "홀드"
         Expect("메모", A, B);
         Expect("12/10", B, C);             // 날짜
         Expect("12/11", C);                // 끝낸 날
