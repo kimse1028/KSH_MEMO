@@ -32,6 +32,18 @@ public partial class SearchPanel : UserControl
     {
         InitializeComponent();
         _debounce.Tick += (_, _) => { _debounce.Stop(); Refresh(); };
+        ThemeManager.Changed += OnThemeChanged;
+    }
+
+    // v2.10: 테마를 바꾸면 결과 줄을 새 색으로 다시 만듦 (고른 줄은 그대로)
+    private void OnThemeChanged()
+    {
+        UpdateHint();
+        if (!IsVisible) return;
+        int selected = _selected;
+        BuildRows();
+        _selected = -1;
+        Select(selected, preview: false, scroll: false);
     }
 
     public string Query => QueryBox.Text;
@@ -135,7 +147,7 @@ public partial class SearchPanel : UserControl
             Width = 7, Height = 7, Margin = new Thickness(0, 6, 11, 0), VerticalAlignment = VerticalAlignment.Top,
             Fill = Res(item.Status switch
             {
-                TodoStatus.InProgress => "AccentBrush",
+                TodoStatus.InProgress => "ProgressBrush",   // v2.10 (그 전 AccentBrush)
                 TodoStatus.Done => "DoneBrush",
                 TodoStatus.Hold => "HoldBrush",
                 _ => "WaitingBrush"

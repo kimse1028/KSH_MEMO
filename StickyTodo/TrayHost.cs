@@ -8,9 +8,9 @@ using StickyTodo.Services;
 
 namespace StickyTodo;
 
-// 작업표시줄 오른쪽 아래(알림 영역)의 마스코트 얼굴 아이콘 (v2.7, v2.8부터 미온)
+// 작업표시줄 오른쪽 아래(알림 영역)의 마스코트 얼굴 아이콘 (v2.7, v2.8부터 미온, v2.10부터 고른 테마 캐릭터)
 //  - 왼쪽 클릭: 위젯 보이기 / 숨기기
-//  - 오른쪽 클릭: 열기 · 새 할 일 · 검색 · 항상 위에 표시 · 종료 (앱과 같은 어두운 메뉴, App.xaml 의 ContextMenu/MenuItem 스타일)
+//  - 오른쪽 클릭: 열기 · 새 할 일 · 검색 · 항상 위에 표시 · 설정 · 종료 (앱과 같은 색 메뉴, App.xaml 의 ContextMenu/MenuItem 스타일)
 //  - 마우스 올리면: "Mion's Note / 오늘 남은 일 3개 · 진행 중 2개"
 //  - 창의 닫기(X)는 숨기기 (앱은 여기서 계속 실행). 완전히 끄려면 메뉴의 종료
 public sealed class TrayHost : IDisposable
@@ -50,6 +50,7 @@ public sealed class TrayHost : IDisposable
         menu.Items.Add(Item("검색", "Ctrl+F", (_, _) => { window.ShowWidget(); window.OpenSearch(); }));
         menu.Items.Add(new Separator());
         menu.Items.Add(topmost);
+        menu.Items.Add(Item("설정", "Ctrl+,", (_, _) => window.ShowSettings()));   // v2.10: 테마, 다크 모드
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("종료", null, (_, _) => window.ExitApp()));
         menu.Opened += (_, _) =>
@@ -60,6 +61,21 @@ public sealed class TrayHost : IDisposable
         };
 
         return menu;
+    }
+
+    // v2.10: 테마를 바꾸면 알림 영역 아이콘도 그 캐릭터 얼굴로
+    public void UpdateIcon()
+    {
+        try
+        {
+            var old = _icon.Icon;
+            _icon.Icon = LoadIcon();
+            old?.Dispose();
+        }
+        catch
+        {
+            // 못 바꾸면 이전 아이콘 그대로
+        }
     }
 
     public void ShowHint(string title, string message)
@@ -97,14 +113,15 @@ public sealed class TrayHost : IDisposable
         return item;
     }
 
-    // 알림 영역 아이콘 크기(배율 100% 16px, 150% 24px ...)에 맞는 그림을 mion.ico 안에서 골라 씀 (흐려지지 않게)
+    // 알림 영역 아이콘 크기(배율 100% 16px, 150% 24px ...)에 맞는 그림을 테마 icon.ico 안에서 골라 씀 (흐려지지 않게)
     // IconSource(ImageSource) 대신 Icon 을 직접 넣음: 라이브러리가 ImageSource 를 주소(Uri)로만 풀어서 크기를 못 고름
+    // v2.8~2.9: pack://application:,,,/Assets/mion.ico 고정
     private static System.Drawing.Icon LoadIcon()
     {
         int size = GetSystemMetrics(SM_CXSMICON);
         if (size <= 0) size = 16;
-        var info = Application.GetResourceStream(new Uri("pack://application:,,,/Assets/mion.ico"))
-                   ?? throw new InvalidOperationException("mion.ico 없음");
+        var info = Application.GetResourceStream(ThemeManager.IconUri(ThemeManager.Current))
+                   ?? throw new InvalidOperationException($"{ThemeManager.Current.Key} 아이콘 없음");
         using var stream = info.Stream;
         return new System.Drawing.Icon(stream, size, size);   // ico 안에서 가장 가까운 크기를 고름
     }

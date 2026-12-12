@@ -293,8 +293,9 @@ public partial class DayPanel : UserControl
     {
         // 입력 중이면 테두리 강조 + 아이콘 노랑
         bool focused = NewItemBox.IsKeyboardFocused;
-        AddRow.BorderBrush = (Brush)FindResource(focused ? "AccentLineBrush" : "LineBrush");
-        AddIcon.Foreground = (Brush)FindResource(focused ? "AccentBrush" : "MutedBrush");
+        // v2.10: SetResourceReference = 색 이름으로 연결 (테마를 바꾸면 따라 바뀜). v2.9까지: FindResource 로 그때 색을 박음
+        AddRow.SetResourceReference(Border.BorderBrushProperty, focused ? "AccentLineBrush" : "LineBrush");
+        AddIcon.SetResourceReference(TextBlock.ForegroundProperty, focused ? "AccentBrush" : "MutedBrush");
         UpdateNewItemHint();
     }
 

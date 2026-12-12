@@ -54,6 +54,8 @@ public partial class CalendarView : UserControl
 
         // 할 일이 저장될 때마다 다시 그림
         TodoStore.Changed += Render;
+        // v2.10: 테마를 바꾸면 다시 그림 (칸/선/점은 코드로 만들어서 그때의 색이 박혀 있음)
+        ThemeManager.Changed += Render;
 
         // 자정 지나면 오늘 표시 옮김
         _midnightTimer.Tick += (_, _) =>
@@ -413,9 +415,10 @@ public partial class CalendarView : UserControl
     }
 
     // 노랑=작업중, 초록=종료, 빨강=홀드(v2.7), 회색=대기
+    // v2.10: 작업중은 ProgressBrush (v2.9까지 AccentBrush. 이제 강조색은 캐릭터마다 달라서 따로 둠)
     private Brush StatusBrush(TodoStatus status) => status switch
     {
-        TodoStatus.InProgress => Res("AccentBrush"),
+        TodoStatus.InProgress => Res("ProgressBrush"),
         TodoStatus.Done => Res("DoneBrush"),
         TodoStatus.Hold => Res("HoldBrush"),
         _ => Res("MutedBrush")

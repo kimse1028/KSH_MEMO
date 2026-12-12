@@ -41,11 +41,13 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; v2.5: 아이콘을 exe 대신 따로 둔 .ico 에서 (Windows 아이콘 캐시에 남은 옛 아이콘을 안 쓰게)
 ; v2.8: haru.ico -> mion.ico (파일 이름이 바뀌어서 바로가기 아이콘도 새로 읽음)
-UninstallDisplayIcon={app}\mion.ico
+; v2.10: 미온 얼굴을 새 그림으로 바꾸면서 파일 이름도 mions-note.ico (같은 이름이면 Windows 가 캐시해 둔 옛 미온을 계속 보여줌)
+;        바로가기 아이콘은 테마와 상관없이 미온 (바로가기 그림은 앱이 실행 중에 바꿀 수 없음)
+UninstallDisplayIcon={app}\mions-note.ico
 ; 설치 끝나면 탐색기에 "아이콘 바뀜" 알림 -> 바로가기/작업표시줄 아이콘 새로고침
 ChangesAssociations=yes
 ; 설치 프로그램 자체 아이콘
-SetupIconFile=..\StickyTodo\Assets\mion.ico
+SetupIconFile=..\StickyTodo\Assets\Themes\mion\icon.ico
 ; 설치/삭제할 때 실행 중인 앱을 닫아줌 (알림 영역에 숨어 있어도)
 CloseApplications=yes
 
@@ -58,11 +60,13 @@ Name: "startup"; Description: "Windows 시작할 때 자동 실행"; GroupDescri
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\StickyTodo\Assets\mion.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\StickyTodo\Assets\Themes\mion\icon.ico"; DestDir: "{app}"; DestName: "mions-note.ico"; Flags: ignoreversion
 
 [InstallDelete]
 ; v2.8: 예전 버전이 깔아둔 하루 아이콘 지움
 Type: files; Name: "{app}\haru.ico"
+; v2.10: v2.8~2.9 미온 아이콘 (새 이름 mions-note.ico 로 바뀜)
+Type: files; Name: "{app}\mion.ico"
 ; v2.8.1: 예전 이름(StickyTodo)으로 만든 바로가기 지움 -> 새 이름 바로가기와 겹치거나 자동 실행이 두 번 되지 않게
 Type: files; Name: "{autodesktop}\{#OldAppName}.lnk"
 Type: files; Name: "{userstartup}\{#OldAppName}.lnk"
@@ -70,10 +74,10 @@ Type: filesandordirs; Name: "{autoprograms}\{#OldAppName}"
 
 [Icons]
 ; v2.5: IconFilename 추가 (v2.4까지: exe 아이콘 -> 예전에 캐시된 체크 아이콘이 계속 보였음)
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\mion.ico"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\mions-note.ico"
 Name: "{group}\{#MyAppName} 제거"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\mion.ico"; Tasks: desktopicon
-Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\mion.ico"; Tasks: startup
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\mions-note.ico"; Tasks: desktopicon
+Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\mions-note.ico"; Tasks: startup
 
 [Run]
 ; Windows 아이콘 캐시 새로고침 (Win10/11). 작업표시줄에 고정한 옛 아이콘도 이걸로 바뀜

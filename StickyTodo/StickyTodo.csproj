@@ -8,11 +8,12 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>StickyTodo</RootNamespace>
     <AssemblyName>StickyTodo</AssemblyName>
-    <!-- exe 파일 아이콘 (탐색기, 바로가기). v2.8: 미온 얼굴 (v2.0~2.7 하루, 그 전 app.ico. 옛것은 docs/old-icon) -->
-    <ApplicationIcon>Assets\mion.ico</ApplicationIcon>
+    <!-- exe 파일 아이콘 (탐색기, 바로가기). 테마를 바꿔도 이건 그대로 미온 (exe 안에 박히는 그림이라 실행 중엔 못 바꿈)
+         v2.10: 새 미온 얼굴 (Assets\Themes\mion\icon.ico). v2.8~2.9 Assets\mion.ico, v2.0~2.7 하루, 그 전 app.ico (옛것은 docs/old-icon) -->
+    <ApplicationIcon>Assets\Themes\mion\icon.ico</ApplicationIcon>
     <!-- 버전 (v2.3). 상단 바 하루 얼굴에 마우스 올리면 보임. 새 버전 낼 때 같이 올림.
          태그(v1.2.3)로 배포할 땐 Actions가 태그 번호로 덮어씀. 커밋 해시는 SDK가 자동으로 붙임 -->
-    <Version>2.9.1</Version>
+    <Version>2.10.0</Version>
     <!-- 앱 이름 (v2.8.1, 그 전 StickyTodo). 작업 관리자/알림에 보이는 이름(파일 설명)과 제품 이름.
          실행 파일 이름(AssemblyName)은 StickyTodo 그대로: 작업표시줄 고정, 자동 실행, 저장 폴더가 그대로 이어지게 -->
     <Product>Mion's Note</Product>
@@ -33,11 +34,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- 마스코트 미온 (v2.8, 만드는 스크립트 tools/make_mion.py): 창/작업표시줄/알림 영역 아이콘, 상단 바 얼굴, 빈 날 SD, 달력 뒤 전신 -->
-    <Resource Include="Assets\mion.ico" />
-    <Resource Include="Assets\mion-head-48.png" />
-    <Resource Include="Assets\mion-sd-384.png" />
-    <Resource Include="Assets\mion-character-760.png" />
+    <!-- v2.10 캐릭터 테마 그림 (만드는 스크립트 tools/make_themes.py). 캐릭터마다 Assets\Themes\<이름>\
+         icon.ico 창/작업표시줄/알림 영역 아이콘, head-48 상단 바 얼굴, profile-144 설정 화면, sd-384 SD, full-760 달력 뒤 전신
+         v2.8~2.9: Assets\mion.ico, mion-head-48.png, mion-sd-384.png, mion-character-760.png (지금은 docs/old-icon/mion-v2.8) -->
+    <Resource Include="Assets\Themes\**\*.png" />
+    <Resource Include="Assets\Themes\**\*.ico" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,156 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using StickyTodo.Services;
+
+namespace StickyTodo.Views;
+
+// 설정 패널 (v2.10): 캐릭터 테마 고르기 + 다크 모드. 고르는 즉시 적용하고 저장 (TodoStore.Data.Theme / DarkMode)
+// 색은 전부 SetResourceReference / DynamicResource 라 테마를 바꾸면 이 패널도 같이 바뀜
+public partial class SettingsPanel : UserControl
+{
+    private readonly List<(CharacterTheme Theme, Border Card, Ellipse Ring, Border Check)> _cards = new();
+
+    public event Action? CloseRequested;
+
+    public SettingsPanel()
+    {
+        InitializeComponent();
+        VersionText.Text = $"{AppInfo.Name} {AppInfo.Version}";
+        BuildCards();
+        ThemeManager.Changed += Sync;
+        Sync();
+    }
+
+    // 열 때: 지금 상태로 표시 맞춤
+    public void Activate() => Sync();
+
+    private void BuildCards()
+    {
+        foreach (var theme in ThemeManager.All)
+        {
+            // 원형 얼굴 64 + 바깥 고리 (고르면 강조색)
+            var ring = new Ellipse { Width = 76, Height = 76, StrokeThickness = 2, Stroke = Brushes.Transparent };
+            var face = new Image
+            {
+                Source = ThemeManager.Image(theme, "profile-144.png"), Width = 64, Height = 64,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+            RenderOptions.SetBitmapScalingMode(face, BitmapScalingMode.HighQuality);
+
+            // 고른 표시: 오른쪽 아래 작은 체크 원 (바탕색 테두리로 얼굴과 띄움)
+            var mark = new TextBlock
+            {
+                Text = "", FontSize = 9, FontWeight = FontWeights.Bold,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            };
+            mark.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
+            mark.SetResourceReference(TextBlock.ForegroundProperty, "OnAccentBrush");
+            var check = new Border
+            {
+                Width = 22, Height = 22, CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(2),
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, 1, 1), Child = mark, Visibility = Visibility.Collapsed
+            };
+            check.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+
+            var photo = new Grid { Width = 76, Height = 76, HorizontalAlignment = HorizontalAlignment.Center };
+            photo.Children.Add(ring);
+            photo.Children.Add(face);
+            photo.Children.Add(check);
+
+            var name = new TextBlock
+            {
+                Text = theme.Name, FontSize = 13, FontWeight = FontWeights.SemiBold,
+                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 9, 0, 0)
+            };
+            name.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            var full = new TextBlock
+            {
+                Text = theme.FullName, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0)
+            };
+            full.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+
+            var stack = new StackPanel();
+            stack.Children.Add(photo);
+            stack.Children.Add(name);
+            stack.Children.Add(full);
+
+            var card = new Border
+            {
+                Child = stack, CornerRadius = new CornerRadius(14), Padding = new Thickness(4, 14, 4, 12),
+                Margin = new Thickness(0, 0, 6, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand,
+                ToolTip = $"{theme.FullName} 테마", Tag = theme
+            };
+            ToolTipService.SetInitialShowDelay(card, 600);
+            card.MouseEnter += (_, _) => PaintCard(theme);
+            card.MouseLeave += (_, _) => PaintCard(theme);
+            card.MouseLeftButtonUp += (_, _) => Choose(theme.Key);
+
+            _cards.Add((theme, card, ring, check));
+            ThemeCards.Children.Add(card);
+        }
+    }
+
+    // 카드 모양: 고른 것 = 카드 바탕 + 강조색 고리 + 체크, 마우스 올림 = 옅은 바탕
+    private void PaintCard(CharacterTheme theme)
+    {
+        var (_, card, ring, check) = _cards.First(c => c.Theme == theme);
+        bool selected = theme == ThemeManager.Current;
+        if (selected) card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+        else if (card.IsMouseOver) card.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
+        else card.Background = Brushes.Transparent;
+
+        if (selected) ring.SetResourceReference(Shape.StrokeProperty, "AccentBrush");
+        else ring.Stroke = Brushes.Transparent;
+        check.SetResourceReference(Border.BorderBrushProperty, selected ? "SurfaceBrush" : "BgBrush");
+        check.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Sync()
+    {
+        foreach (var c in _cards) PaintCard(c.Theme);
+        DarkSwitch.IsChecked = ThemeManager.IsDark;
+    }
+
+    // ---------- 바꾸기 + 저장 ----------
+
+    private void Choose(string key)
+    {
+        if (ThemeManager.Current.Key == key) return;
+        ThemeManager.Apply(key, ThemeManager.IsDark);
+        Save();
+    }
+
+    private void SetDark(bool dark)
+    {
+        if (ThemeManager.IsDark != dark) ThemeManager.Apply(ThemeManager.Current.Key, dark);
+        DarkSwitch.IsChecked = dark;
+        Save();
+    }
+
+    private static void Save()
+    {
+        TodoStore.Data.Theme = ThemeManager.Current.Key;
+        TodoStore.Data.DarkMode = ThemeManager.IsDark;
+        TodoStore.Save();
+    }
+
+    public void ChooseForTest(string key) => Choose(key);
+    public void SetDarkForTest(bool dark) => SetDark(dark);
+    public bool IsCheckShownForTest(string key) => _cards.First(c => c.Theme.Key == key).Check.Visibility == Visibility.Visible;
+
+    private void DarkSwitch_Click(object sender, RoutedEventArgs e) => SetDark(DarkSwitch.IsChecked == true);
+
+    // 줄 아무 데나 눌러도 켜고 끔 (스위치만 누르기엔 작음)
+    private void DarkRow_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => SetDark(!ThemeManager.IsDark);
+
+    private void Close_Click(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();
+
+    private void Header_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (Window.GetWindow(this) is MainWindow w) w.BeginDrag(e);
+    }
+}

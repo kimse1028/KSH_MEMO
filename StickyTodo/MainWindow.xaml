@@ -3,7 +3,6 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:StickyTodo.Views"
         Title="Mion's Note"
-        Icon="/Assets/mion.ico"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ResizeMode="NoResize" SizeToContent="WidthAndHeight"
         FontFamily="{StaticResource UiFont}" FontSize="13"
@@ -13,6 +12,7 @@
         Closing="Window_Closing"
         PreviewKeyDown="Window_PreviewKeyDown"
         PreviewMouseWheel="Window_PreviewMouseWheel">
+    <!-- 창 아이콘(작업표시줄, Alt+Tab)은 테마 따라 코드에서 넣음 (MainWindow.xaml.cs OnThemeChanged). v2.8~2.9: Icon="/Assets/mion.ico" -->
     <!-- TextFormattingMode=Display: 작은 글자를 픽셀에 맞춰 선명하게 (기본값 Ideal은 흐릿함)
          UseLayoutRounding: 선/테두리가 반 픽셀에 걸려 번지는 것 방지 -->
 
@@ -23,13 +23,14 @@
             <ScaleTransform x:Name="RootScale" ScaleX="1" ScaleY="1"/>
         </Grid.LayoutTransform>
         <!-- 그림자 전용 바탕 (글자에 그림자가 번지지 않게 내용과 분리) -->
-        <Border CornerRadius="16" Background="{StaticResource BgBrush}">
+        <Border CornerRadius="16" Background="{DynamicResource BgBrush}">
             <Border.Effect>
-                <DropShadowEffect BlurRadius="24" ShadowDepth="6" Direction="270" Opacity="0.38" Color="Black"/>
+                <!-- 진하기는 테마 따라 (어두운 바탕 0.38, 밝은 캐릭터 테마 0.2). OnThemeChanged -->
+                <DropShadowEffect x:Name="WindowShadow" BlurRadius="24" ShadowDepth="6" Direction="270" Opacity="0.38" Color="Black"/>
             </Border.Effect>
         </Border>
 
-        <Border CornerRadius="16" BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+        <Border CornerRadius="16" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -46,24 +47,28 @@
                              v2.3~2.9: 얼굴 + 날짜만 (버전은 얼굴 툴팁에만) -->
                         <StackPanel x:Name="AppBadge" Orientation="Horizontal" Background="Transparent"
                                     ToolTipService.InitialShowDelay="300">
-                            <Image x:Name="MascotIcon" Source="/Assets/mion-head-48.png" Width="20" Height="20" VerticalAlignment="Center"
+                            <!-- v2.10: 테마 캐릭터 얼굴 (v2.8~2.9: /Assets/mion-head-48.png) -->
+                            <Image x:Name="MascotIcon" Source="{DynamicResource MascotHeadImage}" Width="20" Height="20" VerticalAlignment="Center"
                                    RenderOptions.BitmapScalingMode="HighQuality"/>
                             <!-- Run 으로 한 줄에: 크기가 달라도 글자 밑선이 맞음 -->
                             <TextBlock x:Name="AppTitle" Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center">
-                                <Run x:Name="AppNameRun" FontWeight="SemiBold" Foreground="{StaticResource SecondaryBrush}"/><Run
-                                     x:Name="VersionRun" FontSize="11" Foreground="{StaticResource WaitingBrush}"/>
+                                <Run x:Name="AppNameRun" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryBrush}"/><Run
+                                     x:Name="VersionRun" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
                             </TextBlock>
                         </StackPanel>
-                        <TextBlock Text="·" Margin="8,0" FontSize="12" Foreground="{StaticResource WaitingBrush}" VerticalAlignment="Center"/>
+                        <TextBlock Text="·" Margin="8,0" FontSize="12" Foreground="{DynamicResource WaitingBrush}" VerticalAlignment="Center"/>
                         <TextBlock x:Name="TodayText" Text="" FontSize="12"
-                                   Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
+                                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
-                        <!-- 아이콘: E721 검색, E718 핀 / E840 고정됨, E921 최소화, E8BB 닫기 -->
+                        <!-- 아이콘: E721 검색, E718 핀 / E840 고정됨, E713 설정(톱니바퀴), E921 최소화, E8BB 닫기 -->
                         <Button x:Name="SearchButton" Style="{StaticResource IconButton}" Content="&#xE721;"
                                 FontSize="12" ToolTip="검색 (Ctrl+F)" Click="Search_Click"/>
                         <Button x:Name="PinButton" Style="{StaticResource IconButton}" Content="&#xE718;"
                                 FontSize="11" ToolTip="항상 위에 표시" Click="Pin_Click"/>
+                        <!-- v2.10: 설정 (테마, 다크 모드). 할 일 패널 자리에 설정 화면이 뜸 -->
+                        <Button x:Name="SettingsButton" Style="{StaticResource IconButton}" Content="&#xE713;"
+                                FontSize="12" ToolTip="설정 · 테마 (Ctrl+,)" Click="Settings_Click"/>
                         <Button Style="{StaticResource IconButton}" Content="&#xE921;" FontSize="10"
                                 ToolTip="최소화" Click="Minimize_Click"/>
                         <Button x:Name="CloseButton" Style="{StaticResource CloseButton}" Content="&#xE8BB;" FontSize="10"
@@ -75,12 +80,13 @@
                 <Grid Grid.Row="1">
                 <!-- 미온 전신 (v2.8, v2.2~2.7 하루): 달력 뒤 왼쪽 아래부터 달력 높이만큼 크게, 옅게 (날짜 숫자와 선이 먼저 보이게 9%). 클릭은 그대로 통과
                      v2.1: SD 그림 높이 640, 8% -->
-                <Image Source="/Assets/mion-character-760.png" Height="736" Opacity="0.09"
+                <!-- v2.10: 테마 캐릭터 전신 + 진하기(다크 9%, 밝은 테마 12%). v2.8~2.9: /Assets/mion-character-760.png (공식 일러스트), 0.09 -->
+                <Image x:Name="Backdrop" Source="{DynamicResource MascotFullImage}" Height="736" Opacity="{DynamicResource BackdropOpacity}"
                        HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="22,0,0,2"
                        IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <StackPanel Orientation="Horizontal">
                     <v:CalendarView x:Name="CalView" VerticalAlignment="Top"/>
-                    <Border x:Name="Divider" Width="1" Margin="0,8,0,20" Background="{StaticResource LineBrush}"
+                    <Border x:Name="Divider" Width="1" Margin="0,8,0,20" Background="{DynamicResource LineBrush}"
                             Visibility="Collapsed"/>
                     <!-- 패널 높이 = 달력 높이 (할 일이 많아도 창이 늘어나지 않고 패널 안에서 스크롤) -->
                     <v:DayPanel x:Name="DayView" Visibility="Collapsed" VerticalAlignment="Top"
@@ -88,6 +94,9 @@
                     <!-- v2.4: 검색. 할 일 패널과 같은 자리에 번갈아 뜸 -->
                     <v:SearchPanel x:Name="SearchView" Visibility="Collapsed" VerticalAlignment="Top"
                                    Height="{Binding ActualHeight, ElementName=CalView}"/>
+                    <!-- v2.10: 설정. 같은 자리 (테마를 고르면 왼쪽 달력에서 바로 보임) -->
+                    <v:SettingsPanel x:Name="SettingsView" Visibility="Collapsed" VerticalAlignment="Top"
+                                     Height="{Binding ActualHeight, ElementName=CalView}"/>
                 </StackPanel>
                 </Grid>
             </Grid>

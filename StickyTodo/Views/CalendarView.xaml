@@ -17,10 +17,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource PressedBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PressedBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -40,8 +40,8 @@
         <Grid Grid.Row="0" Margin="4,0,0,12" Background="Transparent"
               MouseLeftButtonDown="Header_MouseLeftButtonDown">
             <TextBlock VerticalAlignment="Center">
-                <Run x:Name="MonthRun" Text="12월" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
-                <Run x:Name="YearRun" Text=" 2026" FontSize="20" Foreground="{StaticResource MutedBrush}"/>
+                <Run x:Name="MonthRun" Text="12월" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                <Run x:Name="YearRun" Text=" 2026" FontSize="20" Foreground="{DynamicResource MutedBrush}"/>
             </TextBlock>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Button Style="{StaticResource IconButton}" Content="&#xE76B;" ToolTip="이전 달 (PgUp, 휠 위)" Click="Prev_Click"/>
@@ -57,16 +57,16 @@
                 <Style TargetType="TextBlock">
                     <Setter Property="HorizontalAlignment" Value="Center"/>
                     <Setter Property="FontSize" Value="12"/>  <!-- v2.5: 11 -> 12 (날짜 숫자 키운 만큼) -->
-                    <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
                 </Style>
             </UniformGrid.Resources>
-            <TextBlock Text="일" Foreground="{StaticResource SunBrush}" Opacity="0.85"/>
+            <TextBlock Text="일" Foreground="{DynamicResource SunBrush}" Opacity="0.85"/>
             <TextBlock Text="월"/>
             <TextBlock Text="화"/>
             <TextBlock Text="수"/>
             <TextBlock Text="목"/>
             <TextBlock Text="금"/>
-            <TextBlock Text="토" Foreground="{StaticResource SatBrush}" Opacity="0.85"/>
+            <TextBlock Text="토" Foreground="{DynamicResource SatBrush}" Opacity="0.85"/>
         </UniformGrid>
 
         <!-- 그 달에 필요한 주만 (4~6주, Rows 는 코드에서). 높이는 고정이라 달을 넘겨도 창 크기가 그대로.

@@ -18,7 +18,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Border x:Name="BoxBorder" Height="40" CornerRadius="10" BorderThickness="1"
-                    Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource LineBrush}"
+                    Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                     Cursor="IBeam" MouseLeftButtonDown="BoxBorder_MouseLeftButtonDown">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -27,16 +27,16 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="SearchIcon" Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="13"
-                               Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="13,0,10,0"/>
+                               Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="13,0,10,0"/>
                     <TextBox x:Name="QueryBox" Grid.Column="1" FontSize="14" VerticalAlignment="Center"
                              BorderThickness="0" Background="Transparent" Padding="0"
-                             Foreground="{StaticResource TextBrush}" CaretBrush="{StaticResource AccentBrush}"
-                             SelectionBrush="{StaticResource AccentBrush}" SelectionOpacity="0.35"
+                             Foreground="{DynamicResource TextBrush}" CaretBrush="{DynamicResource AccentBrush}"
+                             SelectionBrush="{DynamicResource AccentBrush}" SelectionOpacity="0.35"
                              FontFamily="{StaticResource UiFont}"
                              TextChanged="QueryBox_TextChanged" PreviewKeyDown="QueryBox_PreviewKeyDown"
                              GotKeyboardFocus="QueryBox_FocusChanged" LostKeyboardFocus="QueryBox_FocusChanged"/>
                     <TextBlock x:Name="QueryHint" Grid.Column="1" Text="제목, 메모, 날짜, 상태로 찾기" FontSize="14"
-                               Foreground="{StaticResource WaitingBrush}" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                               Foreground="{DynamicResource WaitingBrush}" VerticalAlignment="Center" IsHitTestVisible="False"/>
                     <Button x:Name="ClearButton" Grid.Column="2" Style="{StaticResource IconButton}" Content="&#xE894;"
                             FontSize="9" Width="24" Height="24" Margin="0,0,8,0" ToolTip="지우기 (Esc)"
                             Visibility="Collapsed" Click="Clear_Click"/>
@@ -48,10 +48,10 @@
 
         <!-- ===== 결과 수 / 쓰는 법 ===== -->
         <StackPanel Grid.Row="1" Margin="4,10,0,6">
-            <TextBlock x:Name="InfoText" FontSize="11" FontWeight="Bold" Foreground="{StaticResource MutedBrush}"
+            <TextBlock x:Name="InfoText" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"
                        Text="전체 기록"/>
             <TextBlock x:Name="TipsText" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
-                       Foreground="{StaticResource WaitingBrush}" LineHeight="16"
+                       Foreground="{DynamicResource WaitingBrush}" LineHeight="16"
                        Text="띄어쓰기·대소문자·기호 상관없음  ·  초성 ㅅㄱ  ·  한/영 안 바꾸고 쳐도 됨&#x0a;날짜 12/10, 12월  ·  상태 작업중, 종료, 홀드  ·  여러 단어는 모두 포함  ·  -단어 는 빼기"/>
         </StackPanel>
 
@@ -65,12 +65,13 @@
             <!-- 찾는 게 없음 -->
             <StackPanel x:Name="NoResult" VerticalAlignment="Center" HorizontalAlignment="Center"
                         IsHitTestVisible="False" Margin="0,0,0,40" Visibility="Collapsed">
-                <Image Source="/Assets/mion-sd-384.png" Width="96" Opacity="0.5" HorizontalAlignment="Center"
-                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                <!-- v2.10: 테마 캐릭터 SD (v2.8~2.9: mion-sd-384.png, Width 96, Opacity 0.5) -->
+                <Image Source="{DynamicResource MascotSdImage}" Height="113" Opacity="{DynamicResource EmptyMascotOpacity}"
+                       HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <TextBlock Text="찾는 게 없음" FontSize="13" Margin="0,14,0,0"
-                           Foreground="{StaticResource SecondaryBrush}" HorizontalAlignment="Center"/>
+                           Foreground="{DynamicResource SecondaryBrush}" HorizontalAlignment="Center"/>
                 <TextBlock Text="더 짧게 치거나 초성으로 찾아보기" FontSize="11" Margin="0,4,0,0"
-                           Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
+                           Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"/>
             </StackPanel>
         </Grid>
     </Grid>

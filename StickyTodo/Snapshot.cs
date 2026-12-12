@@ -239,6 +239,53 @@ public static class Snapshot
             SaveElement(menu, dir, "12-tray-menu.png");
             menu.IsOpen = false;
 
+            // 테마 (v2.10): 색 대비 -> 설정 열기 -> 캐릭터마다 바꿔 보기 (색, 그림, 아이콘) -> 다크 모드 -> 닫으면 원래 패널
+            CheckThemes();
+            bool panelBeforeSettings = w.IsPanelOpen;
+            var dayBeforeSettings = w.DayView.Date;
+            w.OpenSettings();
+            await Settle();
+            if (!w.IsSettingsOpen || w.IsPanelOpen || w.IsSearching) throw new InvalidOperationException("설정이 안 열리거나 할 일 패널과 같이 보임");
+            Save(w, dir, "13-settings.png");
+            foreach (var theme in ThemeManager.All)
+            {
+                w.SettingsView.ChooseForTest(theme.Key);
+                await Settle();
+                var bg = ((SolidColorBrush)Application.Current.Resources["BgBrush"]).Color;
+                if (ThemeManager.Current != theme || TodoStore.Data.Theme != theme.Key || ThemeManager.IsDark)
+                    throw new InvalidOperationException($"테마 {theme.Key} 로 안 바뀌거나 저장 안 됨");
+                if (bg != ThemeManager.ColorOf(theme, false, "Bg")) throw new InvalidOperationException($"테마 {theme.Key}: 바탕색이 안 바뀜");
+                if (!Shows(w.MascotIcon, theme, "head-48.png") || !Shows(w.Backdrop, theme, "full-760.png"))
+                    throw new InvalidOperationException($"테마 {theme.Key}: 상단 바 얼굴이나 달력 뒤 그림이 안 바뀜");
+                if (!w.SettingsView.IsCheckShownForTest(theme.Key)) throw new InvalidOperationException($"테마 {theme.Key}: 고른 카드에 체크가 없음");
+                if (w.Icon == null) throw new InvalidOperationException($"테마 {theme.Key}: 창 아이콘이 없음");
+                Save(w, dir, $"14-theme-{theme.Key}.png");
+            }
+            w.SettingsView.SetDarkForTest(true);
+            await Settle();
+            var last = ThemeManager.All[ThemeManager.All.Count - 1];
+            if (!ThemeManager.IsDark || !TodoStore.Data.DarkMode
+                || ((SolidColorBrush)Application.Current.Resources["BgBrush"]).Color != ThemeManager.ColorOf(last, true, "Bg")
+                || !Shows(w.MascotIcon, last, "head-48.png"))
+                throw new InvalidOperationException("다크 모드: 원래 어두운 색 + 고른 캐릭터 그림이 아님");
+            Save(w, dir, $"15-dark-{last.Key}.png");
+            w.CloseSettings(restore: true);
+            await Settle();
+            if (w.IsSettingsOpen || w.IsPanelOpen != panelBeforeSettings || (panelBeforeSettings && w.DayView.Date != dayBeforeSettings))
+                throw new InvalidOperationException("설정을 닫았는데 원래 패널로 안 돌아옴");
+            // 할 일 카드가 있는 화면을 밝은 테마 / 다크로 한 장씩 (상태 색이 바탕에 묻히지 않는지 눈으로 볼 것)
+            w.ShowDay(today);
+            w.SettingsView.SetDarkForTest(false);
+            w.SettingsView.ChooseForTest("rena");
+            await Settle();
+            Save(w, dir, "16-today-rena.png");
+            w.SettingsView.SetDarkForTest(true);
+            await Settle();
+            Save(w, dir, "17-today-dark.png");
+            w.SettingsView.SetDarkForTest(false);
+            w.SettingsView.ChooseForTest(ThemeManager.DefaultKey);
+            await Settle();
+
             // 달 이동, 패널 닫기. 6주짜리 달도 한 장 (높이는 그대로여야 함)
             double calHeight = w.CalView.ActualHeight;
             var sixWeeks = new DateOnly(today.Year, today.Month, 1);
@@ -338,6 +385,45 @@ public static class Snapshot
         if (ntp.TitleMarks.Count == 0 || ntp.TitleMarks[0] != (0, 3)) throw new InvalidOperationException("검색: 제목 표시 위치 틀림");
         var ip = TodoSearch.Run(data, "169.120", today, out _)[0];
         if (ip.Snippet != "10.32.169.120" || ip.SnippetMarks.Count == 0) throw new InvalidOperationException($"검색: 메모 줄 틀림 ({ip.Snippet})");
+    }
+
+    // 그림 칸이 그 테마 그림을 보여주는지 (파일 주소로 비교)
+    private static bool Shows(Image image, CharacterTheme theme, string file)
+        => image.Source is BitmapImage { UriSource: { } uri } && uri == ThemeManager.PackUri(theme, file);
+
+    // 테마 색 (v2.10): 캐릭터 5개 x (밝은 / 다크). 빠진 색 없는지 + 글자가 바탕에 묻히지 않는지 (WCAG 대비)
+    private static void CheckThemes()
+    {
+        if (ThemeManager.All.Select(t => t.Key).Distinct().Count() != 5) throw new InvalidOperationException("캐릭터 테마가 5개가 아님");
+        foreach (var theme in ThemeManager.All)
+        {
+            foreach (var name in ThemeManager.ColorNames)
+                if (!theme.Colors.ContainsKey(name)) throw new InvalidOperationException($"테마 {theme.Key}: {name} 색 없음");
+            foreach (var res in new[] { "icon.ico", "head-48.png", "profile-144.png", "sd-384.png", "full-760.png" })
+                if (Application.GetResourceStream(ThemeManager.PackUri(theme, res)) == null)
+                    throw new InvalidOperationException($"테마 {theme.Key}: {res} 그림 없음");
+
+            foreach (bool dark in new[] { false, true })
+            {
+                void Need(string fg, string bg, double min)
+                {
+                    double r = ThemeManager.Contrast(ThemeManager.ColorOf(theme, dark, fg), ThemeManager.ColorOf(theme, dark, bg));
+                    if (r < min) throw new InvalidOperationException($"테마 {theme.Key}{(dark ? " 다크" : "")}: {fg} / {bg} 대비 {r:0.00} (최소 {min})");
+                }
+                Need("Text", "Bg", 7);
+                Need("Text", "Surface", 7);
+                Need("Secondary", "Bg", 4.5);
+                Need("Muted", "Bg", 3.8);
+                Need("Accent", "Bg", 3);
+                Need("OnAccent", "Accent", 4.5);       // 선택한 날짜 숫자
+                Need("ProgressText", "Surface", 4.5);  // 카드 상태 글자
+                Need("DoneText", "Surface", 4.5);
+                Need("HoldText", "Surface", 4.5);
+                Need("OnStatus", "Progress", 4.5);     // 상태 버튼 아이콘
+                Need("OnStatus", "Done", 4);
+                Need("OnStatus", "Hold", 3);
+            }
+        }
     }
 
     public static void Fail(Exception ex)

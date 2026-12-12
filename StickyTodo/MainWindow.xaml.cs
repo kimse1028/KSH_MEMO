@@ -6,6 +6,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using StickyTodo.Services;
 
@@ -24,6 +25,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         TodoStore.Load();   // 달력이 그려지기 전에 데이터부터
+        // v2.10: 화면을 만들기 전에 테마 색/그림부터 (저장된 캐릭터 + 다크 모드. 처음엔 미온)
+        ThemeManager.Apply(TodoStore.Data.Theme, TodoStore.Data.DarkMode);
         InitializeComponent();
 
         var data = TodoStore.Data;
@@ -62,6 +65,11 @@ public partial class MainWindow : Window
         SearchView.Opened += OpenSearchHit;
         SearchView.Previewed += hit => { if (CalView.SelectedDate != hit.Date) { CalView.ShowMonthOf(hit.Date); CalView.SelectedDate = hit.Date; } };
         SearchView.CloseRequested += () => CloseSearch(restore: true);
+        SettingsView.CloseRequested += () => CloseSettings(restore: true);
+
+        // v2.10: 테마 바뀌면 창 아이콘, 그림자, 알림 영역 아이콘도
+        ThemeManager.Changed += OnThemeChanged;
+        OnThemeChanged();
 
         // v2.7: 알림 영역 아이콘 왼쪽 클릭 판단용 (아이콘을 누르는 순간 이 창은 포커스를 잃음)
         Deactivated += (_, _) => _deactivatedAt = DateTime.UtcNow;
@@ -82,7 +90,7 @@ public partial class MainWindow : Window
         try
         {
             _tray = new TrayHost(this);
-            CloseButton.ToolTip = "닫기 · 알림 영역 미온 아이콘에서 다시 열기";
+            UpdateCloseTip();
         }
         catch
         {
@@ -91,6 +99,8 @@ public partial class MainWindow : Window
 
         // 지난번에 패널 열어둔 채 껐으면 오늘 패널 열고 시작
         if (TodoStore.Data.PanelOpen) ShowDay(CalView.Today);
+        // 작업표시줄 아이콘 오른쪽 클릭 [설정]으로 켰으면 설정부터 (v2.10, App.xaml.cs)
+        if (App.OpenSettingsOnStart) OpenSettings();
 
         // 커진 크기 때문에 화면 밖으로 나갔으면 안으로
         Dispatcher.BeginInvoke(new Action(KeepOnScreen), DispatcherPriority.Loaded);
@@ -171,17 +181,20 @@ public partial class MainWindow : Window
     {
         var panel = new StackPanel();
         panel.Children.Add(new TextBlock { Text = $"{AppInfo.Name} {AppInfo.Version}", FontWeight = FontWeights.SemiBold });
-        panel.Children.Add(new TextBlock
-        {
-            Text = AppInfo.BuildLine, Margin = new Thickness(0, 3, 0, 0),
-            Foreground = (Brush)FindResource("MutedBrush")
-        });
+        // v2.10: 색은 이름으로 연결 (테마 바꾸면 따라감). v2.9까지: FindResource("MutedBrush")
+        var build = new TextBlock { Text = AppInfo.BuildLine, Margin = new Thickness(0, 3, 0, 0) };
+        build.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        panel.Children.Add(build);
         if (AppInfo.ExePath.Length > 0)
-            panel.Children.Add(new TextBlock
+        {
+            var path = new TextBlock
             {
                 Text = AppInfo.ExePath, Margin = new Thickness(0, 2, 0, 0), FontSize = 11, MaxWidth = 420,
-                TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("MutedBrush")
-            });
+                TextWrapping = TextWrapping.Wrap
+            };
+            path.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            panel.Children.Add(path);
+        }
         return panel;
     }
 
@@ -220,6 +233,14 @@ public partial class MainWindow : Window
             return;
         }
 
+        // v2.10: Ctrl + , 설정 (VS Code, 브라우저 등과 같은 키)
+        if (key == Key.OemComma && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            OpenSettings();
+            e.Handled = true;
+            return;
+        }
+
         // 크기: Ctrl + = 키우기, Ctrl + - 줄이기, Ctrl + 0 기본
         if (Keyboard.Modifiers == ModifierKeys.Control)
         {
@@ -232,6 +253,17 @@ public partial class MainWindow : Window
                 case Key.Z when DayView.CanUndo && Keyboard.FocusedElement is not TextBoxBase:
                     DayView.Undo(); e.Handled = true; return;
             }
+        }
+
+        // 설정이 열려 있으면 Esc(닫기)만. 방향키로 날짜가 넘어가며 설정이 닫히면 헷갈림
+        if (_settings)
+        {
+            if (key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                CloseSettings(restore: true);
+                e.Handled = true;
+            }
+            return;
         }
 
         // 글자 입력 중에는 방향키/문자를 입력칸에 양보
@@ -278,6 +310,7 @@ public partial class MainWindow : Window
     public void ShowDay(DateOnly date)
     {
         if (_searching) CloseSearch(restore: false);   // 검색 중 달력 날짜를 누르면 그 날짜로
+        if (_settings) CloseSettings(restore: false);  // 설정 중에도 같음 (v2.10)
         int direction = _panelOpen ? date.CompareTo(DayView.Date) : 0;
         DayView.Load(date, direction);
         CalView.ShowMonthOf(date);
@@ -311,6 +344,11 @@ public partial class MainWindow : Window
             _searching = false;
             SearchView.Visibility = Visibility.Collapsed;
         }
+        if (_settings)
+        {
+            _settings = false;
+            SettingsView.Visibility = Visibility.Collapsed;
+        }
         DayView.Commit();
         _panelOpen = false;
         DayView.Visibility = Visibility.Collapsed;
@@ -337,8 +375,13 @@ public partial class MainWindow : Window
     {
         if (_searching) { SearchView.FocusQuery(); return; }
 
-        bool slotWasOpen = _panelOpen;
-        _dayOpenBeforeSearch = _panelOpen;
+        bool slotWasOpen = _panelOpen || _settings;
+        _dayOpenBeforeSearch = _panelOpen || (_settings && _dayOpenBeforeSettings);
+        if (_settings)
+        {
+            _settings = false;
+            SettingsView.Visibility = Visibility.Collapsed;
+        }
         if (_panelOpen)
         {
             DayView.Commit();
@@ -349,18 +392,114 @@ public partial class MainWindow : Window
         Divider.Visibility = Visibility.Visible;
         SearchView.Visibility = Visibility.Visible;
         SearchView.Activate();
+        AnimateSlotIn(SearchView, slotWasOpen);
+    }
 
-        // 패널 자리가 비어 있었으면 밀려 나오게, 이미 열려 있었으면 살짝 겹쳐 바뀌게
+    // 오른쪽 자리에 패널이 들어올 때: 자리가 비어 있었으면 밀려 나오게, 이미 열려 있었으면 살짝 겹쳐 바뀌게 (검색, 설정)
+    private void AnimateSlotIn(FrameworkElement view, bool slotWasOpen)
+    {
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         var slide = new TranslateTransform(slotWasOpen ? 0 : -16, slotWasOpen ? 6 : 0);
-        SearchView.RenderTransform = slide;
+        view.RenderTransform = slide;
         if (slotWasOpen)
             slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
         else
             slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-16, 0, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
-        SearchView.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
+        view.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
 
         if (!slotWasOpen) Dispatcher.BeginInvoke(new Action(KeepOnScreen), DispatcherPriority.Loaded);
+    }
+
+    // ---------- 설정 (v2.10) ----------
+    // 검색과 같은 방식: 할 일 패널 자리에 설정 패널. 닫으면 열기 전 상태로 (패널이 열려 있었으면 그 날짜, 아니면 접힘)
+
+    private bool _settings;
+    private bool _dayOpenBeforeSettings;
+
+    public bool IsSettingsOpen => _settings;
+
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        if (_settings) CloseSettings(restore: true);   // 한 번 더 누르면 닫힘
+        else OpenSettings();
+    }
+
+    public void OpenSettings()
+    {
+        if (_settings) return;
+        bool slotWasOpen = _panelOpen || _searching;
+        _dayOpenBeforeSettings = _panelOpen || (_searching && _dayOpenBeforeSearch);
+        if (_searching)
+        {
+            _searching = false;
+            SearchView.Visibility = Visibility.Collapsed;
+        }
+        if (_panelOpen)
+        {
+            DayView.Commit();
+            DayView.Visibility = Visibility.Collapsed;
+            _panelOpen = false;
+        }
+        _settings = true;
+        Divider.Visibility = Visibility.Visible;
+        SettingsView.Visibility = Visibility.Visible;
+        SettingsView.Activate();
+        Keyboard.Focus(this);   // 입력칸에 남은 커서 치움 (Esc 가 바로 설정 닫기로)
+        AnimateSlotIn(SettingsView, slotWasOpen);
+    }
+
+    // restore: 설정 전 상태로. false 면 설정만 치움 (바로 다른 날짜/검색을 열 때)
+    public void CloseSettings(bool restore)
+    {
+        if (!_settings) return;
+        _settings = false;
+        SettingsView.Visibility = Visibility.Collapsed;
+        if (!restore) return;
+
+        if (_dayOpenBeforeSettings)
+        {
+            _panelOpen = true;
+            DayView.Visibility = Visibility.Visible;
+            DayView.Reload();
+            CalView.ShowMonthOf(DayView.Date);
+            CalView.SelectedDate = DayView.Date;
+        }
+        else
+        {
+            Divider.Visibility = Visibility.Collapsed;
+            CalView.SelectedDate = null;
+            Left += _shiftedLeft;
+            _shiftedLeft = 0;
+        }
+    }
+
+    // 알림 영역 메뉴 [설정], 작업표시줄 아이콘 오른쪽 클릭 [설정]
+    public void ShowSettings()
+    {
+        ShowWidget();
+        OpenSettings();
+    }
+
+    // 테마가 바뀐 뒤: 창 아이콘(작업표시줄, Alt+Tab), 창 그림자, 알림 영역 아이콘
+    // (색과 그림은 DynamicResource 라 저절로 바뀜. 코드로 그린 달력/검색 결과는 각자 ThemeManager.Changed 에서 다시 그림)
+    private void OnThemeChanged()
+    {
+        try
+        {
+            Icon = BitmapFrame.Create(ThemeManager.IconUri(ThemeManager.Current), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        }
+        catch
+        {
+            // 아이콘을 못 읽어도 앱은 그대로 (작업표시줄엔 exe 아이콘)
+        }
+        WindowShadow.Opacity = ThemeManager.WindowShadowOpacity;
+        _tray?.UpdateIcon();
+        UpdateCloseTip();
+    }
+
+    private void UpdateCloseTip()
+    {
+        if (_tray != null) CloseButton.ToolTip = $"닫기 · 알림 영역 {ThemeManager.Current.Name} 아이콘에서 다시 열기";
     }
 
     // restore: 검색 전 상태로 돌아감. false 면 검색만 치움 (바로 다른 날짜를 열 때)
@@ -443,7 +582,8 @@ public partial class MainWindow : Window
         // 고정되면 꽉 찬 핀(E840) + 강조색, 아니면 빈 핀(E718)
         // v1.3: 📌 이모지를 반투명으로 -> 켜졌는지 구분이 어려웠음
         PinButton.Content = value ? "" : "";
-        PinButton.Foreground = value ? (Brush)FindResource("AccentBrush") : (Brush)FindResource("MutedBrush");
+        // v2.10: 색 이름으로 연결 (테마 바꾸면 따라감). v2.9까지: FindResource 로 그때 색을 박음
+        PinButton.SetResourceReference(ForegroundProperty, value ? "AccentBrush" : "MutedBrush");
         PinButton.ToolTip = value ? "항상 위에 표시 끄기" : "항상 위에 표시";
     }
 
@@ -511,7 +651,7 @@ public partial class MainWindow : Window
             TodoStore.Data.TrayNoticeShown = true;
             TodoStore.Save();
             _tray.ShowHint($"{AppInfo.Name}가 계속 실행 중입니다",
-                "작업표시줄 오른쪽 아래의 미온 아이콘을 클릭하면 다시 열 수 있습니다. " +
+                $"작업표시줄 오른쪽 아래의 {ThemeManager.Current.Name} 아이콘을 클릭하면 다시 열 수 있습니다. " +
                 "완전히 종료하려면 아이콘을 마우스 오른쪽 버튼으로 클릭한 뒤 [종료]를 선택하세요.");
         }
     }
@@ -536,6 +676,7 @@ public partial class MainWindow : Window
     public void StartNewItem()
     {
         if (_searching) CloseSearch(restore: true);
+        if (_settings) CloseSettings(restore: true);
         if (!_panelOpen) ShowDay(CalView.SelectedDate ?? CalView.Today);
         DayView.FocusNewItem();
     }
@@ -546,7 +687,7 @@ public partial class MainWindow : Window
         data.WidgetLeft = Left + _shiftedLeft;   // 패널 접힌 상태 기준 위치로 저장
         data.WidgetTop = Top;
         data.Topmost = Topmost;
-        data.PanelOpen = _panelOpen || (_searching && _dayOpenBeforeSearch);
+        data.PanelOpen = _panelOpen || (_searching && _dayOpenBeforeSearch) || (_settings && _dayOpenBeforeSettings);
         TodoStore.Save();
     }
 }
