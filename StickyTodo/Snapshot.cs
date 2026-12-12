@@ -121,23 +121,28 @@ public static class Snapshot
                 throw new InvalidOperationException("종료를 거쳐 바로 홀드했는데 종료 기록이 남음");
             if (!TodoStore.GetDayView(today.AddDays(1), today.AddDays(1)).Carried.Contains(held))
                 throw new InvalidOperationException("홀드한 일이 다음 날로 안 이어짐");
-            w.DayView.FlushPlacementForTest();
             await Settle();
             Save(w, dir, "05b-hold.png");
             var heldCopy = new TodoItem { Status = TodoStatus.Hold };
             heldCopy.MoveNext();
             if (heldCopy.Status != TodoStatus.Waiting) throw new InvalidOperationException("홀드 다음이 대기가 아님");
 
-            // 끝낸 일은 묶음 맨 아래로, 대기로 되돌리면 끝낸 일들 위로, 끌어서 순서 바꾸기
+            // v2.9: 상태가 바뀌어도 자리는 그대로 (기다려도, 다시 열어도). 순서는 끌어서만 바뀜
+            // (v2.0~2.8: 끝낸 일은 0.6초 뒤 맨 아래로, 대기로 되돌리면 끝낸 일들 위로)
             var own = w.DayView.OwnItemsForTest;
+            var orderBefore = own.ToList();
             var first = own[0];
             while (first.Status != TodoStatus.Done) w.DayView.CycleForTest(first);
-            w.DayView.FlushPlacementForTest();
-            if (own[own.Count - 1] != first) throw new InvalidOperationException("끝낸 일이 맨 아래로 안 감");
-            w.DayView.CycleForTest(first);   // 종료 -> 대기
-            w.DayView.FlushPlacementForTest();
-            int at = own.ToList().IndexOf(first);
-            if (own.Take(at).Any(i => i.Status == TodoStatus.Done)) throw new InvalidOperationException("대기로 되돌린 일이 끝낸 일 위로 안 옴");
+            await Settle();   // 예전엔 이 사이(0.6초)에 맨 아래로 내려갔음
+            await Settle();
+            if (!own.SequenceEqual(orderBefore)) throw new InvalidOperationException("상태를 바꿨더니 카드 순서가 바뀜");
+            w.ShowDay(today.AddDays(-1));
+            w.ShowDay(today);
+            await Settle();
+            own = w.DayView.OwnItemsForTest;
+            if (!own.SequenceEqual(orderBefore)) throw new InvalidOperationException("다시 열었더니 끝낸 일이 아래로 모임 (저장 순서와 다름)");
+            w.DayView.CycleForTest(first);   // 종료 -> 홀드
+            w.DayView.CycleForTest(first);   // 홀드 -> 대기
             var mover = own[own.Count - 1];
             w.DayView.DropForTest(mover, 0);
             if (own[0] != mover) throw new InvalidOperationException("끌어서 순서 바꾸기 실패");

@@ -45,7 +45,6 @@ public partial class DayPanel : UserControl
         Items.CollectionChanged += Items_CollectionChanged;
         CarriedItems.CollectionChanged += (_, _) => UpdateSummary();
         _undoTimer.Tick += (_, _) => HideUndo();
-        _placeTimer.Tick += (_, _) => FlushPlacement();
 
         ListStack.PreviewMouseMove += ListStack_PreviewMouseMove;
         ListStack.PreviewMouseLeftButtonUp += ListStack_PreviewMouseLeftButtonUp;
@@ -61,8 +60,6 @@ public partial class DayPanel : UserControl
         if (_drag != null) ResetDrag();
         Commit(); // 보고 있던 날짜 먼저 저장
         HideUndo();
-        _placeTimer.Stop();
-        _pendingPlace.Clear();
 
         _loading = true;
         foreach (var old in Items.Concat(CarriedItems))
@@ -82,9 +79,7 @@ public partial class DayPanel : UserControl
         var (carried, own) = TodoStore.GetDayView(date, today);
         // 이어지는 일: 끌어서 정한 순서(CarryRank)가 있으면 그 순서, 없으면 날짜 순 (v2.6)
         carried = carried.OrderBy(i => i.CarryRank ?? int.MaxValue).ToList();
-        // 끝낸 일은 각 묶음 맨 아래 (남은 일이 위에 모이게). 순서는 그대로 유지한 채 나누기만 함
-        carried = DoneLast(carried);
-        own = DoneLast(own);
+        // v2.9: 저장된 순서 그대로 (상태로 다시 정렬 안 함). v2.0~2.8: 열 때 끝낸 일을 각 묶음 맨 아래로 모음 (DoneLast)
 
         foreach (var item in carried)
         {
@@ -108,9 +103,6 @@ public partial class DayPanel : UserControl
 
         if (direction != 0) AnimateList(direction);
     }
-
-    private static List<TodoItem> DoneLast(List<TodoItem> list)
-        => list.Where(i => i.Status != TodoStatus.Done).Concat(list.Where(i => i.Status == TodoStatus.Done)).ToList();
 
     // 같은 날짜 다시 계산 (자정 지났을 때 등)
     public void Reload()
@@ -333,53 +325,12 @@ public partial class DayPanel : UserControl
             item.MoveNext();   // 상태 변경 + 실행 기록 추가
             Commit();
             Bounce(button);
-            SchedulePlacement(item);
+            // v2.9: 상태가 바뀌어도 카드 자리는 그대로 (사용자: "멋대로 움직여서 불편"). 순서는 끌어서 정한 대로만
         }
     }
 
-    // ---------- 끝낸 일은 묶음 맨 아래로 ----------
-    // 누르자마자 옮기면 체크된 걸 못 보고 카드가 사라진 듯 보여서, 0.6초 뒤에 옮김 (미리 알림 앱처럼)
-    // 대기로 되돌리면 끝낸 일들 바로 위로 올라옴
-    private readonly DispatcherTimer _placeTimer = new() { Interval = TimeSpan.FromMilliseconds(600) };
-    private readonly HashSet<TodoItem> _pendingPlace = new();
-
-    private void SchedulePlacement(TodoItem item)
-    {
-        _pendingPlace.Add(item);
-        _placeTimer.Stop();
-        _placeTimer.Start();
-    }
-
-    private void FlushPlacement()
-    {
-        _placeTimer.Stop();
-        foreach (var item in _pendingPlace.ToList()) PlaceByStatus(item);
-        _pendingPlace.Clear();
-    }
-
-    private void PlaceByStatus(TodoItem item)
-    {
-        var list = Items.Contains(item) ? Items : CarriedItems.Contains(item) ? CarriedItems : null;
-        if (list == null) return;
-        int from = list.IndexOf(item);
-        int to;
-        if (item.Status == TodoStatus.Done)
-        {
-            // 아래에 아직 안 끝난 일이 있을 때만 맨 아래로
-            if (!list.Skip(from + 1).Any(i => i.Status != TodoStatus.Done)) return;
-            to = list.Count - 1;
-        }
-        else
-        {
-            // 위에 끝낸 일이 있으면 그 끝낸 일들 바로 위로
-            int firstDone = -1;
-            for (int i = 0; i < from; i++)
-                if (list[i].Status == TodoStatus.Done) { firstDone = i; break; }
-            if (firstDone < 0) return;
-            to = firstDone;
-        }
-        list.Move(from, to);   // 이 날 할 일은 CollectionChanged -> 저장, 이어진 일은 보여주는 순서만
-    }
+    // v2.0~2.8 "끝낸 일은 묶음 맨 아래로" (0.6초 뒤 끝낸 일을 맨 아래로, 대기/홀드로 되돌리면 끝낸 일들 위로) 는 v2.9에서 뺌.
+    // 되살리려면 git 기록의 PlaceByStatus/SchedulePlacement 참고 (커밋 161b04d)
 
     // 상태 버튼 누른 느낌: 살짝 줄었다가 튕기듯 원래 크기로
     private static void Bounce(UIElement target)
@@ -967,11 +918,9 @@ public partial class DayPanel : UserControl
     {
         item.MoveNext();
         Commit();
-        SchedulePlacement(item);
     }
 
     public IReadOnlyList<TodoItem> OwnItemsForTest => Items;
-    public void FlushPlacementForTest() => FlushPlacement();
     public void DropForTest(TodoItem item, int dropIndex) => ApplyDrop(item, dropIndex);
 
     public void DeleteForTest(TodoItem item) => RemoveCard(item, showUndo: true);
