@@ -119,9 +119,8 @@ public partial class SettingsPanel : UserControl
 
     private void Choose(string key)
     {
-        if (ThemeManager.Current.Key == key) return;
-        ThemeManager.Apply(key, ThemeManager.IsDark);
-        Save();
+        if (ThemeManager.Current.Key != key) ThemeManager.Apply(key, ThemeManager.IsDark);
+        Save();   // 이미 고른 캐릭터를 또 눌러도 저장 (처음 실행이라 저장된 값이 없을 때도 기록되게)
     }
 
     private void SetDark(bool dark)
