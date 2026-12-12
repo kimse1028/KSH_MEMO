@@ -13,7 +13,8 @@ public static class AppInfo
     // 앱 이름 (v2.8.1). 창 제목, 알림 영역, 버전 툴팁에 씀. v2.8까지: StickyTodo
     // 실행 파일(StickyTodo.exe), 저장 폴더(%LocalAppData%\StickyTodo), 코드 이름은 그대로 둠
     // (기존 할 일 데이터, 작업표시줄 고정, 자동 실행이 그대로 이어지게)
-    public const string Name = "Mion's Note";
+    // v2.10.1: Hinamizawa Note (캐릭터가 5명이 돼서 마을 이름으로). v2.8.1~2.10.0: "Mion's Note", v2.8까지 "StickyTodo"
+    public const string Name = "Hinamizawa Note";
 
     public static string Version { get; }
     public static string Commit { get; }

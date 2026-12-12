@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/images/banner.jpg" alt="Mion's Note 캐릭터 배너 (미온, 레나, 리카, 하뉴, 사토코)">
+  <img src="docs/images/banner.jpg" alt="Hinamizawa Note 캐릭터 배너 (미온, 레나, 리카, 하뉴, 사토코)">
 </p>
 
-<h1 align="center">Mion's Note</h1>
+<h1 align="center">Hinamizawa Note</h1>
 
 <p align="center">
   바탕화면에 붙여 두는 달력형 할 일 위젯<br>
@@ -14,6 +14,8 @@
   <a href="https://github.com/kimse1028/KSH_MEMO/actions/workflows/build.yml"><img src="https://github.com/kimse1028/KSH_MEMO/actions/workflows/build.yml/badge.svg" alt="빌드"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-1C1B19?labelColor=1C1B19" alt="Windows">
 </p>
+
+<p align="center"><sub>『쓰르라미 울 적에』 팬이 만든 비공식 무료 오픈소스 앱. 원작자·권리자와 관계없으며, 캐릭터에 대한 권리는 원작 권리자에게 있음</sub></p>
 
 ---
 
@@ -27,11 +29,11 @@
 
 ## 설치
 [Releases](https://github.com/kimse1028/KSH_MEMO/releases/latest)에서 받기
-- `MionsNote-Setup-x.y.z.exe` : 설치 프로그램 (관리자 권한 불필요, 시작 메뉴/바탕화면/자동 실행 선택)
-- `MionsNote-x.y.z-win-x64-portable.zip` : 설치 없이 압축 풀고 `StickyTodo.exe` 실행
+- `HinamizawaNote-Setup-x.y.z.exe` : 설치 프로그램 (관리자 권한 불필요, 시작 메뉴/바탕화면/자동 실행 선택)
+- `HinamizawaNote-x.y.z-win-x64-portable.zip` : 설치 없이 압축 풀고 `StickyTodo.exe` 실행
 - 서명 안 된 프로그램이라 SmartScreen 경고가 뜨면 `추가 정보` > `실행`
 - 할 일은 `%LocalAppData%\StickyTodo\data.json` 에 저장되고, 지우거나 업데이트해도 남음
-- 예전 이름은 StickyTodo (v2.8까지). 예전 설치본 위에 그대로 설치하면 됨: 할 일 데이터, 위치, 작업표시줄 고정은 그대로 이어지고, 예전 이름의 시작 메뉴/바탕화면/자동 실행 바로가기는 새 이름으로 바뀜. 실행 파일(`StickyTodo.exe`), 저장 폴더, 코드 이름은 일부러 예전 이름 그대로 둠
+- 예전 이름은 StickyTodo (v2.8까지), Mion's Note (v2.8.1~2.10.0). 예전 설치본 위에 그대로 설치하면 됨: 할 일 데이터, 위치, 테마, 작업표시줄 고정은 그대로 이어지고, 예전 이름의 시작 메뉴/바탕화면/자동 실행 바로가기는 새 이름으로 바뀜. 실행 파일(`StickyTodo.exe`), 저장 폴더, 코드 이름은 일부러 예전 이름 그대로 둠
 
 ## 사용법
 - 테두리 없는 둥근 위젯 하나. 상단 바, 달력 머리("12월 2026" 줄), 패널 머리(날짜 줄)의 빈 곳을 잡고 끌어 이동
@@ -91,7 +93,7 @@
 - ↑↓ 로 고르면 달력이 그 날짜로 따라감. Enter나 클릭하면 그 날짜 패널이 열리고 그 할 일이 잠깐 노랗게 빛남
 - Esc: 검색어 지우기, 한 번 더 누르면 닫기 (열기 전 화면으로)
 
-- 버전 확인: 왼쪽 위 얼굴 옆에 `Mion's Note v2.10.0` 처럼 항상 보임 (날짜보다 흐리게). 마우스를 올리면 커밋, 빌드 시각, 실행 파일 위치까지 보임 (작업표시줄 이름에도 버전)
+- 버전 확인: 왼쪽 위 얼굴 옆에 `Hinamizawa Note v2.10.1` 처럼 항상 보임 (날짜보다 흐리게). 마우스를 올리면 커밋, 빌드 시각, 실행 파일 위치까지 보임 (작업표시줄 이름에도 버전)
 - 한 번에 하나만 실행됨. 이미 떠 있는데 또 켜면 이전 것이 저장하고 닫힌 뒤 새로 켠 것이 뜸 (설치본과 VS 빌드가 겹쳐 예전 화면이 보이는 일 방지)
 
 ### 키보드
@@ -141,8 +143,8 @@
 - 태그를 올리면 GitHub Actions가 빌드해서 Releases에 설치파일과 zip을 붙임
   ```
   git pull
-  git tag v2.10.0
-  git push origin v2.10.0
+  git tag v2.10.1
+  git push origin v2.10.1
   ```
 - 태그 번호가 설치본 버전이 됨. 로컬 빌드 버전은 `StickyTodo/StickyTodo.csproj` 의 `<Version>` (새 버전 낼 때 같이 올림)
 - `main`에 push만 하면 빌드 + 화면 점검만 함 (Actions > 실행 > Artifacts에서 설치파일과 화면 캡처를 받을 수 있음)

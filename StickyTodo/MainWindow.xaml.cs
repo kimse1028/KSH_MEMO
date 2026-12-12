@@ -48,7 +48,7 @@ public partial class MainWindow : Window
         }
 
         // v2.3: 버전 표시. 작업표시줄/Alt+Tab 이름 + 상단 바 얼굴 툴팁 (v2.2까지: Title "StickyTodo" 고정, 툴팁 없음)
-        // v2.8.1: 앱 이름 Mion's Note (v2.8까지: "StickyTodo 2.8.0")
+        // v2.8.1: 앱 이름 Mion's Note (v2.8까지: "StickyTodo 2.8.0"). v2.10.1: Hinamizawa Note (AppInfo.Name)
         Title = $"{AppInfo.Name} {AppInfo.Version}";
         AppNameRun.Text = AppInfo.Name;                 // v2.9.1: 왼쪽 위에 이름 + 버전 항상 표시
         VersionRun.Text = $"  v{AppInfo.Version}";
