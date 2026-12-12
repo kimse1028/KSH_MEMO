@@ -66,7 +66,9 @@ public partial class App : Application
                 quit.WaitOne();
                 Dispatcher.InvokeAsync(() =>
                 {
-                    MainWindow?.Close();
+                    // v2.7: 닫기(X)는 숨기기라서 진짜 종료 경로로 (v2.6까지: MainWindow?.Close())
+                    if (MainWindow is global::StickyTodo.MainWindow w) w.ExitApp();
+                    else MainWindow?.Close();
                     Shutdown();
                 });
             }) { IsBackground = true, Name = "StickyTodo quit listener" };

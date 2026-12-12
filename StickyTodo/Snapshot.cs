@@ -185,6 +185,31 @@ public static class Snapshot
             if (w.IsSearching || !w.IsPanelOpen || w.DayView.Date != openedDate)
                 throw new InvalidOperationException("검색을 닫았는데 원래 패널로 안 돌아옴");
 
+            // 알림 영역 (v2.7): 숨겼다 다시 열면 그대로 (패널, 날짜). 하루 아이콘 오른쪽 클릭 메뉴 모양
+            // (점검 모드는 알림 영역 아이콘 자체는 안 만듦. 메뉴만 같은 걸 열어 봄)
+            bool panelBefore = w.IsPanelOpen;
+            var dateBefore = w.DayView.Date;
+            w.HideToTray();
+            await Settle();
+            if (w.IsVisible) throw new InvalidOperationException("숨기기 했는데 창이 보임");
+            w.ShowWidget();
+            await Settle();
+            if (!w.IsVisible || w.IsPanelOpen != panelBefore || w.DayView.Date != dateBefore)
+                throw new InvalidOperationException("숨겼다 다시 열었는데 패널/날짜가 바뀜");
+
+            var menu = TrayHost.CreateMenu(w);
+            menu.PlacementTarget = w;
+            menu.Placement = PlacementMode.Relative;
+            menu.HorizontalOffset = 80;
+            menu.VerticalOffset = 80;
+            menu.IsOpen = true;
+            await Settle();
+            if (!menu.IsOpen || menu.Items[0] is not MenuItem { Header: "숨기기" })
+                throw new InvalidOperationException("알림 영역 메뉴가 안 열리거나 첫 줄이 \"숨기기\"가 아님");
+            CheckTextCut(menu, "12-tray-menu");
+            SaveElement(menu, dir, "12-tray-menu.png");
+            menu.IsOpen = false;
+
             // 달 이동, 패널 닫기. 6주짜리 달도 한 장 (높이는 그대로여야 함)
             double calHeight = w.CalView.ActualHeight;
             var sixWeeks = new DateOnly(today.Year, today.Month, 1);
@@ -331,6 +356,19 @@ public static class Snapshot
         }
     }
 
+    // 창 밖에 뜨는 것(메뉴 등)의 글자 잘림만 따로 봄
+    private static void CheckTextCut(FrameworkElement root, string screen)
+    {
+        root.UpdateLayout();
+        Layout.AppendLine($"[{screen}] size {root.ActualWidth:0}x{root.ActualHeight:0}");
+        foreach (var tb in Descendants(root).OfType<TextBlock>())
+        {
+            if (!tb.IsVisible || tb.ActualWidth <= 0 || tb.TextWrapping != TextWrapping.NoWrap || tb.TextTrimming != TextTrimming.None) continue;
+            double need = TextWidth(tb), have = tb.ActualWidth - tb.Padding.Left - tb.Padding.Right;
+            if (need > have + 1) Layout.AppendLine($"[{screen}] text cut: \"{Short(tb.Text)}\" needs {need:0.0}px, has {have:0.0}px");
+        }
+    }
+
     private static IEnumerable<FrameworkElement> Descendants(DependencyObject parent)
     {
         int n = VisualTreeHelper.GetChildrenCount(parent);
@@ -386,6 +424,11 @@ public static class Snapshot
     {
         w.UpdateLayout();
         CheckLayout(w, Path.GetFileNameWithoutExtension(name));
+        SaveElement(w, dir, name);
+    }
+
+    private static void SaveElement(FrameworkElement w, string dir, string name)
+    {
         double width = w.ActualWidth, height = w.ActualHeight;
         int pw = (int)Math.Ceiling(width * 2), ph = (int)Math.Ceiling(height * 2);
 

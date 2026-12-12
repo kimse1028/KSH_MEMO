@@ -20,6 +20,9 @@ public class AppData
     // 화면 크기 배율 (Ctrl+휠, Ctrl +/-). null = 기본 100% (화면이 작으면 들어가게 줄임)
     public double? UiScale { get; set; }
 
+    // v2.7: 닫기(X)로 처음 숨겼을 때 "계속 실행 중" 알림을 이미 보여줬는지 (한 번만)
+    public bool TrayHintShown { get; set; }
+
     // 키: "2026-12-10" 형식 날짜
     public Dictionary<string, DayNote> Days { get; set; } = new();
 

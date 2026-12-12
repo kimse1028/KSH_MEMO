@@ -59,6 +59,11 @@ public partial class MainWindow : Window
         SearchView.Opened += OpenSearchHit;
         SearchView.Previewed += hit => { if (CalView.SelectedDate != hit.Date) { CalView.ShowMonthOf(hit.Date); CalView.SelectedDate = hit.Date; } };
         SearchView.CloseRequested += () => CloseSearch(restore: true);
+
+        // v2.7: 알림 영역 아이콘 왼쪽 클릭 판단용 (아이콘을 누르는 순간 이 창은 포커스를 잃음)
+        Deactivated += (_, _) => _deactivatedAt = DateTime.UtcNow;
+        // Windows 끄기/로그아웃, 설치 프로그램이 닫을 때는 숨기지 말고 저장 후 종료
+        Application.Current.SessionEnding += (_, _) => _exiting = true;
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -68,6 +73,17 @@ public partial class MainWindow : Window
         {
             _ = Snapshot.RunAsync(this, dir);
             return;
+        }
+
+        // v2.7: 작업표시줄 오른쪽 아래(알림 영역)에 하루 아이콘. 닫기(X)는 여기로 숨기기
+        try
+        {
+            _tray = new TrayHost(this);
+            CloseButton.ToolTip = "닫기 · 오른쪽 아래 하루 아이콘에서 다시 열기";
+        }
+        catch
+        {
+            _tray = null;   // 알림 영역을 못 쓰는 환경이면 예전처럼 닫기 = 종료
         }
 
         // 지난번에 패널 열어둔 채 껐으면 오늘 패널 열고 시작
@@ -196,9 +212,7 @@ public partial class MainWindow : Window
 
         if (key == Key.N && Keyboard.Modifiers == ModifierKeys.Control)
         {
-            if (_searching) CloseSearch(restore: true);
-            if (!_panelOpen) ShowDay(CalView.SelectedDate ?? CalView.Today);
-            DayView.FocusNewItem();
+            StartNewItem();
             e.Handled = true;
             return;
         }
@@ -245,6 +259,7 @@ public partial class MainWindow : Window
     private void CalView_TodayChanged(DateOnly oldToday, DateOnly newToday)
     {
         UpdateTodayText();
+        _tray?.UpdateTooltip();   // 알림 영역 아이콘의 "오늘 남은 일"도 새 날짜로
         if (!_panelOpen) return;
         if (DayView.Date == oldToday) ShowDay(newToday);
         else DayView.Reload();
@@ -410,9 +425,12 @@ public partial class MainWindow : Window
         SaveWindowState();
     }
 
-    private void Pin_Click(object sender, RoutedEventArgs e)
+    private void Pin_Click(object sender, RoutedEventArgs e) => SetPinned(!Topmost);
+
+    // 항상 위에 표시 켜기/끄기 + 저장 (상단 핀 버튼, 알림 영역 메뉴)
+    public void SetPinned(bool value)
     {
-        SetTopmost(!Topmost);
+        SetTopmost(value);
         SaveWindowState();
     }
 
@@ -428,13 +446,93 @@ public partial class MainWindow : Window
 
     private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();   // 알림 영역 아이콘이 있으면 Window_Closing 에서 숨기기로 바뀜
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (App.SnapshotDir != null) return;   // 점검 모드는 저장 안 함
+        // v2.7: 닫기(X), Alt+F4 는 숨기기. 진짜 종료는 알림 영역 메뉴의 "종료" (또는 Windows 끄기)
+        // v2.6까지: 닫기 = 종료
+        if (_tray != null && !_exiting)
+        {
+            e.Cancel = true;
+            HideToTray();
+            return;
+        }
         DayView.Commit();
         SaveWindowState();
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _tray?.Dispose();   // 안 지우면 끈 뒤에도 알림 영역에 아이콘이 남아 보임 (마우스 올리면 사라지는 유령 아이콘)
+        _tray = null;
+        base.OnClosed(e);
+    }
+
+    // ---------- 알림 영역(작업표시줄 오른쪽 아래) 하루 아이콘 (v2.7, TrayHost.cs) ----------
+    private TrayHost? _tray;
+    private bool _exiting;
+    private DateTime _deactivatedAt;
+
+    // 숨어 있거나 최소화됐거나 다른 창 뒤에 있으면 앞으로
+    public void ShowWidget()
+    {
+        if (!IsVisible)
+        {
+            Show();
+            Dispatcher.BeginInvoke(new Action(KeepOnScreen), DispatcherPriority.Loaded);   // 숨어 있는 동안 화면 구성이 바뀌었을 수도
+        }
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        if (!Activate())
+        {
+            // Windows 가 포커스 가져오기를 막으면 잠깐 맨 위로 올렸다 원래대로
+            bool pinned = Topmost;
+            Topmost = true;
+            Topmost = pinned;
+        }
+    }
+
+    // 창만 숨김. 앱은 알림 영역에서 계속 실행 (위치, 열린 패널, 입력 중인 글자 저장)
+    public void HideToTray()
+    {
+        if (DayView.IsDragging) DayView.CancelDrag();
+        DayView.Commit();
+        SaveWindowState();
+        Hide();
+
+        // 처음 한 번만: 꺼진 게 아니라 숨은 거라고 알려줌
+        if (_tray != null && !TodoStore.Data.TrayHintShown)
+        {
+            TodoStore.Data.TrayHintShown = true;
+            TodoStore.Save();
+            _tray.ShowHint("StickyTodo는 계속 실행 중",
+                "오른쪽 아래 하루 아이콘을 누르면 다시 열림. 완전히 끄려면 아이콘을 오른쪽 클릭해서 종료");
+        }
+    }
+
+    // 아이콘 왼쪽 클릭: 보고 있던 창이면 숨기고, 숨었거나 가려져 있으면 앞으로
+    public void ToggleWidget()
+    {
+        bool wasActive = IsActive || (DateTime.UtcNow - _deactivatedAt).TotalMilliseconds < 700;
+        bool inView = IsVisible && WindowState != WindowState.Minimized && (Topmost || wasActive);
+        if (inView) HideToTray();
+        else ShowWidget();
+    }
+
+    // 진짜 종료 (알림 영역 메뉴 "종료", 새로 켠 StickyTodo 가 이전 것을 닫을 때)
+    public void ExitApp()
+    {
+        _exiting = true;
+        Close();
+    }
+
+    // 새 할 일 입력줄로 (Ctrl+N, 알림 영역 메뉴)
+    public void StartNewItem()
+    {
+        if (_searching) CloseSearch(restore: true);
+        if (!_panelOpen) ShowDay(CalView.SelectedDate ?? CalView.Today);
+        DayView.FocusNewItem();
     }
 
     private void SaveWindowState()

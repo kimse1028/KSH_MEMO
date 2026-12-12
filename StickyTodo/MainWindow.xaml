@@ -55,7 +55,7 @@
                                 FontSize="11" ToolTip="항상 위에 표시" Click="Pin_Click"/>
                         <Button Style="{StaticResource IconButton}" Content="&#xE921;" FontSize="10"
                                 ToolTip="최소화" Click="Minimize_Click"/>
-                        <Button Style="{StaticResource CloseButton}" Content="&#xE8BB;" FontSize="10"
+                        <Button x:Name="CloseButton" Style="{StaticResource CloseButton}" Content="&#xE8BB;" FontSize="10"
                                 ToolTip="닫기" Click="Close_Click"/>
                     </StackPanel>
                 </Grid>

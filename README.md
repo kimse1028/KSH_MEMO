@@ -106,8 +106,16 @@
 - 자정이 지나면 오늘 패널이 자동으로 다음 날로 넘어감
 
 ### 상단 바
-- 핀: 항상 위에 표시 (켜지면 노랑), 최소화, 종료
+- 핀: 항상 위에 표시 (켜지면 노랑), 최소화, 닫기
+- 닫기(X)는 숨기기: 앱은 작업표시줄 오른쪽 아래 하루 아이콘으로 계속 실행됨 (처음 한 번 알림으로 안내)
 - 패널 연 채로 끄면 다음 실행 때 오늘 패널이 열린 채 시작
+
+### 작업표시줄 오른쪽 아래 (알림 영역) 하루 아이콘
+- 왼쪽 클릭: 위젯 보이기 / 숨기기 (다른 창 뒤에 가려져 있으면 앞으로)
+- 오른쪽 클릭: 열기(숨기기) · 새 할 일 · 검색 · 항상 위에 표시 · 종료
+- 마우스 올리면 오늘 남은 일 개수 (예: `오늘 남은 일 3개 · 진행 중 1개`)
+- 완전히 끄려면 오른쪽 클릭 > 종료. Windows 끄기, 설치/업데이트 때는 저장하고 알아서 꺼짐
+- 아이콘이 `^` (숨겨진 아이콘) 안에 들어가 있으면 끌어서 작업표시줄로 빼두면 항상 보임
 
 ## 개발
 1. `StickyTodo.slnx` 를 Visual Studio 2026으로 열기
@@ -118,8 +126,8 @@
 - 태그를 올리면 GitHub Actions가 빌드해서 Releases에 설치파일과 zip을 붙임
   ```
   git pull
-  git tag v2.6.0
-  git push origin v2.6.0
+  git tag v2.7.0
+  git push origin v2.7.0
   ```
 - 태그 번호가 설치본 버전이 됨. 로컬 빌드 버전은 `StickyTodo/StickyTodo.csproj` 의 `<Version>` (새 버전 낼 때 같이 올림)
 - `main`에 push만 하면 빌드 + 화면 점검만 함 (Actions > 실행 > Artifacts에서 설치파일과 화면 캡처를 받을 수 있음)
@@ -136,8 +144,9 @@ Windows가 예전 아이콘을 기억(캐시)하고 있어서임. v2.5 설치 �
 - v1/v2 파일 그대로 읽음 (v1은 만든 날짜 기준으로 나눔, 원본은 `.v1_backup`)
 
 ## 파일 구조
-- `App.xaml` : 디자인 기준값(색, 글꼴, 아이콘 글꼴, 버튼/툴팁/스크롤바 스타일). 여기만 고치면 전체에 적용
-- `MainWindow.xaml(.cs)` : 위젯 틀, 상단 바, 패널 펼치기/접기
+- `App.xaml` : 디자인 기준값(색, 글꼴, 아이콘 글꼴, 버튼/툴팁/메뉴/스크롤바 스타일). 여기만 고치면 전체에 적용
+- `MainWindow.xaml(.cs)` : 위젯 틀, 상단 바, 패널 펼치기/접기, 숨기기/다시 보이기
+- `TrayHost.cs` : 작업표시줄 오른쪽 아래 하루 아이콘과 메뉴 (H.NotifyIcon.Wpf). 메뉴 모양은 `App.xaml` 의 ContextMenu/MenuItem 스타일
 - `Views/CalendarView.xaml(.cs)` : 왼쪽 달력 (v2 CalendarWindow를 위젯 크기로 줄임)
 - `Views/DayPanel.xaml(.cs)` : 오른쪽 할 일 패널 (v2 NoteWindow를 패널로 바꿈)
 - `Views/SearchPanel.xaml(.cs)` : 검색 패널 (할 일 패널 자리에 번갈아 뜸)
@@ -145,4 +154,4 @@ Windows가 예전 아이콘을 기억(캐시)하고 있어서임. v2.5 설치 �
 - `Models/` : TodoItem, TodoStatus(그대로), AppData(저장 구조)
 - `Services/TodoStore.cs` : 저장/불러오기, 저장 시 달력 갱신 이벤트
 - `Assets/` : 앱 아이콘 `haru.ico`, 상단 바 얼굴 `haru-head-32.png`, 빈 날 그림 `haru-sd-384.png`, 달력 뒤 전신 그림 `haru-character-760.png` (마스코트 하루). 옛 아이콘(체크 노트, 하루 SD)은 `docs/old-icon`
-- `Snapshot.cs` : 점검 모드 (`StickyTodo.exe --snapshot <폴더>`). 예시 데이터로 화면 PNG 저장 + 추가/상태 변경/삭제/되돌리기/끝낸 일 아래로/끌어서 순서 바꾸기/달 이동 실행. 실제 데이터는 안 건드림. Actions에서 매 빌드마다 돌고, 캡처는 Artifacts의 `snapshots`
+- `Snapshot.cs` : 점검 모드 (`StickyTodo.exe --snapshot <폴더>`). 예시 데이터로 화면 PNG 저장 + 추가/상태 변경/삭제/되돌리기/끝낸 일 아래로/끌어서 순서 바꾸기/검색/숨겼다 다시 보이기/달 이동 실행, 알림 영역 메뉴 캡처. 실제 데이터는 안 건드림. Actions에서 매 빌드마다 돌고, 캡처는 Artifacts의 `snapshots`
