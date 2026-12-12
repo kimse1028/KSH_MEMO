@@ -45,7 +45,8 @@ public partial class MainWindow : Window
         }
 
         // v2.3: 버전 표시. 작업표시줄/Alt+Tab 이름 + 상단 바 얼굴 툴팁 (v2.2까지: Title "StickyTodo" 고정, 툴팁 없음)
-        Title = $"StickyTodo {AppInfo.Version}";
+        // v2.8.1: 앱 이름 Mion's Note (v2.8까지: "StickyTodo 2.8.0")
+        Title = $"{AppInfo.Name} {AppInfo.Version}";
         MascotIcon.ToolTip = BuildVersionTip();
 
         UpdateTodayText();
@@ -167,7 +168,7 @@ public partial class MainWindow : Window
     private object BuildVersionTip()
     {
         var panel = new StackPanel();
-        panel.Children.Add(new TextBlock { Text = $"StickyTodo {AppInfo.Version}", FontWeight = FontWeights.SemiBold });
+        panel.Children.Add(new TextBlock { Text = $"{AppInfo.Name} {AppInfo.Version}", FontWeight = FontWeights.SemiBold });
         panel.Children.Add(new TextBlock
         {
             Text = AppInfo.BuildLine, Margin = new Thickness(0, 3, 0, 0),
@@ -506,7 +507,7 @@ public partial class MainWindow : Window
         {
             TodoStore.Data.TrayHintShown = true;
             TodoStore.Save();
-            _tray.ShowHint("StickyTodo는 계속 실행 중",
+            _tray.ShowHint($"{AppInfo.Name}는 계속 실행 중",
                 "오른쪽 아래 미온 아이콘을 누르면 다시 열림. 완전히 끄려면 아이콘을 오른쪽 클릭해서 종료");
         }
     }
@@ -520,7 +521,7 @@ public partial class MainWindow : Window
         else ShowWidget();
     }
 
-    // 진짜 종료 (알림 영역 메뉴 "종료", 새로 켠 StickyTodo 가 이전 것을 닫을 때)
+    // 진짜 종료 (알림 영역 메뉴 "종료", 새로 켠 앱이 이전 것을 닫을 때)
     public void ExitApp()
     {
         _exiting = true;

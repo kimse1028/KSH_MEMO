@@ -67,6 +67,7 @@ public static class Snapshot
             var today = DateOnly.FromDateTime(Today);
             await Settle();
             Save(w, dir, "01-calendar.png");
+            if (w.Title != $"{AppInfo.Name} {AppInfo.Version}") throw new InvalidOperationException($"창 제목이 앱 이름과 다름: {w.Title}");
 
             // 달력 주 수 (v2.5): 그 달에 필요한 주만
             if (Views.CalendarView.WeeksIn(new DateOnly(2026, 12, 1)) != 5 || Views.CalendarView.WeeksIn(new DateOnly(2027, 1, 1)) != 6
@@ -78,6 +79,7 @@ public static class Snapshot
             w.ShowDay(today);
             await Settle();
             Save(w, dir, "02-today.png");
+            if (w.DayView.Mascot.Visibility != Visibility.Visible) throw new InvalidOperationException("할 일 있는 날인데 패널 오른쪽 아래 SD가 안 보임");
 
             w.DayView.SetExpanded(0, true);
             await Settle();
@@ -87,6 +89,7 @@ public static class Snapshot
             w.ShowDay(today.AddDays(12));
             await Settle();
             Save(w, dir, "04-empty-day.png");
+            if (w.DayView.Mascot.Visibility == Visibility.Visible) throw new InvalidOperationException("빈 날인데 오른쪽 아래 SD가 가운데 안내와 같이 보임");
 
             // 동작 점검: 추가 -> 시작 -> 종료 -> 삭제 -> 되돌리기
             w.ShowDay(today);

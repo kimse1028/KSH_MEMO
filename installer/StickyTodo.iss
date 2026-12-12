@@ -1,4 +1,4 @@
-; StickyTodo 설치 프로그램 (Inno Setup 6)
+; Mion's Note 설치 프로그램 (Inno Setup 6). v2.8까지 이름 StickyTodo
 ; 빌드: iscc /DMyAppVersion=1.0.0 /DPublishDir=..\publish installer\StickyTodo.iss
 ; 관리자 권한 없이 사용자 폴더(%LocalAppData%\Programs)에 설치함
 
@@ -9,8 +9,10 @@
   #define PublishDir "..\publish"
 #endif
 
-#define MyAppName "StickyTodo"
+; v2.8.1: 앱 이름 Mion's Note (v2.8까지 "StickyTodo"). 실행 파일 이름은 그대로 (작업표시줄 고정/자동 실행 유지)
+#define MyAppName "Mion's Note"
 #define MyAppExeName "StickyTodo.exe"
+#define OldAppName "StickyTodo"
 #define MyAppPublisher "kimse1028"
 #define MyAppURL "https://github.com/kimse1028/KSH_MEMO"
 
@@ -23,12 +25,15 @@ AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
-DefaultDirName={autopf}\{#MyAppName}
+; 처음 설치는 Programs\MionsNote. 예전 버전 위에 덮어 설치하면 원래 폴더(Programs\StickyTodo) 그대로 씀
+DefaultDirName={autopf}\MionsNote
 DefaultGroupName={#MyAppName}
+; 시작 메뉴 폴더는 새 이름으로 (예전 StickyTodo 폴더는 아래 [InstallDelete] 에서 지움)
+UsePreviousGroup=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir=..\installer-out
-OutputBaseFilename=StickyTodo-Setup-{#MyAppVersion}
+OutputBaseFilename=MionsNote-Setup-{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -41,7 +46,7 @@ UninstallDisplayIcon={app}\mion.ico
 ChangesAssociations=yes
 ; 설치 프로그램 자체 아이콘
 SetupIconFile=..\StickyTodo\Assets\mion.ico
-; 설치/삭제할 때 실행 중인 StickyTodo를 닫아줌
+; 설치/삭제할 때 실행 중인 앱을 닫아줌 (알림 영역에 숨어 있어도)
 CloseApplications=yes
 
 [Languages]
@@ -58,6 +63,10 @@ Source: "..\StickyTodo\Assets\mion.ico"; DestDir: "{app}"; Flags: ignoreversion
 [InstallDelete]
 ; v2.8: 예전 버전이 깔아둔 하루 아이콘 지움
 Type: files; Name: "{app}\haru.ico"
+; v2.8.1: 예전 이름(StickyTodo)으로 만든 바로가기 지움 -> 새 이름 바로가기와 겹치거나 자동 실행이 두 번 되지 않게
+Type: files; Name: "{autodesktop}\{#OldAppName}.lnk"
+Type: files; Name: "{userstartup}\{#OldAppName}.lnk"
+Type: filesandordirs; Name: "{autoprograms}\{#OldAppName}"
 
 [Icons]
 ; v2.5: IconFilename 추가 (v2.4까지: exe 아이콘 -> 예전에 캐시된 체크 아이콘이 계속 보였음)
@@ -69,6 +78,6 @@ Name: "{userstartup}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilen
 [Run]
 ; Windows 아이콘 캐시 새로고침 (Win10/11). 작업표시줄에 고정한 옛 아이콘도 이걸로 바뀜
 Filename: "{sys}\ie4uinit.exe"; Parameters: "-show"; Flags: runhidden waituntilterminated skipifdoesntexist
-Filename: "{app}\{#MyAppExeName}"; Description: "StickyTodo 실행"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{#MyAppName} 실행"; Flags: nowait postinstall skipifsilent
 
 ; 할 일 데이터(%LocalAppData%\StickyTodo\data.json)는 삭제해도 남겨둠

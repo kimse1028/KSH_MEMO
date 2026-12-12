@@ -10,6 +10,11 @@ namespace StickyTodo.Services;
 //  - 실행 위치: 설치본(AppData\Local\Programs)인지 VS 빌드(bin\Debug)인지 구분용
 public static class AppInfo
 {
+    // 앱 이름 (v2.8.1). 창 제목, 알림 영역, 버전 툴팁에 씀. v2.8까지: StickyTodo
+    // 실행 파일(StickyTodo.exe), 저장 폴더(%LocalAppData%\StickyTodo), 코드 이름은 그대로 둠
+    // (기존 할 일 데이터, 작업표시줄 고정, 자동 실행이 그대로 이어지게)
+    public const string Name = "Mion's Note";
+
     public static string Version { get; }
     public static string Commit { get; }
     public static DateTime? BuiltAt { get; }
@@ -44,5 +49,5 @@ public static class AppInfo
     }
 
     // 점검 모드 기록용 한 줄
-    public static string OneLine => $"StickyTodo {Version} | {BuildLine} | {ExePath}";
+    public static string OneLine => $"{Name} {Version} | {BuildLine} | {ExePath}";
 }
