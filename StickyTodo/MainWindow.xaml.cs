@@ -80,7 +80,7 @@ public partial class MainWindow : Window
         try
         {
             _tray = new TrayHost(this);
-            CloseButton.ToolTip = "닫기 · 오른쪽 아래 미온 아이콘에서 다시 열기";
+            CloseButton.ToolTip = "닫기 · 알림 영역 미온 아이콘에서 다시 열기";
         }
         catch
         {
@@ -502,13 +502,15 @@ public partial class MainWindow : Window
         SaveWindowState();
         Hide();
 
-        // 처음 한 번만: 꺼진 게 아니라 숨은 거라고 알려줌
-        if (_tray != null && !TodoStore.Data.TrayHintShown)
+        // 처음 한 번만: 꺼진 게 아니라 숨은 거라고 알려줌 (Windows 알림이라 안내 말투로)
+        // v2.7~2.8: "StickyTodo는 계속 실행 중" / "오른쪽 아래 하루 아이콘을 누르면 다시 열림. ..."
+        if (_tray != null && !TodoStore.Data.TrayNoticeShown)
         {
-            TodoStore.Data.TrayHintShown = true;
+            TodoStore.Data.TrayNoticeShown = true;
             TodoStore.Save();
-            _tray.ShowHint($"{AppInfo.Name}는 계속 실행 중",
-                "오른쪽 아래 미온 아이콘을 누르면 다시 열림. 완전히 끄려면 아이콘을 오른쪽 클릭해서 종료");
+            _tray.ShowHint($"{AppInfo.Name}가 계속 실행 중입니다",
+                "작업표시줄 오른쪽 아래의 미온 아이콘을 클릭하면 다시 열 수 있습니다. " +
+                "완전히 종료하려면 아이콘을 마우스 오른쪽 버튼으로 클릭한 뒤 [종료]를 선택하세요.");
         }
     }
 
