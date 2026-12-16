@@ -17,7 +17,8 @@ namespace HinamizawaGit.Views;
 public sealed class CommitTimeline : Grid
 {
     private const double Rail = 34;       // 왼쪽 세로 줄 칸
-    private const double DotY = 21;       // 점 가운데 높이 = 첫 줄 글자 가운데
+    private const double DotY = 22;       // 점 가운데 높이 = 첫 줄 글자 가운데 (위 여백 12 + 줄 높이 20 의 반)
+    private const double LineH = 20;      // 머리 줄 글자 한 줄 높이 (글꼴마다 줄 간격이 달라도 줄 높이가 같게 고정)
     private const int DetailFileLimit = 80;
     private const int FileTabLimit = 400;
 
@@ -172,23 +173,23 @@ public sealed class CommitTimeline : Grid
         grid.Children.Add(rail);
 
         // 머리 줄: 제목 ........ 작성자 · 언제   해시  >
-        var head = new Grid { Background = Brushes.Transparent, MinHeight = 42, Cursor = Cursors.Hand };
+        var head = new Grid { Background = Brushes.Transparent, MinHeight = DotY * 2, Cursor = Cursors.Hand };
         head.ColumnDefinitions.Add(new ColumnDefinition());
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var subject = new TextBlock { Text = c.Subject, FontSize = 13, Margin = new Thickness(0, 12, 0, 11), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Top };
+        var subject = Line(new TextBlock { Text = c.Subject, FontSize = 13, Margin = new Thickness(0, DotY - LineH / 2, 0, DotY - LineH / 2), TextTrimming = TextTrimming.CharacterEllipsis });
         subject.SetResourceReference(TextBlock.ForegroundProperty, c.IsMerge ? "MutedBrush" : "TextBrush");
-        var meta = new TextBlock { Text = $"{c.Author} · {Ui.When(c.Time)}", FontSize = 11.5, Margin = new Thickness(16, 14, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+        var meta = Line(new TextBlock { Text = $"{c.Author} · {Ui.When(c.Time)}", FontSize = 11.5, Margin = new Thickness(16, DotY - LineH / 2, 0, 0) });
         meta.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        var sha = new TextBlock { Text = c.ShortSha, FontSize = 11.5, Margin = new Thickness(14, 14, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+        var sha = Line(new TextBlock { Text = c.ShortSha, FontSize = 11.5, Margin = new Thickness(14, DotY - LineH / 2, 0, 0) });
         sha.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont");
         sha.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
-        var chevron = new TextBlock
+        var chevron = Line(new TextBlock
         {
-            Text = "\uE76C", FontSize = 10, Margin = new Thickness(12, 16, 12, 0), VerticalAlignment = VerticalAlignment.Top,
+            Text = "\uE76C", FontSize = 10, Margin = new Thickness(12, DotY - LineH / 2, 12, 0), Width = 12, TextAlignment = TextAlignment.Center,
             RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(0),
-        };
+        });
         chevron.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
         chevron.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         Grid.SetColumn(meta, 1);
@@ -210,7 +211,8 @@ public sealed class CommitTimeline : Grid
         Grid.SetRow(clip, 1);
         grid.Children.Add(clip);
 
-        var card = new Border { CornerRadius = new CornerRadius(10), Child = grid, BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, Background = Brushes.Transparent };
+        // 테두리 없음: 위아래 줄의 세로 선이 끊기지 않게 (펼치면 바탕색 + 옅은 그림자로만 띄움)
+        var card = new Border { CornerRadius = new CornerRadius(10), Child = grid, Background = Brushes.Transparent };
         var item = new Item { Commit = c, Card = card, Columns = grid, Subject = subject, Chevron = chevron, Dot = dot, Clip = clip, Detail = detail };
         PaintDot(item, hover: false);
 
@@ -230,6 +232,15 @@ public sealed class CommitTimeline : Grid
             await ToggleAsync(item);
         };
         return item;
+    }
+
+    // 머리 줄 글자: 한 줄 높이를 LineH 로 고정하고 위에 붙임 (점과 첫 줄 가운데가 맞게)
+    private static TextBlock Line(TextBlock t)
+    {
+        t.LineHeight = LineH;
+        t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        t.VerticalAlignment = VerticalAlignment.Top;
+        return t;
     }
 
     private static void PaintDot(Item it, bool hover)
@@ -279,8 +290,7 @@ public sealed class CommitTimeline : Grid
     {
         it.Open = true;
         it.Card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
-        it.Card.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        it.Card.Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 2, Direction = 270, Opacity = 0.07, Color = Colors.Black };
+        it.Card.Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Direction = 270, Opacity = 0.09, Color = Colors.Black };
         it.Subject.TextTrimming = TextTrimming.None;
         it.Subject.TextWrapping = TextWrapping.Wrap;
         it.Subject.FontWeight = FontWeights.SemiBold;
@@ -322,7 +332,6 @@ public sealed class CommitTimeline : Grid
     {
         it.Open = false;
         it.Card.Background = Brushes.Transparent;
-        it.Card.BorderBrush = Brushes.Transparent;
         it.Card.Effect = null;
         it.Subject.TextWrapping = TextWrapping.NoWrap;
         it.Subject.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -643,11 +652,17 @@ public sealed class CommitTimeline : Grid
         {
             if (_open == null) return "";
             var sb = new System.Text.StringBuilder();
-            foreach (var child in _open.Detail.Children)
+            void Walk(object? o)
             {
-                if (child is TextBox tb) sb.AppendLine(tb.Text);
-                else if (child is Grid g) foreach (var t in g.Children.OfType<TextBlock>()) sb.AppendLine(string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text)));
+                switch (o)
+                {
+                    case TextBox tb: sb.AppendLine(tb.Text); break;
+                    case TextBlock t: sb.AppendLine(t.Inlines.Count > 0 ? string.Concat(t.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text)) : t.Text); break;
+                    case Panel p: foreach (var c in p.Children) Walk(c); break;
+                    case Decorator d: Walk(d.Child); break;
+                }
             }
+            Walk(_open.Detail);
             return sb.ToString();
         }
     }
