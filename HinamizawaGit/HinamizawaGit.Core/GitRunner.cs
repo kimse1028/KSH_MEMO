@@ -47,7 +47,12 @@ public sealed class GitRunOptions
     public bool Quiet { get; init; }
     // 넘기는 경로를 패턴이 아닌 글자 그대로 읽게 (GIT_LITERAL_PATHSPECS)
     public bool LiteralPaths { get; init; }
+    // 로그인 창을 절대 띄우지 않음 (뒤에서 조용히 도는 조회. Git Credential Manager 도 창 없이 실패)
+    public bool NonInteractive { get; init; }
 }
+
+// SSH 연결 방식. Auto = 보통은 OpenSSH(~/.ssh 키), 키가 거절되면 PuTTY(Pageant 키)로 한 번 더
+public enum SshClient { Auto, OpenSsh, Putty }
 
 // 실행한 명령 기록 (앱 아래 "기록" 패널)
 public sealed record GitCommandLog(DateTime Time, string WorkDir, string CommandLine, int ExitCode, TimeSpan Elapsed, string Error);
@@ -61,6 +66,26 @@ public sealed class GitRunner
     public event Action<GitCommandLog>? Executed;
 
     public GitRunner(string gitPath) => GitPath = gitPath;
+
+    // ---------- SSH ----------
+    public SshClient Ssh { get; set; } = SshClient.Auto;
+    // PuTTY plink.exe 위치 (없으면 PuTTY 방식 못 씀)
+    public string? PlinkPath { get; set; }
+    // Pageant 가 떠 있나 (Auto 에서 PuTTY 로 다시 해볼지 정할 때). 테스트에서 바꿔 끼움
+    public Func<bool> PageantRunning { get; set; } = GitLocator.IsPageantRunning;
+    // Auto 에서 OpenSSH 가 거절되고 PuTTY 로 성공했을 때 (앱이 설정에 기억하고 알림). 아무 스레드에서나 불림
+    public event Action? SwitchedToPutty;
+
+    private bool UsePutty => Ssh == SshClient.Putty && PlinkPath != null;
+
+    // OpenSSH 가 키 문제로 거절했나 (PuTTY 키를 쓰는 PC 에서 흔함: ~/.ssh 에 키가 없거나 known_hosts 에 서버가 없음)
+    public static bool IsSshKeyFailure(string message)
+        => message.Contains("Permission denied (publickey", StringComparison.Ordinal)
+           || message.Contains("Host key verification failed", StringComparison.Ordinal)
+           || message.Contains("no such identity", StringComparison.OrdinalIgnoreCase);
+
+    // plink 를 git 의 SSH 로: 경로는 / 로 (git 이 sh 로 실행해서 \ 가 섞이면 깨질 수 있음), -batch = 묻지 말고 실패
+    public static string PlinkCommand(string plinkPath) => "\"" + plinkPath.Replace('\\', '/') + "\" -batch";
 
     // 모든 명령 앞에 붙이는 설정 (사용자 설정 파일은 안 건드리고 이번 실행에만)
     //  - core.quotepath=false: 한글 파일 이름을 \352\260\200 처럼 바꾸지 않고 그대로
@@ -81,6 +106,24 @@ public sealed class GitRunner
         CancellationToken ct = default)
     {
         options ??= new GitRunOptions();
+        var first = await RunOnceAsync(workDir, args, options, UsePutty, ct).ConfigureAwait(false);
+        // 자동: OpenSSH 키가 거절되면 PuTTY(Pageant) 키로 한 번 더. 인증 단계에서 끊겨서 원격에는 아무 일도 안 일어난 상태라 다시 해도 안전
+        if (!first.Ok && Ssh == SshClient.Auto && PlinkPath != null && IsSshKeyFailure(first.Error) && PageantRunning())
+        {
+            var second = await RunOnceAsync(workDir, args, options, true, ct).ConfigureAwait(false);
+            if (second.Ok)
+            {
+                Ssh = SshClient.Putty;
+                SwitchedToPutty?.Invoke();
+            }
+            return second.Ok ? second : first;
+        }
+        return first;
+    }
+
+    private async Task<GitResult> RunOnceAsync(string workDir, IReadOnlyList<string> args, GitRunOptions options, bool putty,
+        CancellationToken ct)
+    {
         var psi = new ProcessStartInfo(GitPath)
         {
             WorkingDirectory = workDir,
@@ -107,6 +150,18 @@ public sealed class GitRunner
         // 메시지는 영어로 (오류 문구를 보고 판단하는 곳이 있어서)
         psi.Environment["LANGUAGE"] = "en";
         psi.Environment["LC_MESSAGES"] = "C";
+        if (options.NonInteractive)
+        {
+            psi.Environment["GCM_INTERACTIVE"] = "never";
+            psi.Environment.Remove("GIT_ASKPASS");
+            psi.Environment.Remove("SSH_ASKPASS");
+        }
+        if (putty && PlinkPath != null)
+        {
+            // SourceTree 가 PuTTY 를 쓸 때와 같은 방식. 사용자 설정(core.sshCommand)보다 앞섬
+            psi.Environment["GIT_SSH_COMMAND"] = PlinkCommand(PlinkPath);
+            psi.Environment["GIT_SSH_VARIANT"] = "plink";
+        }
 
         string commandLine = "git " + string.Join(' ', args.Select(Quote));
         var sw = Stopwatch.StartNew();

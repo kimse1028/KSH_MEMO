@@ -354,7 +354,8 @@ public partial class HistoryView : UserControl
         menu.Items.Add(new Separator());
         Item("해시 복사", () => { try { Clipboard.SetText(c.Sha); } catch { } });
         Item("메시지 복사", () => { try { Clipboard.SetText(_detail?.Sha == c.Sha ? _detail.Message : c.Subject); } catch { } });
-        if (_owner.WebUrl is { } web) Item("웹에서 보기", () => Ui.OpenUrl($"{web}/commit/{c.Sha}"));
+        if (_owner.Host is { } host) Item($"{host.Name} 에서 보기", () => Ui.OpenUrl(host.CommitUrl(c.Sha)));
+        else if (_owner.WebUrl is { } web) Item("웹에서 보기", () => Ui.OpenUrl($"{web}/commit/{c.Sha}"));
     }
 
     public int RowCountForTest => _rows.Count;

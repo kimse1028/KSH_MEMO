@@ -1,8 +1,12 @@
+using System.Diagnostics;
+
 namespace HinamizawaGit.Core;
 
-// PC 에 깔린 git 찾기. 순서: PATH -> Git for Windows 기본 설치 위치 -> GitHub Desktop 에 들어 있는 git
+// PC 에 깔린 git 찾기. 순서: PATH -> Git for Windows 기본 설치 위치 -> SourceTree 내장 git -> GitHub Desktop 에 들어 있는 git
 public static class GitLocator
 {
+    private static string LocalAppData => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
     public static string? Find(string? preferred = null)
     {
         if (!string.IsNullOrWhiteSpace(preferred) && File.Exists(preferred)) return preferred;
@@ -38,6 +42,10 @@ public static class GitLocator
             if (File.Exists(candidate)) return candidate;
         }
 
+        // SourceTree 의 "내장 Git" (SourceTree 만 깔고 Git for Windows 는 안 깐 PC)
+        foreach (var candidate in SourceTreeGitCandidates())
+            if (File.Exists(candidate)) return candidate;
+
         // GitHub Desktop 안에 든 git (Git for Windows 를 따로 안 깔았어도 이게 있는 경우가 많음)
         try
         {
@@ -56,6 +64,97 @@ public static class GitLocator
             // 못 찾으면 null
         }
         return null;
+    }
+
+    public static IEnumerable<string> SourceTreeGitCandidates()
+    {
+        var root = Path.Combine(LocalAppData, "Atlassian", "SourceTree", "git_local");
+        yield return Path.Combine(root, "cmd", "git.exe");
+        yield return Path.Combine(root, "bin", "git.exe");
+        yield return Path.Combine(root, "mingw64", "bin", "git.exe");
+        yield return Path.Combine(root, "mingw32", "bin", "git.exe");
+    }
+
+    // PuTTY 의 plink (SourceTree 에서 SSH 를 PuTTY 로 쓰는 경우 .ppk 키가 Pageant 에 올라가 있음)
+    // 순서: SourceTree 안에 든 것(최신 버전) -> PuTTY 설치 폴더 -> PATH
+    public static string? FindPlink()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            var st = Path.Combine(LocalAppData, "SourceTree");
+            if (Directory.Exists(st))
+            {
+                foreach (var app in Directory.GetDirectories(st, "app-*").OrderByDescending(d => d, VersionOrder.Instance))
+                {
+                    var candidate = Path.Combine(app, "tools", "putty", "plink.exe");
+                    if (File.Exists(candidate)) return candidate;
+                }
+            }
+        }
+        catch
+        {
+        }
+        var roots = new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+        };
+        foreach (var root in roots.Where(r => !string.IsNullOrEmpty(r)))
+        {
+            foreach (var candidate in new[]
+                     {
+                         Path.Combine(root, "PuTTY", "plink.exe"),
+                         Path.Combine(root, "Atlassian", "SourceTree", "tools", "putty", "plink.exe"),
+                     })
+                if (File.Exists(candidate)) return candidate;
+        }
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+        {
+            if (string.IsNullOrWhiteSpace(dir)) continue;
+            try
+            {
+                var candidate = Path.Combine(dir.Trim().Trim('"'), "plink.exe");
+                if (File.Exists(candidate)) return candidate;
+            }
+            catch (ArgumentException)
+            {
+            }
+        }
+        return null;
+    }
+
+    // Pageant(PuTTY 키 보관 프로그램)가 떠 있나. SourceTree 를 켜 두면 SourceTree 가 띄워 둠
+    public static bool IsPageantRunning()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            var list = Process.GetProcessesByName("pageant");
+            foreach (var p in list) p.Dispose();
+            return list.Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    // app-3.4.9 < app-3.4.20 이 되게 숫자로 비교
+    private sealed class VersionOrder : IComparer<string>
+    {
+        public static readonly VersionOrder Instance = new();
+        public int Compare(string? a, string? b)
+        {
+            static Version V(string? s)
+            {
+                var name = Path.GetFileName(s ?? "");
+                var dash = name.IndexOf('-');
+                return Version.TryParse(dash >= 0 ? name[(dash + 1)..] : name, out var v) ? v : new Version(0, 0);
+            }
+            int c = V(a).CompareTo(V(b));
+            return c != 0 ? c : string.CompareOrdinal(a, b);
+        }
     }
 
     // Git Bash (터미널 열기 버튼). git.exe 위치에서 거슬러 올라가 찾음

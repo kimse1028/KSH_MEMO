@@ -10,7 +10,7 @@ using HinamizawaGit.Services;
 
 namespace HinamizawaGit.Views;
 
-public enum SideKind { Local, Remote, RemoteOnly, Tag, Stash }
+public enum SideKind { Local, Remote, RemoteOnly, Tag, Stash, PullRequest }
 
 // 사이드바 한 줄 (화면용)
 public sealed class SideItem
@@ -26,7 +26,8 @@ public sealed class SideItem
     public GitRef? Ref { get; init; }
     public StashInfo? Stash { get; init; }
     public RemoteInfo? Remote { get; init; }
-    public string Key => Kind + ":" + (Ref?.FullName ?? Stash?.Sha ?? Remote?.Name ?? Text);
+    public PullRequestInfo? Pr { get; init; }
+    public string Key => Kind + ":" + (Ref?.FullName ?? Stash?.Sha ?? Remote?.Name ?? (Pr != null ? "#" + Pr.Number : Text));
     public string Look => Key + "|" + Text + "|" + Badge + "|" + IsHead + "|" + Dim;
 }
 
@@ -77,15 +78,6 @@ public partial class RepoView : UserControl, IDisposable
 
     public bool HasChanges => !Status.IsClean;
     public bool CanLoadMore => _commits.Count >= _logLimit;
-
-    public string? WebUrl
-    {
-        get
-        {
-            var remote = Remotes.FirstOrDefault(r => r.Name == "origin") ?? Remotes.FirstOrDefault();
-            return remote == null ? null : GitRepo.WebUrl(remote.FetchUrl);
-        }
-    }
 
     private string DefaultRemote => (Remotes.FirstOrDefault(r => r.Name == "origin") ?? Remotes.FirstOrDefault())?.Name ?? "origin";
 
@@ -143,7 +135,11 @@ public partial class RepoView : UserControl, IDisposable
         Status = statusTask.Result;
         Refs = refsTask.Result;
         Stashes = stashTask.Result;
-        if (remotesTask != null) Remotes = remotesTask.Result;
+        if (remotesTask != null)
+        {
+            Remotes = remotesTask.Result;
+            UpdateHost();
+        }
 
         var key = (Status.HeadSha ?? "-") + "|" + string.Join(",", Refs.Select(r => r.FullName + "=" + r.Target));
         bool logChanged = full || key != _logKey || !_loaded;
@@ -157,8 +153,10 @@ public partial class RepoView : UserControl, IDisposable
 
         UpdateHeader();
         FillSidebar();
+        FillPullRequests();
         UpdateToolbar();
         UpdateBanner();
+        if (full || !_loaded) _ = LoadPullRequestsAsync();
 
         var historyKey = _logKey + "|" + _commits.Count + "|" + Status.TotalChanges + "|" + Status.HeadSha;
         if (logChanged || historyKey != _historyKey)
@@ -320,6 +318,7 @@ public partial class RepoView : UserControl, IDisposable
         FetchButton.IsEnabled = idle && hasRemote;
         PullButton.IsEnabled = idle && hasRemote && s.Branch != null && s.State == RepoState.Clean;
         PushButton.IsEnabled = idle && s.Branch != null && !s.IsUnborn && s.State == RepoState.Clean;
+        PrButton.IsEnabled = idle && s.Branch != null && !s.IsUnborn;
 
         BehindBadge.Visibility = s.Behind > 0 ? Visibility.Visible : Visibility.Collapsed;
         BehindText.Text = s.Behind.ToString("N0");
@@ -331,7 +330,7 @@ public partial class RepoView : UserControl, IDisposable
             ? $"{s.Upstream} 의 새 커밋을 받아 합침 ({mode}) · Ctrl+Shift+L" + (s.Behind > 0 ? $"\n받을 커밋 {s.Behind}개" : "")
             : "원격 추적 브랜치가 없음 (먼저 푸시)";
         PushButton.ToolTip = s.HasUpstream
-            ? $"{s.Upstream} 로 올리기 · Ctrl+Shift+P" + (s.Ahead > 0 ? $"\n올릴 커밋 {s.Ahead}개" : "")
+            ? $"{s.Upstream} 로 올리기 · Ctrl+Shift+P" + (s.Ahead > 0 ? $"\n올릴 커밋 {s.Ahead}개" : "") + (AppSettings.Current.PushPreview ? "\n누르면 올라갈 커밋을 먼저 보여줌" : "")
             : hasRemote ? "원격에 처음 올리기 · Ctrl+Shift+P" : "원격을 먼저 추가해야 함";
         StashButton.IsEnabled = !s.IsClean && !s.IsUnborn && s.Conflicted.Count == 0;
     }
@@ -511,10 +510,11 @@ public partial class RepoView : UserControl, IDisposable
         var key = (string)((FrameworkElement)sender).Tag;
         if (!_collapsed.Add(key)) _collapsed.Remove(key);
         ApplyCollapsed();
+        FillPullRequests();
         NoRemoteText.Visibility = Remotes.Count == 0 && !_collapsed.Contains("remote") ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private IEnumerable<ListBox> SideLists => new[] { LocalList, RemoteList, TagList, StashList };
+    private IEnumerable<ListBox> SideLists => new[] { LocalList, PrList, RemoteList, TagList, StashList };
 
     private async void Side_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -523,8 +523,18 @@ public partial class RepoView : UserControl, IDisposable
         foreach (var other in SideLists.Where(l => l != sender)) other.UnselectAll();
         _fillingSide = false;
 
-        // 누르면 히스토리에서 그 커밋으로
-        if (item.Stash is { } stash)
+        // 누르면 히스토리에서 그 커밋으로 (PR 은 보내는 브랜치 끝 커밋)
+        if (item.Pr is { } pr)
+        {
+            var head = Refs.FirstOrDefault(r => r.Kind == RefKind.RemoteBranch && r.Remote == HostRemote && r.ShortName == pr.Source)
+                       ?? Refs.FirstOrDefault(r => r.Kind == RefKind.LocalBranch && r.Name == pr.Source);
+            if (head != null)
+            {
+                ShowHistory();
+                History.SelectCommit(head.Target);
+            }
+        }
+        else if (item.Stash is { } stash)
         {
             ShowHistory();
             await History.ShowStashAsync(stash);
@@ -566,8 +576,15 @@ public partial class RepoView : UserControl, IDisposable
         SideKind.Remote => CheckoutRemoteAsync(item.Ref!),
         SideKind.Tag => CheckoutCommitAsync(item.Ref!.Target, $"태그 {item.Ref!.Name}"),
         SideKind.Stash => ApplyStashAsync(item.Stash!, pop: false),
+        SideKind.PullRequest => Run(() => OpenPullRequest(item.Pr!)),
         _ => Task.CompletedTask,
     };
+
+    private static Task Run(Action act)
+    {
+        act();
+        return Task.CompletedTask;
+    }
 
     private void Side_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
@@ -609,6 +626,7 @@ public partial class RepoView : UserControl, IDisposable
                 Item("여기서 새 브랜치…", () => NewBranchAsync(r.Name, r.Name));
                 Item("이름 바꾸기…", () => RenameBranchAsync(r));
                 if (r.IsHead) Item("푸시", () => PushAsync());
+                if (Host?.SupportsPullRequests == true) Item($"{Host.PullRequestWord} 만들기…", () => CreatePullRequestAsync(r.Name));
                 Line();
                 Item("삭제…", () => DeleteBranchAsync(r), !r.IsHead);
                 Sync("이름 복사", () => Copy(r.Name));
@@ -626,8 +644,8 @@ public partial class RepoView : UserControl, IDisposable
                 Item($"{r.Remote} 에서 이 브랜치 삭제…", () => DeleteRemoteBranchAsync(r));
                 Line();
                 Item($"{r.Remote} 페치", () => FetchAsync(r.Remote));
-                if (item.Remote != null && GitRepo.WebUrl(item.Remote.FetchUrl) is { } web)
-                    Sync("웹에서 보기", () => Ui.OpenUrl($"{web}/tree/{Uri.EscapeDataString(r.ShortName).Replace("%2F", "/")}"));
+                if (item.Remote != null && RemoteHost.Parse(item.Remote.FetchUrl) is { } host)
+                    Sync("웹에서 보기", () => Ui.OpenUrl(host.BranchUrl(r.ShortName)));
                 Sync("이름 복사", () => Copy(r.Name));
                 break;
             }
@@ -649,6 +667,16 @@ public partial class RepoView : UserControl, IDisposable
                 Item($"{DefaultRemote} 에 푸시", () => PushTagAsync(r.Name), Remotes.Count > 0);
                 Item("삭제…", () => DeleteTagAsync(r));
                 Sync("이름 복사", () => Copy(r.Name));
+                break;
+            }
+            case SideKind.PullRequest:
+            {
+                var pr = item.Pr!;
+                Sync("브라우저에서 열기", () => OpenPullRequest(pr));
+                Item($"{pr.Source} 브랜치로 바꾸기", () => CheckoutPullRequestAsync(pr), pr.Source != s.Branch);
+                Line();
+                Sync("링크 복사", () => Copy(pr.Url), pr.Url.Length > 0);
+                Item("목록 새로 읽기", () => LoadPullRequestsAsync(force: true));
                 break;
             }
             case SideKind.Stash:
@@ -706,7 +734,16 @@ public partial class RepoView : UserControl, IDisposable
         if (ctrl && !shift && (key == Key.D1 || key == Key.NumPad1)) { ShowChanges(); return true; }
         if (ctrl && !shift && (key == Key.D2 || key == Key.NumPad2)) { ShowHistory(); return true; }
         if (key == Key.F5) { _ = RefreshAsync(full: true); return true; }
+        bool alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
+        if (ctrl && alt && key == Key.P) { _ = CreatePullRequestAsync(); return true; }
         if (ctrl && shift && key == Key.P) { _ = PushAsync(); return true; }
+        if (ctrl && shift && key == Key.K) { _ = PushAsync(preview: true); return true; }
+        if (ctrl && !shift && key == Key.K)
+        {
+            ShowChanges();
+            Dispatcher.BeginInvoke(Changes.FocusMessage, DispatcherPriority.Input);
+            return true;
+        }
         if (ctrl && shift && key == Key.L) { _ = PullAsync(); return true; }
         if (ctrl && shift && key == Key.F) { _ = FetchAsync(null); return true; }
         if (ctrl && shift && key == Key.S) { _ = StashAsync(); return true; }
@@ -774,72 +811,6 @@ public partial class RepoView : UserControl, IDisposable
             Main.ShowToast(upToDate ? "이미 최신" : "풀 함", upToDate ? null : $"{s.Upstream} 의 커밋을 {(rebase ? "리베이스로" : "병합으로")} 합침", ToastKind.Success);
         }
         else ReportFailure("풀", r);
-    }
-
-    public async Task PushAsync(bool force = false)
-    {
-        if (_remoteBusy > 0) return;
-        var s = Status;
-        if (s.Branch == null)
-        {
-            Main.ShowError("브랜치 밖에서는 푸시할 수 없음", "새 브랜치를 만든 뒤 푸시해야 함");
-            return;
-        }
-        if (s.IsUnborn)
-        {
-            Main.ShowToast("아직 커밋이 없음", "첫 커밋을 만든 뒤 푸시할 수 있음");
-            return;
-        }
-        if (Remotes.Count == 0)
-        {
-            if (!await AddRemoteAsync()) return;
-            s = Status;
-        }
-
-        string branch = s.Branch!;
-        PushOptions options;
-        var local = Refs.FirstOrDefault(r => r.Kind == RefKind.LocalBranch && r.Name == branch);
-        if (s.Upstream is { } up && local?.UpstreamGone != true)
-        {
-            var remote = Remotes.Select(r => r.Name).OrderByDescending(n => n.Length).FirstOrDefault(n => up.StartsWith(n + "/")) ?? DefaultRemote;
-            options = new PushOptions(remote, branch, up.Length > remote.Length ? up[(remote.Length + 1)..] : branch, SetUpstream: false, ForceWithLease: force);
-        }
-        else
-        {
-            // 처음 올리기: 원격과 이름을 고르고 추적 연결
-            var sheet = new Sheet("처음 푸시")
-            {
-                Message = $"{branch} 브랜치를 원격에 올리고 연결함. 다음부터는 푸시만 누르면 됨",
-                PrimaryText = "푸시",
-            };
-            var choices = new List<(RadioButton Button, string Name)>();
-            if (Remotes.Count > 1)
-                foreach (var rm in Remotes)
-                    choices.Add((sheet.Choice(rm.Name, rm.PushUrl, rm.Name == DefaultRemote, "remote"), rm.Name));
-            var name = sheet.Field("원격 브랜치 이름", branch);
-            string? chosenRemote = null, chosenName = null;
-            sheet.OnConfirm = () =>
-            {
-                var n = name.Text.Trim();
-                if (n.Length == 0) return Task.FromResult<string?>("이름을 써야 함");
-                chosenRemote = choices.FirstOrDefault(c => c.Button.IsChecked == true).Name ?? DefaultRemote;
-                chosenName = n;
-                return Task.FromResult<string?>(null);
-            };
-            if (!await Main.ShowSheetAsync(sheet)) return;
-            options = new PushOptions(chosenRemote!, branch, chosenName, SetUpstream: true, ForceWithLease: force);
-        }
-
-        var r = await RunRemoteAsync(force ? "강제 푸시" : "푸시", p => Repo.PushAsync(options, p));
-        await RefreshAsync(full: true);
-        if (r.Ok)
-        {
-            bool nothing = r.Message.Contains("Everything up-to-date");
-            Main.ShowToast(nothing ? "올릴 커밋이 없음" : force ? "강제 푸시함" : "푸시함", nothing ? null : $"{options.Remote}/{options.RemoteBranch ?? options.LocalBranch}", ToastKind.Success);
-        }
-        else if (r.Message.Contains("[rejected]") || r.Message.Contains("non-fast-forward") || r.Message.Contains("fetch first"))
-            Main.ShowGitError("푸시 거절됨", r, "풀 하기", () => _ = PullAsync());
-        else Main.ShowGitError("푸시 실패", r);
     }
 
     private async Task ForcePushAsync()
@@ -1340,9 +1311,17 @@ public partial class RepoView : UserControl, IDisposable
         Item("탐색기에서 열기", () => Ui.OpenFolder(Repo.Root));
         Item("터미널 열기", () => Ui.OpenTerminal(Repo.Root, Repo.Git.GitPath));
         if (WebUrl is { } web) Item("웹에서 열기", () => Ui.OpenUrl(web));
+        if (Host is { SupportsPullRequests: true } host)
+        {
+            menu.Items.Add(new Separator());
+            Item($"{host.PullRequestWord} 만들기… (Ctrl+Alt+P)", () => _ = CreatePullRequestAsync(), Status.Branch != null);
+            Item($"웹에서 {host.PullRequestWord} 목록", () => Ui.OpenUrl(host.PullRequestsUrl));
+            if (host.HasApi) Item($"{host.Name} 로그인…", () => _ = SignInAsync());
+        }
         menu.Items.Add(new Separator());
         Item("새 브랜치…", () => _ = NewBranchAsync(null, null));
         Item("원격 추가…", () => _ = AddRemoteAsync());
+        Item("푸시 미리보기… (Ctrl+Shift+K)", () => _ = PushAsync(preview: true), Status.Branch != null && _remoteBusy == 0);
         Item("강제 푸시…", () => _ = ForcePushAsync(), Status.HasUpstream && _remoteBusy == 0);
         menu.Items.Add(new Separator());
         Item("새로 읽기 (F5)", () => _ = RefreshAsync(full: true));
