@@ -601,7 +601,11 @@ public sealed class GitRepo
         return Write(args.ToArray());
     }
 
-    public Task<GitResult> StashApplyAsync(int index, bool pop) => Write("stash", pop ? "pop" : "apply", "--index", $"stash@{{{index}}}");
+    // restoreIndex: 스테이지 상태까지 되살림. 충돌로 안 되면 false 로 다시 (파일 내용만)
+    public Task<GitResult> StashApplyAsync(int index, bool pop, bool restoreIndex = true)
+        => restoreIndex
+            ? Write("stash", pop ? "pop" : "apply", "--index", $"stash@{{{index}}}")
+            : Write("stash", pop ? "pop" : "apply", $"stash@{{{index}}}");
 
     public Task<GitResult> StashDropAsync(int index) => Write("stash", "drop", $"stash@{{{index}}}");
 

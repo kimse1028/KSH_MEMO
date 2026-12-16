@@ -1,0 +1,588 @@
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using System.Windows.Shell;
+using System.Windows.Threading;
+using HinamizawaGit.Core;
+using HinamizawaGit.Services;
+using HinamizawaGit.Views;
+using Path = System.IO.Path;
+
+namespace HinamizawaGit;
+
+public enum ToastKind { Info, Success, Error }
+
+// 창 하나: 제목 줄(탭) + 저장소 화면 + 알림 + 시트
+public partial class MainWindow : Window
+{
+    public static MainWindow Current { get; private set; } = null!;
+
+    private readonly List<RepoView> _tabs = new();
+    private RepoView? _active;
+
+    public RepoView? ActiveRepo => _active;
+    public IReadOnlyList<RepoView> Tabs => _tabs;
+
+    public MainWindow()
+    {
+        Current = this;
+        InitializeComponent();
+
+        Title = $"{AppInfo.Name} {AppInfo.Version}";
+        AppNameRun.Text = AppInfo.Name;
+        VersionRun.Text = $"  v{AppInfo.Version}";
+        AppBadge.ToolTip = $"{AppInfo.Name} {AppInfo.Version}\n{AppInfo.BuildLine}\n{AppInfo.ExePath}"
+                           + (App.Git != null ? $"\ngit: {App.Git.GitPath}" : "\ngit 을 찾지 못함");
+
+        var s = AppSettings.Current;
+        if (s.WindowWidth is double w && s.WindowHeight is double h && s.WindowLeft is double l && s.WindowTop is double t && IsOnScreen(l, t))
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = l; Top = t; Width = Math.Max(MinWidth, w); Height = Math.Max(MinHeight, h);
+        }
+        else
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            var area = SystemParameters.WorkArea;
+            Width = Math.Min(Width, area.Width - 40);
+            Height = Math.Min(Height, area.Height - 40);
+        }
+        if (s.Maximized) WindowState = WindowState.Maximized;
+
+        ThemeManager.Changed += OnThemeChanged;
+        OnThemeChanged();
+        Welcome.OpenRequested += path => _ = OpenRepoAsync(path);
+        if (App.Git != null) App.Git.Executed += log => Dispatcher.BeginInvoke(() => LogView.Add(log));
+        SourceInitialized += (_, _) => RoundCorners();
+    }
+
+    private static bool IsOnScreen(double left, double top)
+    {
+        return left >= SystemParameters.VirtualScreenLeft - 50 && top >= SystemParameters.VirtualScreenTop - 10
+               && left < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 100
+               && top < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 60;
+    }
+
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        Window_StateChanged(this, EventArgs.Empty);
+        if (App.SnapshotDir is { } dir)
+        {
+            _ = Snapshot.RunAsync(this, dir);
+            return;
+        }
+
+        var s = AppSettings.Current;
+        var paths = s.OpenTabs.Where(Directory.Exists).ToList();
+        if (App.StartPath != null && !paths.Contains(App.StartPath, StringComparer.OrdinalIgnoreCase)) paths.Add(App.StartPath);
+        foreach (var p in paths) await OpenRepoAsync(p, activate: false, remember: false);
+        if (_tabs.Count > 0)
+        {
+            var start = App.StartPath != null
+                ? _tabs.FirstOrDefault(t => string.Equals(t.Repo.Root, Path.GetFullPath(App.StartPath), StringComparison.OrdinalIgnoreCase))
+                : null;
+            Activate(start ?? _tabs[Math.Clamp(s.ActiveTab, 0, _tabs.Count - 1)]);
+        }
+        else ShowWelcome();
+    }
+
+    // ===================== 탭 =====================
+
+    public async Task<RepoView?> OpenRepoAsync(string path, bool activate = true, bool remember = true)
+    {
+        if (App.Git == null)
+        {
+            ShowWelcome();
+            ShowError("git 을 찾지 못함", "Git for Windows 를 설치한 뒤 다시 열어야 함");
+            return null;
+        }
+        string full;
+        try { full = Path.GetFullPath(path); }
+        catch { full = path; }
+
+        var existing = _tabs.FirstOrDefault(t => string.Equals(t.Repo.Root, full.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)
+                                                 || full.StartsWith(t.Repo.Root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            if (activate) Activate(existing);
+            return existing;
+        }
+
+        var repo = await GitRepo.OpenAsync(App.Git, full);
+        if (repo == null)
+        {
+            if (remember) await OfferInitAsync(full);
+            return null;
+        }
+        repo.DeleteFile = Ui.SendToRecycleBin;
+
+        existing = _tabs.FirstOrDefault(t => string.Equals(t.Repo.Root, repo.Root, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            if (activate) Activate(existing);
+            return existing;
+        }
+
+        var view = new RepoView(repo) { Visibility = Visibility.Collapsed };
+        _tabs.Add(view);
+        TabHost.Children.Add(view);
+        AppSettings.Current.Touch(repo.Root);
+        SaveTabs();
+        BuildTabs();
+        if (activate) Activate(view);
+        return view;
+    }
+
+    private async Task OfferInitAsync(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            ShowError("폴더가 없음", path);
+            return;
+        }
+        var sheet = new Sheet("Git 저장소가 아님")
+        {
+            Message = $"{path}\n\n이 폴더에 새 저장소를 만들까?",
+            PrimaryText = "새 저장소 만들기",
+        };
+        sheet.OnConfirm = async () =>
+        {
+            var r = await GitRepo.InitAsync(App.Git!, path);
+            return r.Ok ? null : Ui.Explain(r.Message);
+        };
+        if (await ShowSheetAsync(sheet)) await OpenRepoAsync(path);
+    }
+
+    public void Activate(RepoView view)
+    {
+        _active = view;
+        Welcome.Visibility = Visibility.Collapsed;
+        foreach (var t in _tabs) t.Visibility = t == view ? Visibility.Visible : Visibility.Collapsed;
+        BuildTabs();
+        Title = $"{view.Repo.Name} · {AppInfo.Name}";
+        _ = view.RefreshAsync(full: true);
+        AppSettings.Current.ActiveTab = _tabs.IndexOf(view);
+    }
+
+    public void ShowWelcome()
+    {
+        _active = null;
+        foreach (var t in _tabs) t.Visibility = Visibility.Collapsed;
+        Welcome.Visibility = Visibility.Visible;
+        Welcome.Refresh();
+        BuildTabs();
+        Title = $"{AppInfo.Name} {AppInfo.Version}";
+    }
+
+    public void CloseTab(RepoView view)
+    {
+        int index = _tabs.IndexOf(view);
+        if (index < 0) return;
+        view.Dispose();
+        _tabs.RemoveAt(index);
+        TabHost.Children.Remove(view);
+        SaveTabs();
+        if (_active == view)
+        {
+            if (_tabs.Count > 0) Activate(_tabs[Math.Min(index, _tabs.Count - 1)]);
+            else ShowWelcome();
+        }
+        else BuildTabs();
+    }
+
+    private void SaveTabs()
+    {
+        AppSettings.Current.OpenTabs = _tabs.Select(t => t.Repo.Root).ToList();
+        AppSettings.Save();
+    }
+
+    // 탭 하나: [이름 ×]. 고른 탭은 본문과 같은 바탕색 카드로 떠 보임
+    private void BuildTabs()
+    {
+        TabStrip.Children.Clear();
+        foreach (var view in _tabs)
+        {
+            bool active = view == _active;
+            var name = new TextBlock
+            {
+                Text = view.Repo.Name, FontSize = 12, VerticalAlignment = VerticalAlignment.Center,
+                FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal, MaxWidth = 180, TextTrimming = TextTrimming.CharacterEllipsis,
+            };
+            name.SetResourceReference(TextBlock.ForegroundProperty, active ? "TextBrush" : "SecondaryBrush");
+
+            var close = new Button { Content = "", FontSize = 9, Width = 18, Height = 18, Margin = new Thickness(6, 0, -4, 0), ToolTip = "탭 닫기 (Ctrl+W)" };
+            close.SetResourceReference(FrameworkElement.StyleProperty, "IconButton");
+            close.Opacity = active ? 1 : 0;
+            close.Click += (_, _) => CloseTab(view);
+
+            var dot = new Ellipse { Width = 6, Height = 6, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = view.HasChanges ? Visibility.Visible : Visibility.Collapsed };
+            dot.SetResourceReference(Shape.FillProperty, "ProgressBrush");
+
+            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            content.Children.Add(dot);
+            content.Children.Add(name);
+            content.Children.Add(close);
+
+            var tab = new Border
+            {
+                Child = content, Height = 28, Padding = new Thickness(12, 0, 8, 0), CornerRadius = new CornerRadius(8),
+                Margin = new Thickness(0, 0, 4, 0), Cursor = Cursors.Hand, ToolTip = view.Repo.Root,
+            };
+            ToolTipService.SetInitialShowDelay(tab, 700);
+            WindowChrome.SetIsHitTestVisibleInChrome(tab, true);
+            if (active)
+            {
+                tab.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+                tab.Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 1, Direction = 270, Opacity = ThemeManager.IsDark ? 0.3 : 0.1, Color = Colors.Black };
+            }
+            else tab.Background = Brushes.Transparent;
+            tab.MouseEnter += (_, _) => { close.Opacity = 1; if (!active) tab.SetResourceReference(Border.BackgroundProperty, "HoverBrush"); };
+            tab.MouseLeave += (_, _) => { close.Opacity = active ? 1 : 0; if (!active) tab.Background = Brushes.Transparent; };
+            tab.MouseLeftButtonUp += (_, e) => { if (e.OriginalSource is not Button) Activate(view); };
+            tab.MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle) CloseTab(view); };
+            TabStrip.Children.Add(tab);
+        }
+        NewTabButton.Foreground = null;
+        if (_active == null && _tabs.Count > 0) NewTabButton.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
+    }
+
+    public void RefreshTabs() => BuildTabs();
+
+    // 두 번째 실행에서 넘어온 폴더: 창을 앞으로 + 그 저장소 열기
+    public void BringForward(string? path)
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Show();
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path)) _ = OpenRepoAsync(path);
+    }
+
+    private void NewTab_Click(object sender, RoutedEventArgs e) => ShowWelcome();
+
+    // ===================== 창 =====================
+
+    private void Window_StateChanged(object? sender, EventArgs e)
+    {
+        // 최대화하면 테두리 두께만큼 화면 밖으로 넘침 -> 그만큼 안쪽 여백
+        Root.Margin = WindowState == WindowState.Maximized ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
+        MaximizeButton.Content = WindowState == WindowState.Maximized ? "" : "";
+        MaximizeButton.ToolTip = WindowState == WindowState.Maximized ? "이전 크기로" : "최대화";
+    }
+
+    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+
+    private void Maximize_Click(object sender, RoutedEventArgs e)
+        => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        var s = AppSettings.Current;
+        s.Maximized = WindowState == WindowState.Maximized;
+        var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+        if (!bounds.IsEmpty)
+        {
+            s.WindowLeft = bounds.Left; s.WindowTop = bounds.Top; s.WindowWidth = bounds.Width; s.WindowHeight = bounds.Height;
+        }
+        SaveTabs();
+        foreach (var t in _tabs) t.Dispose();
+    }
+
+    private void Window_Activated(object? sender, EventArgs e)
+    {
+        if (App.SnapshotDir != null) return;
+        _ = _active?.RefreshAsync(full: false);
+    }
+
+    // Windows 11: 창 모서리 둥글게 (테두리 없는 창은 직접 요청해야 함)
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    private void RoundCorners()
+    {
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            int round = 2;   // DWMWCP_ROUND
+            DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));
+        }
+        catch
+        {
+            // Windows 10 이하는 그냥 각진 모서리
+        }
+    }
+
+    private void OnThemeChanged()
+    {
+        try
+        {
+            Icon = BitmapFrame.Create(ThemeManager.IconUri(ThemeManager.Current), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        }
+        catch
+        {
+        }
+        BuildTabs();
+    }
+
+    // 폴더를 창에 끌어다 놓으면 열기
+    private void Window_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void Window_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] items) return;
+        foreach (var item in items)
+        {
+            var dir = Directory.Exists(item) ? item : Path.GetDirectoryName(item);
+            if (dir != null) await OpenRepoAsync(dir);
+        }
+    }
+
+    // ===================== 단축키 =====================
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (SheetLayer.Visibility == Visibility.Visible)
+        {
+            if (e.Key == Key.Escape) { _sheetCancel?.Invoke(); e.Handled = true; }
+            else if (e.Key == Key.Enter && _sheet != null && (!_sheet.IsMultilineFocused || Keyboard.Modifiers == ModifierKeys.Control))
+            {
+                _ = _sheetConfirm?.Invoke();
+                e.Handled = true;
+            }
+            return;
+        }
+
+        var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        if (ctrl && e.Key == Key.T) { ShowWelcome(); e.Handled = true; }
+        else if (ctrl && e.Key == Key.O) { Welcome.BrowseAndOpen(); e.Handled = true; }
+        else if (ctrl && e.Key == Key.W && _active != null) { CloseTab(_active); e.Handled = true; }
+        else if (ctrl && e.Key == Key.Tab && _tabs.Count > 0)
+        {
+            int i = _active == null ? -1 : _tabs.IndexOf(_active);
+            i = shift ? (i <= 0 ? _tabs.Count - 1 : i - 1) : (i + 1) % _tabs.Count;
+            Activate(_tabs[i]);
+            e.Handled = true;
+        }
+        else if (ctrl && e.Key == Key.OemComma) { ShowSettings(); e.Handled = true; }
+        else if (ctrl && !shift && e.Key == Key.L) { ToggleLog(); e.Handled = true; }
+        else if (_active != null && _active.HandleKey(e)) e.Handled = true;
+    }
+
+    // ===================== 기록 =====================
+
+    private void Log_Click(object sender, RoutedEventArgs e) => ToggleLog();
+
+    public void ToggleLog()
+    {
+        LogView.Visibility = LogView.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        if (LogView.Visibility == Visibility.Visible) LogView.ScrollToEnd();
+    }
+
+    // ===================== 알림 =====================
+
+    public void ShowToast(string title, string? detail = null, ToastKind kind = ToastKind.Info,
+        string? actionText = null, Action? action = null, string? fullText = null)
+    {
+        var icon = new TextBlock
+        {
+            Text = kind switch { ToastKind.Success => "", ToastKind.Error => "", _ => "" },
+            FontSize = 14, Margin = new Thickness(0, 1, 12, 0), VerticalAlignment = VerticalAlignment.Top,
+        };
+        icon.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
+        icon.SetResourceReference(TextBlock.ForegroundProperty, kind switch { ToastKind.Success => "DoneBrush", ToastKind.Error => "DangerBrush", _ => "AccentBrush" });
+
+        var text = new StackPanel();
+        var t = new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        t.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        text.Children.Add(t);
+        if (!string.IsNullOrWhiteSpace(detail))
+        {
+            var d = new TextBlock { Text = detail, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0), MaxHeight = 54, TextTrimming = TextTrimming.CharacterEllipsis };
+            d.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
+            text.Children.Add(d);
+        }
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-8, 6, 0, -4) };
+        Border? card = null;
+        void AddAction(string label, Action act)
+        {
+            var b = new Button { Content = label };
+            b.SetResourceReference(FrameworkElement.StyleProperty, "TextButton");
+            b.Click += (_, _) => { Dismiss(card!); act(); };
+            actions.Children.Add(b);
+        }
+        if (actionText != null && action != null) AddAction(actionText, action);
+        if (fullText != null) AddAction("자세히", () => ShowDetail(title, fullText));
+        if (actions.Children.Count > 0) text.Children.Add(actions);
+
+        var close = new Button { Content = "", FontSize = 9, Width = 22, Height = 22, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8, -2, -6, 0) };
+        close.SetResourceReference(FrameworkElement.StyleProperty, "IconButton");
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(icon);
+        Grid.SetColumn(text, 1);
+        grid.Children.Add(text);
+        Grid.SetColumn(close, 2);
+        grid.Children.Add(close);
+
+        card = new Border
+        {
+            Child = grid, CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 10, 0, 0),
+            BorderThickness = new Thickness(1), Opacity = 0, RenderTransform = new TranslateTransform(0, 8),
+            Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Direction = 270, Opacity = ThemeManager.IsDark ? 0.4 : 0.14, Color = Colors.Black },
+        };
+        card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+        card.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        close.Click += (_, _) => Dismiss(card);
+
+        while (ToastLayer.Children.Count >= 4) ToastLayer.Children.RemoveAt(0);
+        ToastLayer.Children.Add(card);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        card.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+        ((TranslateTransform)card.RenderTransform).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease });
+
+        var life = kind == ToastKind.Error ? 12 : 4.5;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(life) };
+        timer.Tick += (_, _) =>
+        {
+            if (card.IsMouseOver) return;   // 읽는 중이면 기다림
+            timer.Stop();
+            Dismiss(card);
+        };
+        timer.Start();
+    }
+
+    private void Dismiss(Border card)
+    {
+        if (!ToastLayer.Children.Contains(card)) return;
+        var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160));
+        fade.Completed += (_, _) => ToastLayer.Children.Remove(card);
+        card.BeginAnimation(OpacityProperty, fade);
+    }
+
+    public void ShowError(string title, string? message, string? full = null)
+        => ShowToast(title, message, ToastKind.Error, fullText: full);
+
+    // git 실패 결과를 알림으로: 쉬운 설명 + 원문은 "자세히"
+    public void ShowGitError(string title, GitResult r, string? actionText = null, Action? action = null)
+        => ShowToast(title, Ui.Explain(r.Message), ToastKind.Error, actionText, action, $"$ {r.CommandLine}\n\n{r.Message}");
+
+    public void ShowDetail(string title, string text)
+    {
+        var sheet = new Sheet(title) { PrimaryText = "닫기", CancelText = null, Width = 620 };
+        sheet.Mono(text, 380);
+        var copy = new Button { Content = "원문 복사", HorizontalAlignment = HorizontalAlignment.Left };
+        copy.SetResourceReference(FrameworkElement.StyleProperty, "TextButton");
+        copy.Click += (_, _) => { try { Clipboard.SetText(text); copy.Content = "복사함"; } catch { } };
+        sheet.Add(copy, 0);
+        _ = ShowSheetAsync(sheet);
+    }
+
+    // ===================== 시트 =====================
+
+    private Sheet? _sheet;
+    private Func<Task>? _sheetConfirm;
+    private Action? _sheetCancel;
+
+    public Task<bool> ShowSheetAsync(Sheet sheet)
+    {
+        _sheetCancel?.Invoke();   // 떠 있던 시트는 취소로 닫음
+        var tcs = new TaskCompletionSource<bool>();
+        _sheet = sheet;
+        bool done = false;
+
+        void Close(bool result)
+        {
+            if (done) return;
+            done = true;
+            if (_sheet == sheet)
+            {
+                _sheet = null;
+                _sheetConfirm = null;
+                _sheetCancel = null;
+                var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(120));
+                fade.Completed += (_, _) =>
+                {
+                    if (_sheet == null)
+                    {
+                        SheetLayer.Visibility = Visibility.Collapsed;
+                        SheetPresenter.Content = null;
+                    }
+                };
+                SheetLayer.BeginAnimation(OpacityProperty, fade);
+                _active?.FocusMain();
+            }
+            tcs.TrySetResult(result);
+        }
+
+        async Task Confirm()
+        {
+            if (done) return;
+            if (sheet.OnConfirm != null)
+            {
+                sheet.SetBusy(true, "진행 중…");
+                string? error;
+                try { error = await sheet.OnConfirm(); }
+                catch (Exception ex) { error = ex is GitException ge ? Ui.Explain(ge.Result.Message) : ex.Message; }
+                sheet.SetBusy(false);
+                if (error != null)
+                {
+                    sheet.ShowError(error);
+                    return;
+                }
+            }
+            Close(true);
+        }
+
+        _sheetConfirm = Confirm;
+        _sheetCancel = () => Close(false);
+        var card = sheet.Build(Confirm, () => Close(false));
+        SheetPresenter.Content = card;
+        SheetLayer.Visibility = Visibility.Visible;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        SheetLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)));
+        if (card.RenderTransform is ScaleTransform scale)
+        {
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
+        }
+        return tcs.Task;
+    }
+
+    private void Scrim_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => _sheetCancel?.Invoke();
+
+    public bool IsSheetOpen => SheetLayer.Visibility == Visibility.Visible && _sheet != null;
+    public void CancelSheetForTest() => _sheetCancel?.Invoke();
+
+    // ===================== 설정 =====================
+
+    private void Settings_Click(object sender, RoutedEventArgs e) => ShowSettings();
+
+    public void ShowSettings()
+    {
+        var sheet = new Sheet("설정") { Message = "고르면 바로 바뀜", PrimaryText = "닫기", CancelText = null, Width = 560 };
+        sheet.Add(new SettingsContent(), 0);
+        _ = ShowSheetAsync(sheet);
+    }
+}

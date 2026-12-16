@@ -1,0 +1,357 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using HinamizawaGit.Core;
+using HinamizawaGit.Services;
+
+namespace HinamizawaGit.Views;
+
+public enum RefChipKind { Head, Local, Remote, Tag }
+
+public sealed class RefChip
+{
+    public required string Text { get; init; }
+    public required RefChipKind Kind { get; init; }
+    public string Tip { get; init; } = "";
+    public string Glyph => Kind == RefChipKind.Tag ? "" : Kind == RefChipKind.Remote ? "" : "";
+}
+
+public sealed class CommitRow
+{
+    public required CommitInfo Commit { get; init; }
+    public required GraphRow Graph { get; init; }
+    public List<RefChip> Refs { get; init; } = new();
+    public string Subject { get; init; } = "";
+    public string Author => Commit.IsWorking ? "" : Commit.Author;
+    public string When => Commit.IsWorking ? "" : Ui.When(Commit.Time);
+    public string FullTime => Commit.IsWorking ? "" : Ui.FullTime(Commit.Time);
+    public string ShortSha => Commit.IsWorking ? "" : Commit.ShortSha;
+    public bool IsHead { get; init; }
+    public bool IsWorking => Commit.IsWorking;
+    public bool IsMerge => Commit.IsMerge;
+    public GridLength GraphLength { get; set; }
+}
+
+public partial class HistoryView : UserControl
+{
+    private RepoView _owner = null!;
+    private List<CommitRow> _rows = new();
+    private string? _detailSha;          // 지금 아래에 보여주는 커밋 (또는 스태시 해시)
+    private StashInfo? _stash;           // 스태시를 보는 중이면
+    private CommitDetail? _detail;
+    private bool _loadingMore;
+
+    public HistoryView()
+    {
+        InitializeComponent();
+        ThemeManager.Changed += () => Commits.Items.Refresh();   // 그래프 색 다시 그리기
+    }
+
+    public void Attach(RepoView owner) => _owner = owner;
+
+    private GitRepo Repo => _owner.Repo;
+
+    // ===================== 목록 =====================
+
+    public void Update(List<CommitInfo> commits, List<GitRef> refs, RepoStatus status, bool reachedLimit)
+    {
+        var list = new List<CommitInfo>(commits.Count + 1);
+        // 커밋 안 한 변경이 있으면 맨 위에 한 줄 (HEAD 위에 점선 점)
+        if (!status.IsClean && status.HeadSha != null)
+        {
+            list.Add(new CommitInfo
+            {
+                Sha = CommitInfo.WorkingSha, Parents = new[] { status.HeadSha }, Author = "", Email = "",
+                Time = DateTimeOffset.Now, Subject = $"커밋 안 한 변경 · 파일 {status.TotalChanges}개",
+            });
+        }
+        list.AddRange(commits);
+        var graph = GraphBuilder.Build(list);
+
+        // 커밋별 꼬리표
+        var chips = new Dictionary<string, List<RefChip>>();
+        void AddChip(string sha, RefChip chip)
+        {
+            if (!chips.TryGetValue(sha, out var l)) chips[sha] = l = new List<RefChip>();
+            l.Add(chip);
+        }
+        foreach (var r in refs.Where(r => r.Kind == RefKind.LocalBranch).OrderByDescending(r => r.IsHead))
+            AddChip(r.Target, new RefChip
+            {
+                Text = r.Name, Kind = r.IsHead ? RefChipKind.Head : RefChipKind.Local,
+                Tip = r.IsHead ? $"{r.Name} (지금 브랜치)" : r.Name,
+            });
+        foreach (var r in refs.Where(r => r.Kind == RefKind.RemoteBranch))
+        {
+            // 같은 커밋에 같은 이름의 내 브랜치가 있으면 원격 꼬리표는 짧게 합침 (main + origin/main -> main 옆에 origin)
+            AddChip(r.Target, new RefChip { Text = r.Name, Kind = RefChipKind.Remote, Tip = $"원격 {r.Name}" });
+        }
+        foreach (var r in refs.Where(r => r.Kind == RefKind.Tag))
+            AddChip(r.Target, new RefChip { Text = r.Name, Kind = RefChipKind.Tag, Tip = $"태그 {r.Name}" + (r.Subject.Length > 0 ? $"\n{r.Subject}" : "") });
+
+        int maxWidth = Math.Min(graph.Count == 0 ? 1 : graph.Max(g => g.Width), 18);
+        var length = new GridLength(GraphCell.LeftPad + maxWidth * GraphCell.LaneWidth + 6);
+        string? head = status.HeadSha;
+        var rows = new List<CommitRow>(list.Count);
+        for (int i = 0; i < list.Count; i++)
+        {
+            var c = list[i];
+            rows.Add(new CommitRow
+            {
+                Commit = c, Graph = graph[i], Subject = c.Subject,
+                Refs = chips.TryGetValue(c.Sha, out var cl) ? cl : new List<RefChip>(),
+                IsHead = c.Sha == head && status.IsClean, GraphLength = length,
+            });
+        }
+
+        var keep = (Commits.SelectedItem as CommitRow)?.Commit.Sha;
+        _rows = rows;
+        _loadingMore = false;
+        ApplyFilter(keep);
+        CountText.Text = commits.Count == 0 ? "" : reachedLimit ? $"커밋 {commits.Count:N0}개 (아래로 내리면 더)" : $"커밋 {commits.Count:N0}개";
+        NoCommits.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        NoCommitsText.Text = status.IsUnborn ? "아직 커밋이 없음. 변경사항에서 첫 커밋을 만들면 여기 보임" : "커밋이 없음";
+    }
+
+    private void ApplyFilter(string? keepSha)
+    {
+        var q = SearchBox.Text.Trim();
+        List<CommitRow> shown;
+        if (q.Length == 0) shown = _rows;
+        else
+        {
+            shown = _rows.Where(r => !r.IsWorking && (
+                r.Commit.Subject.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || r.Commit.Author.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || r.Commit.Email.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || r.Commit.Sha.StartsWith(q, StringComparison.OrdinalIgnoreCase)
+                || r.Refs.Any(c => c.Text.Contains(q, StringComparison.OrdinalIgnoreCase)))).ToList();
+        }
+        // 찾는 중엔 그래프가 끊겨 보이니 숨김
+        var hidden = new GridLength(8);
+        foreach (var r in _rows) r.GraphLength = q.Length == 0 ? r.GraphLength.Value > 8 ? r.GraphLength : RestoreLength() : hidden;
+        Commits.ItemsSource = shown;
+        if (keepSha != null)
+        {
+            var again = shown.FirstOrDefault(r => r.Commit.Sha == keepSha);
+            if (again != null) Commits.SelectedItem = again;
+        }
+        if (q.Length > 0) CountText.Text = $"찾은 커밋 {shown.Count:N0}개";
+    }
+
+    private GridLength RestoreLength()
+    {
+        int maxWidth = Math.Min(_rows.Count == 0 ? 1 : _rows.Max(r => r.Graph.Width), 18);
+        return new GridLength(GraphCell.LeftPad + maxWidth * GraphCell.LaneWidth + 6);
+    }
+
+    private void Search_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter((Commits.SelectedItem as CommitRow)?.Commit.Sha);
+
+    private void Search_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            SearchBox.Text = "";
+            Commits.Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Down || e.Key == Key.Enter)
+        {
+            if (Commits.Items.Count > 0 && Commits.SelectedIndex < 0) Commits.SelectedIndex = 0;
+            (Commits.ItemContainerGenerator.ContainerFromIndex(Math.Max(0, Commits.SelectedIndex)) as ListBoxItem)?.Focus();
+            e.Handled = true;
+        }
+    }
+
+    public void FocusSearch()
+    {
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
+    private async void Commits_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (_loadingMore || SearchBox.Text.Length > 0) return;
+        if (e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 20 && _owner.CanLoadMore)
+        {
+            _loadingMore = true;
+            await _owner.LoadMoreAsync();
+        }
+    }
+
+    // 브랜치/태그를 누르면 그 커밋으로
+    public bool SelectCommit(string sha)
+    {
+        if (SearchBox.Text.Length > 0) SearchBox.Text = "";
+        var row = _rows.FirstOrDefault(r => r.Commit.Sha == sha);
+        if (row == null) return false;
+        Commits.SelectedItem = row;
+        Commits.ScrollIntoView(row);
+        return true;
+    }
+
+    public CommitRow? SelectedRow => Commits.SelectedItem as CommitRow;
+
+    // ===================== 아래 내용 =====================
+
+    private async void Commits_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Commits.SelectedItem is not CommitRow row) return;
+        if (row.IsWorking)
+        {
+            ShowNothing("커밋 안 한 변경은 '변경사항'에서 봄 (두 번 누르면 이동)");
+            return;
+        }
+        _stash = null;
+        await ShowCommitAsync(row.Commit.Sha);
+    }
+
+    private void Commits_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (Commits.SelectedItem is CommitRow { IsWorking: true }) _owner.ShowChanges();
+    }
+
+    private void ShowNothing(string text)
+    {
+        _detailSha = null;
+        _detail = null;
+        DetailSubject.Text = DetailBody.Text = DetailMeta.Text = FilesHeader.Text = "";
+        Files.ItemsSource = null;
+        DetailEmpty.Text = text;
+        DetailEmpty.Visibility = Visibility.Visible;
+        Diff.Clear();
+    }
+
+    private async Task ShowCommitAsync(string sha)
+    {
+        _detailSha = sha;
+        try
+        {
+            var detail = await Repo.GetCommitDetailAsync(sha);
+            if (_detailSha != sha) return;
+            _detail = detail;
+            DetailEmpty.Visibility = Visibility.Collapsed;
+            DetailSubject.Text = detail.Subject;
+            DetailBody.Text = detail.Body;
+            DetailBody.Visibility = detail.Body.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var meta = $"{detail.Author}  ·  {Ui.FullTime(detail.AuthorTime)}\n커밋 {detail.Sha[..Math.Min(10, detail.Sha.Length)]}";
+            if (detail.Parents.Length > 0) meta += "   부모 " + string.Join(", ", detail.Parents.Select(p => p[..Math.Min(7, p.Length)]));
+            if (detail.Committer != detail.Author) meta += $"\n커밋한 사람 {detail.Committer}";
+            DetailMeta.Text = meta;
+            DetailMeta.ToolTip = $"{detail.Author} <{detail.AuthorEmail}>\n{detail.Sha}";
+            ShowFiles(detail.Files, detail.Parents.Length > 1 ? "첫 번째 부모와 비교" : null);
+        }
+        catch (Exception ex)
+        {
+            ShowNothing("커밋을 읽지 못함: " + ex.Message);
+        }
+    }
+
+    public async Task ShowStashAsync(StashInfo stash)
+    {
+        Commits.UnselectAll();
+        _stash = stash;
+        _detailSha = stash.Sha;
+        try
+        {
+            var files = await Repo.GetStashFilesAsync(stash);
+            if (_detailSha != stash.Sha) return;
+            _detail = null;
+            DetailEmpty.Visibility = Visibility.Collapsed;
+            DetailSubject.Text = stash.Message;
+            DetailBody.Text = "";
+            DetailBody.Visibility = Visibility.Collapsed;
+            DetailMeta.Text = $"스태시 {stash.Name}" + (stash.Branch != null ? $"  ·  {stash.Branch} 에서" : "") + $"  ·  {Ui.FullTime(stash.Time)}";
+            DetailMeta.ToolTip = stash.Sha;
+            ShowFiles(files, null);
+        }
+        catch (Exception ex)
+        {
+            ShowNothing("스태시를 읽지 못함: " + ex.Message);
+        }
+    }
+
+    private void ShowFiles(List<FileChange> files, string? note)
+    {
+        FilesHeader.Text = $"파일 {files.Count}개" + (note != null ? $" · {note}" : "");
+        var rows = files.Select(f => new FileRow { Change = f }).ToList();
+        Files.ItemsSource = rows;
+        if (rows.Count > 0) Files.SelectedIndex = 0;
+        else Diff.Clear("바뀐 파일이 없음");
+    }
+
+    private async void Files_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Files.SelectedItem is not FileRow row) return;
+        var sha = _detailSha;
+        try
+        {
+            FileDiff? diff = _stash != null
+                ? await Repo.GetStashFileDiffAsync(_stash, row.Change)
+                : _detail != null ? await Repo.GetCommitFileDiffAsync(_detail.Sha, _detail.Parents.FirstOrDefault(), row.Change) : null;
+            if (sha != _detailSha || Files.SelectedItem != row) return;
+            if (diff == null) Diff.Clear();
+            else Diff.Show(diff, DiffMode.ReadOnly);
+        }
+        catch (Exception ex)
+        {
+            Diff.Clear("diff 를 읽지 못함: " + ex.Message);
+        }
+    }
+
+    private void Files_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        var menu = Files.ContextMenu!;
+        menu.Items.Clear();
+        if (Files.SelectedItem is not FileRow row) { e.Handled = true; return; }
+        var full = Path.Combine(Repo.Root, row.Change.Path);
+        void Item(string header, Action action)
+        {
+            var mi = new MenuItem { Header = header };
+            mi.Click += (_, _) => action();
+            menu.Items.Add(mi);
+        }
+        Item("파일 열기 (지금 작업 폴더)", () => Ui.OpenFile(full));
+        Item("탐색기에서 보기", () => Ui.RevealFile(full));
+        Item("경로 복사", () => { try { Clipboard.SetText(row.Change.Path); } catch { } });
+    }
+
+    // ===================== 오른쪽 클릭 =====================
+
+    private void Commits_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        var menu = Commits.ContextMenu!;
+        menu.Items.Clear();
+        if (Commits.SelectedItem is not CommitRow row || row.IsWorking)
+        {
+            e.Handled = true;
+            return;
+        }
+        var c = row.Commit;
+        void Item(string header, Action action, bool enabled = true)
+        {
+            var mi = new MenuItem { Header = header, IsEnabled = enabled };
+            mi.Click += (_, _) => action();
+            menu.Items.Add(mi);
+        }
+        bool hasBranch = _owner.Status.Branch != null;
+        Item("이 커밋 체크아웃 (브랜치 밖으로)", () => _ = _owner.CheckoutCommitAsync(c));
+        Item("여기서 새 브랜치…", () => _ = _owner.NewBranchAsync(c.Sha, c.ShortSha));
+        Item("태그 붙이기…", () => _ = _owner.NewTagAsync(c));
+        menu.Items.Add(new Separator());
+        Item($"체리픽 ({_owner.Status.Branch ?? "HEAD"} 에 이 커밋 적용)", () => _ = _owner.CherryPickAsync(c), c.Sha != _owner.Status.HeadSha);
+        Item("되돌리는 커밋 만들기 (revert)", () => _ = _owner.RevertAsync(c));
+        Item($"{_owner.Status.Branch ?? "HEAD"} 을 여기로 리셋…", () => _ = _owner.ResetAsync(c), hasBranch || _owner.Status.IsDetached);
+        menu.Items.Add(new Separator());
+        Item("해시 복사", () => { try { Clipboard.SetText(c.Sha); } catch { } });
+        Item("메시지 복사", () => { try { Clipboard.SetText(_detail?.Sha == c.Sha ? _detail.Message : c.Subject); } catch { } });
+        if (_owner.WebUrl is { } web) Item("웹에서 보기", () => Ui.OpenUrl($"{web}/commit/{c.Sha}"));
+    }
+
+    public int RowCountForTest => _rows.Count;
+    public int ShownRowCountForTest => Commits.Items.Count;
+    public void SearchForTest(string q) => SearchBox.Text = q;
+    public int FileCountForTest => Files.Items.Count;
+    public DiffView DiffViewForTest => Diff;
+}

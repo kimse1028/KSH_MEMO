@@ -1,0 +1,447 @@
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using HinamizawaGit.Core;
+using HinamizawaGit.Services;
+using HinamizawaGit.Views;
+
+namespace HinamizawaGit;
+
+// 점검(스냅샷) 모드: 임시 저장소(브랜치·병합·태그·원격·스태시·변경)를 만들어 열고, 주요 화면을 PNG 로 저장하고,
+// 줄 단위 올리기 / 커밋 / 검색 / 페치·풀·푸시 / 충돌 병합과 그만두기 / 시트 열기를 실제로 돌려봄.
+// 실패하면 error.txt + 종료 코드 1, 성공하면 ok.txt + 종료 코드 0
+public static class Snapshot
+{
+    private static readonly UTF8Encoding Utf8 = new(false);
+
+    public static async Task RunAsync(MainWindow w, string dir)
+    {
+        try
+        {
+            if (App.Git == null) throw new InvalidOperationException("git 을 찾지 못함");
+            await Settle();
+            if (w.Title != $"{AppInfo.Name} {AppInfo.Version}") throw new InvalidOperationException($"창 제목이 다름: {w.Title}");
+            var shownTitle = string.Concat(w.AppTitle.Inlines.OfType<Run>().Select(r => r.Text));
+            if (shownTitle != $"{AppInfo.Name}  v{AppInfo.Version}") throw new InvalidOperationException($"왼쪽 위 이름/버전 표시가 다름: {shownTitle}");
+            w.ShowWelcome();
+            await Settle();
+            Save(w, dir, "01-welcome.png");
+
+            var root = Path.Combine(Path.GetTempPath(), "HinamizawaGitSnap_" + Guid.NewGuid().ToString("N")[..8]);
+            var repoDir = Path.Combine(root, "inspection-app");
+            await BuildRepoAsync(root, repoDir);
+
+            // ---------- 열기 ----------
+            var view = await w.OpenRepoAsync(repoDir) ?? throw new InvalidOperationException("저장소를 못 엶");
+            await view.RefreshAsync(full: true);
+            await view.FetchAsync(null);
+            await Settle();
+            var s = view.Status;
+            if (s.Branch != "main") throw new InvalidOperationException($"지금 브랜치가 main 이 아님: {s.Branch}");
+            if (s.Ahead != 1 || s.Behind != 1) throw new InvalidOperationException($"앞/뒤 커밋 수가 다름: ↑{s.Ahead} ↓{s.Behind}");
+            if (view.LocalBranchCountForTest != 3) throw new InvalidOperationException($"사이드바 브랜치 수가 다름: {view.LocalBranchCountForTest}");
+            if (view.StashCountForTest != 1) throw new InvalidOperationException($"스태시 수가 다름: {view.StashCountForTest}");
+            if (!s.Unstaged.Any(f => f.Path == "src/Inspection/Calibration.cs" && f.Kind == ChangeKind.Untracked))
+                throw new InvalidOperationException("새 파일이 변경 목록에 없음");
+            if (!s.Staged.Any(f => f.Path == "docs/사용법.md")) throw new InvalidOperationException("한글 파일 이름이 스테이지 목록에 없음");
+
+            // ---------- 변경사항: 줄 하나만 올리기 ----------
+            var changes = view.ChangesForTest;
+            view.ShowChanges();
+            changes.SelectForTest("src/Inspection/Recipe.cs", staged: false);
+            await Settle();
+            Save(w, dir, "02-changes.png");
+            var diff = changes.DiffViewForTest;
+            if (diff.RowCount < 6) throw new InvalidOperationException($"diff 줄이 너무 적음: {diff.RowCount}");
+            bool picked = false;
+            diff.SelectRowsForTest(r =>
+            {
+                if (picked || r.Kind != DiffLineKind.Added) return false;
+                picked = true;
+                return true;
+            });
+            if (!diff.IsSelectionBarShown) throw new InvalidOperationException("줄을 골라도 선택 막대가 안 뜸");
+            await diff.StageSelectedForTest();
+            await view.RefreshAsync(full: false);
+            await Settle();
+            s = view.Status;
+            if (!s.Staged.Any(f => f.Path == "src/Inspection/Recipe.cs") || !s.Unstaged.Any(f => f.Path == "src/Inspection/Recipe.cs"))
+                throw new InvalidOperationException("줄 하나만 올렸는데 파일이 스테이지/변경 양쪽에 없음");
+            changes.SelectForTest("src/Inspection/Recipe.cs", staged: true);
+            await Settle();
+            Save(w, dir, "03-staged-line.png");
+            var stagedText = (await view.Repo.Git.RunAsync(repoDir, "diff", "--cached", "--numstat", "--", "src/Inspection/Recipe.cs")).Output.Trim();
+            if (!stagedText.StartsWith("1\t0")) throw new InvalidOperationException($"스테이지된 줄 수가 다름: {stagedText}");
+
+            // ---------- 커밋 ----------
+            var before = view.Status.HeadSha;
+            changes.SetMessageForTest("레시피 기본값 수정", "줄 단위로 고른 것만 커밋");
+            if (!changes.CommitButtonTextForTest.StartsWith("커밋")) throw new InvalidOperationException($"커밋 버튼 글자: {changes.CommitButtonTextForTest}");
+            if (!await changes.CommitAsync()) throw new InvalidOperationException("커밋 실패");
+            await Settle();
+            if (view.Status.HeadSha == before) throw new InvalidOperationException("커밋했는데 HEAD 가 그대로");
+            var last = (await view.Repo.GetLogAsync(1, allBranches: false))[0];
+            if (last.Subject != "레시피 기본값 수정") throw new InvalidOperationException($"마지막 커밋 제목이 다름: {last.Subject}");
+            if (view.Status.Ahead != 2) throw new InvalidOperationException($"커밋 뒤 앞선 커밋 수가 다름: {view.Status.Ahead}");
+
+            // ---------- 히스토리 ----------
+            view.ShowHistory();
+            await Settle();
+            var history = view.HistoryForTest;
+            if (history.RowCountForTest < 12) throw new InvalidOperationException($"히스토리 줄 수가 적음: {history.RowCountForTest}");
+            var mergeSha = (await view.Repo.Git.RunAsync(repoDir, "log", "--merges", "-1", "--format=%H", "main")).Output.Trim();
+            if (!history.SelectCommit(mergeSha)) throw new InvalidOperationException("병합 커밋을 목록에서 못 찾음");
+            await Settle();
+            if (history.FileCountForTest == 0) throw new InvalidOperationException("병합 커밋의 파일 목록이 비어 있음");
+            Save(w, dir, "04-history.png");
+
+            history.SearchForTest("재시도");
+            await Settle();
+            if (history.ShownRowCountForTest is 0 || history.ShownRowCountForTest >= history.RowCountForTest)
+                throw new InvalidOperationException($"검색 결과 수가 이상함: {history.ShownRowCountForTest}/{history.RowCountForTest}");
+            Save(w, dir, "05-history-search.png");
+            history.SearchForTest("");
+
+            // ---------- 테마 ----------
+            ThemeManager.Apply("rika", dark: true);
+            await Settle();
+            Save(w, dir, "06-history-dark.png");
+            ThemeManager.Apply("mion", dark: false);
+            view.ShowChanges();
+            changes.SelectForTest("src/Inspection/Recipe.cs", staged: false);
+            await Settle();
+            Save(w, dir, "07-changes-mion.png");
+            ThemeManager.Apply("satoko", dark: true);
+            await Settle();
+            Save(w, dir, "08-changes-satoko-dark.png");
+            ThemeManager.Apply(ThemeManager.DefaultKey, dark: false);
+            await Settle();
+
+            // ---------- 풀 / 푸시 ----------
+            await view.PullAsync();
+            await Settle();
+            if (view.Status.Behind != 0) throw new InvalidOperationException($"풀 했는데 뒤처진 커밋이 남음: {view.Status.Behind}");
+            await view.PushAsync();
+            await Settle();
+            if (view.Status.Ahead != 0) throw new InvalidOperationException($"푸시 했는데 앞선 커밋이 남음: {view.Status.Ahead}");
+
+            // ---------- 시트 ----------
+            var sheetTask = view.NewBranchAsync(null, null);
+            await Settle();
+            if (!w.IsSheetOpen) throw new InvalidOperationException("새 브랜치 시트가 안 뜸");
+            Save(w, dir, "09-sheet-new-branch.png");
+            w.CancelSheetForTest();
+            await sheetTask;
+
+            // ---------- 충돌: 병합 -> 상태 띠 -> 그만두기 ----------
+            await Git(repoDir, "switch", "-q", "-c", "side");
+            Write(repoDir, "README.md", "# Inspection App (side)\n\n검사 프로그램\n");
+            await Commit(repoDir, "README 제목 바꿈 (side)", 0, 9);
+            await Git(repoDir, "switch", "-q", "main");
+            Write(repoDir, "README.md", "# Inspection App (main)\n\n검사 프로그램\n");
+            await Commit(repoDir, "README 제목 바꿈 (main)", 0, 10);
+            await view.RefreshAsync(full: true);
+            if (await view.MergeForTest("side")) throw new InvalidOperationException("충돌이 나야 하는데 병합이 됨");
+            await Settle();
+            s = view.Status;
+            if (s.State != RepoState.Merging || s.Conflicted.Count != 1) throw new InvalidOperationException($"충돌 상태가 다름: {s.State}, 충돌 {s.Conflicted.Count}");
+            if (!view.IsBannerShownForTest || view.BannerTitleForTest != "병합 중") throw new InvalidOperationException("병합 중 띠가 안 보임");
+            Save(w, dir, "10-conflict.png");
+            await view.AbortForTest();
+            await Settle();
+            if (view.Status.State != RepoState.Clean || view.IsBannerShownForTest) throw new InvalidOperationException("병합 그만두기 뒤에도 병합 중");
+
+            // ---------- 설정, 첫 화면(최근 목록) ----------
+            w.ShowSettings();
+            await Settle();
+            Save(w, dir, "11-settings.png");
+            w.CancelSheetForTest();
+            await Settle();
+            w.ShowWelcome();
+            await Settle();
+            Save(w, dir, "12-welcome-recent.png");
+
+            File.WriteAllText(Path.Combine(dir, "layout.txt"), Layout.ToString());
+            File.WriteAllText(Path.Combine(dir, "version.txt"), AppInfo.OneLine + " | git " + App.Git.GitPath);
+            File.WriteAllText(Path.Combine(dir, "ok.txt"), "ok");
+            foreach (var t in w.Tabs.ToList()) w.CloseTab(t);
+            TryDelete(root);
+            Application.Current.Shutdown(0);
+        }
+        catch (Exception ex)
+        {
+            Fail(ex);
+        }
+    }
+
+    // ---------- 예시 저장소 ----------
+    // main: 시작 -> 레시피 -> JSON(v0.1.0) -> README -> [feature/grab-retry 병합] -> PLC -> 로그 정리
+    // feature/spc-upload (원격에도 있음), 원격에 다른 사람 커밋 1개(뒤처짐), 내 커밋 1개(앞섬), 스태시 1개, 작업 중 변경
+    private static async Task BuildRepoAsync(string root, string repo)
+    {
+        Directory.CreateDirectory(repo);
+        await Git(repo, "init", "-q", "--initial-branch=main");
+        await Git(repo, "config", "user.name", "Dev Kim");
+        await Git(repo, "config", "user.email", "kim@example.com");
+        await Git(repo, "config", "core.autocrlf", "false");
+
+        Write(repo, "README.md", "# Inspection App\n\n검사 프로그램\n");
+        Write(repo, "src/Inspection/Recipe.cs", RecipeV1);
+        await Commit(repo, "프로젝트 시작", 20, 10);
+        Write(repo, "src/Inspection/Recipe.cs", RecipeV2);
+        await Commit(repo, "레시피 저장 구조 정리", 18, 14);
+        Write(repo, "src/Inspection/Export.cs", "namespace Inspection;\n\npublic static class Export\n{\n    public static string ToJson(Result r) => System.Text.Json.JsonSerializer.Serialize(r);\n}\n");
+        await Commit(repo, "검사 결과 JSON 내보내기", 15, 16);
+        await Git(repo, "tag", "-a", "v0.1.0", "-m", "첫 배포");
+
+        await Git(repo, "switch", "-q", "-c", "feature/grab-retry");
+        Write(repo, "src/Inspection/Grabber.cs", "namespace Inspection;\n\npublic sealed class Grabber\n{\n    public int Retry { get; set; } = 3;\n}\n");
+        await Commit(repo, "그랩 실패 시 재시도", 12, 11);
+        Write(repo, "src/Inspection/Grabber.cs", "namespace Inspection;\n\npublic sealed class Grabber\n{\n    public int Retry { get; set; } = 3;\n    public int RetryDelayMs { get; set; } = 200;\n}\n");
+        await Commit(repo, "재시도 간격 설정 추가", 10, 15);
+
+        await Git(repo, "switch", "-q", "main");
+        Write(repo, "docs/사용법.md", "# 사용법\n\n1. 레시피를 고름\n2. 검사 시작\n");
+        await Commit(repo, "README 사용법 추가", 11, 9);
+        await Git(repo, "merge", "-q", "--no-ff", "--no-commit", "feature/grab-retry");
+        await Commit(repo, "Merge branch 'feature/grab-retry'", 9, 17);
+
+        await Git(repo, "switch", "-q", "-c", "feature/spc-upload");
+        Write(repo, "src/Inspection/Spc.cs", "namespace Inspection;\n\npublic static class Spc\n{\n    public static void Upload(Result r) { }\n}\n");
+        await Commit(repo, "SPC 업로드 초안", 5, 13);
+        Write(repo, "src/Inspection/Spc.cs", "namespace Inspection;\n\npublic static class Spc\n{\n    public static void Upload(Result r, int retry = 2) { }\n}\n");
+        await Commit(repo, "업로드 재시도", 2, 18);
+
+        await Git(repo, "switch", "-q", "main");
+        Write(repo, "src/Inspection/Plc.cs", "namespace Inspection;\n\npublic static class Plc\n{\n    public static string Time => System.DateTime.Now.ToString(\"HH:mm:ss.fff\");\n}\n");
+        await Commit(repo, "PLC 시간 표시 수정", 6, 10);
+        Write(repo, "src/Inspection/Log.cs", "namespace Inspection;\n\npublic static class Log\n{\n    public static void Write(string text) => System.Console.WriteLine(text);\n}\n");
+        await Commit(repo, "로그 정리", 3, 16);
+
+        // 원격 (같은 PC 의 빈 저장소)
+        var bare = Path.Combine(root, "origin.git");
+        Directory.CreateDirectory(bare);
+        await Git(bare, "init", "-q", "--bare", "--initial-branch=main");
+        await Git(repo, "remote", "add", "origin", bare);
+        await Git(repo, "push", "-q", "-u", "origin", "main", "feature/spc-upload");
+        await Git(repo, "push", "-q", "origin", "v0.1.0");
+
+        // 다른 사람이 원격에 커밋 하나 (-> 내 쪽은 뒤처짐)
+        var other = Path.Combine(root, "other");
+        await Git(root, "clone", "-q", bare, other);
+        await Git(other, "config", "user.name", "Dev Lee");
+        await Git(other, "config", "user.email", "lee@example.com");
+        Write(other, "docs/설치.md", "# 설치\n\n설치 파일을 실행\n");
+        await Commit(other, "설치 문서 추가", 1, 11);
+        await Git(other, "push", "-q", "origin", "main");
+
+        // 내 커밋 하나 (-> 앞섬)
+        Write(repo, "src/Inspection/Threshold.cs", "namespace Inspection;\n\npublic static class Threshold\n{\n    public const double Default = 0.82;\n}\n");
+        await Commit(repo, "검출 임계값 조정", 1, 15);
+
+        // 스태시
+        Write(repo, "src/Inspection/Plc.cs", "namespace Inspection;\n\npublic static class Plc\n{\n    public static string Time => System.DateTime.Now.ToString(\"O\");\n}\n");
+        await Git(repo, "stash", "push", "-q", "-m", "PLC 시간 형식 실험");
+
+        // 작업 중 변경: 고친 파일(덩어리 2개), 새 파일, 스테이지한 한글 파일
+        Write(repo, "src/Inspection/Recipe.cs", RecipeV3);
+        Write(repo, "src/Inspection/Calibration.cs", "namespace Inspection;\n\npublic sealed class Calibration\n{\n    public double PixelSize { get; set; } = 0.0125;\n}\n");
+        Write(repo, "docs/사용법.md", "# 사용법\n\n1. 레시피를 고름\n2. 검사 시작\n3. 결과는 JSON 으로 저장됨\n");
+        await Git(repo, "add", "--", "docs/사용법.md");
+    }
+
+    private const string RecipeV1 = "namespace Inspection;\n\npublic sealed class Recipe\n{\n    public string Name { get; set; } = \"\";\n}\n";
+
+    private const string RecipeV2 =
+        "namespace Inspection;\n\n" +
+        "// 검사 레시피: 이름 + 검사 항목별 값\n" +
+        "public sealed class Recipe\n{\n" +
+        "    public string Name { get; set; } = \"\";\n" +
+        "    public double Exposure { get; set; } = 1200;\n" +
+        "    public double Gain { get; set; } = 1.0;\n" +
+        "    public int MinArea { get; set; } = 30;\n" +
+        "    public int MaxArea { get; set; } = 5000;\n\n" +
+        "    public void Save(string path)\n    {\n" +
+        "        System.IO.File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(this));\n" +
+        "    }\n\n" +
+        "    public static Recipe Load(string path)\n    {\n" +
+        "        return System.Text.Json.JsonSerializer.Deserialize<Recipe>(System.IO.File.ReadAllText(path)) ?? new Recipe();\n" +
+        "    }\n}\n";
+
+    private const string RecipeV3 =
+        "namespace Inspection;\n\n" +
+        "// 검사 레시피: 이름 + 검사 항목별 값\n" +
+        "public sealed class Recipe\n{\n" +
+        "    public string Name { get; set; } = \"\";\n" +
+        "    public double Exposure { get; set; } = 1500;\n" +
+        "    public double Gain { get; set; } = 1.0;\n" +
+        "    public int MinArea { get; set; } = 30;\n" +
+        "    public int MaxArea { get; set; } = 5000;\n" +
+        "    public bool UseCalibration { get; set; } = true;\n\n" +
+        "    public void Save(string path)\n    {\n" +
+        "        System.IO.File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(this));\n" +
+        "    }\n\n" +
+        "    public static Recipe Load(string path)\n    {\n" +
+        "        if (!System.IO.File.Exists(path)) return new Recipe();\n" +
+        "        return System.Text.Json.JsonSerializer.Deserialize<Recipe>(System.IO.File.ReadAllText(path)) ?? new Recipe();\n" +
+        "    }\n}\n";
+
+    private static void Write(string repo, string relative, string text)
+    {
+        var full = Path.Combine(repo, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, text, Utf8);
+    }
+
+    private static async Task Git(string dir, params string[] args)
+    {
+        var r = await App.Git!.RunAsync(dir, args);
+        if (!r.Ok) throw new InvalidOperationException($"git {string.Join(' ', args)} 실패: {r.Message}");
+    }
+
+    private static Task Commit(string repo, string message, int daysAgo, int hour)
+    {
+        var date = DateTime.Today.AddDays(-daysAgo).AddHours(hour).AddMinutes(daysAgo * 7 % 60);
+        return CommitAt(repo, message, date);
+    }
+
+    private static async Task CommitAt(string repo, string message, DateTime date)
+    {
+        await Git(repo, "add", "-A");
+        await Git(repo, "commit", "-q", "-m", message, "--date", date.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture));
+    }
+
+    private static void TryDelete(string dir)
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)) File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(dir, true);
+        }
+        catch
+        {
+        }
+    }
+
+    public static void Fail(Exception ex)
+    {
+        try
+        {
+            if (App.SnapshotDir is { } dir)
+            {
+                File.WriteAllText(Path.Combine(dir, "error.txt"), ex.ToString());
+                File.WriteAllText(Path.Combine(dir, "layout.txt"), Layout.ToString());
+                if (Application.Current?.MainWindow is MainWindow w) SaveElement(w, dir, "zz-failed.png");
+            }
+        }
+        catch { }
+        Application.Current?.Shutdown(1);
+    }
+
+    // ---------- 레이아웃 점검 ----------
+    // 화면마다 말없이 잘린 글자, 창 밖으로 나간 요소를 기록 (CI 로그 경고. 빌드 실패는 아님)
+    private static readonly StringBuilder Layout = new();
+
+    private static void CheckLayout(MainWindow w, string screen)
+    {
+        if (w.Content is not FrameworkElement root) return;
+        root.UpdateLayout();
+        var seen = new HashSet<string>();
+        void Issue(string text) { if (seen.Add(text)) Layout.AppendLine($"[{screen}] {text}"); }
+
+        Layout.AppendLine($"[{screen}] size window {w.ActualWidth:0}x{w.ActualHeight:0}");
+        foreach (var el in Descendants(root))
+        {
+            if (!el.IsVisible || el.ActualWidth <= 0 || el.Opacity == 0) continue;
+            if (el is TextBlock tb && tb.TextWrapping == TextWrapping.NoWrap && tb.TextTrimming == TextTrimming.None)
+            {
+                double need = TextWidth(tb);
+                double have = tb.ActualWidth - tb.Padding.Left - tb.Padding.Right;
+                if (need > have + 1) Issue($"text cut: \"{Short(tb.Text)}\" needs {need:0.0}px, has {have:0.0}px");
+            }
+            if (InsideScroll(el, root)) continue;
+            var r = el.TransformToAncestor(root).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+            if (r.Left < -1 || r.Top < -1 || r.Right > root.ActualWidth + 1 || r.Bottom > root.ActualHeight + 1)
+                Issue($"outside window: {el.GetType().Name} {el.Name} {r.Left:0},{r.Top:0} {r.Width:0}x{r.Height:0}");
+        }
+    }
+
+    private static IEnumerable<FrameworkElement> Descendants(DependencyObject parent)
+    {
+        int n = VisualTreeHelper.GetChildrenCount(parent);
+        for (int i = 0; i < n; i++)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is FrameworkElement fe)
+            {
+                if (fe.Visibility != Visibility.Visible) continue;
+                yield return fe;
+            }
+            foreach (var d in Descendants(child)) yield return d;
+        }
+    }
+
+    private static bool InsideScroll(DependencyObject el, DependencyObject root)
+    {
+        for (var p = VisualTreeHelper.GetParent(el); p != null && p != root; p = VisualTreeHelper.GetParent(p))
+            if (p is ScrollContentPresenter) return true;
+        return false;
+    }
+
+    private static double TextWidth(TextBlock tb)
+    {
+        double dip = VisualTreeHelper.GetDpi(tb).PixelsPerDip;
+        double Measure(string text, double size, FontWeight weight, FontFamily family, FontStyle style)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            var ft = new FormattedText(text, CultureInfo.CurrentUICulture, tb.FlowDirection,
+                new Typeface(family, style, weight, tb.FontStretch), size, Brushes.Black, null,
+                TextOptions.GetTextFormattingMode(tb), dip);
+            return ft.WidthIncludingTrailingWhitespace;
+        }
+        if (tb.Inlines.Count > 0 && tb.Inlines.All(i => i is Run))
+            return tb.Inlines.Cast<Run>().Sum(r => Measure(r.Text, r.FontSize, r.FontWeight, r.FontFamily, r.FontStyle));
+        return Measure(tb.Text, tb.FontSize, tb.FontWeight, tb.FontFamily, tb.FontStyle);
+    }
+
+    private static string Short(string text)
+    {
+        text = text.Replace("\r", " ").Replace("\n", " ");
+        return text.Length > 30 ? text[..30] + "…" : text;
+    }
+
+    // 애니메이션과 비동기로 읽는 diff 가 끝날 때까지
+    private static Task Settle() => Task.Delay(700);
+
+    private static void Save(MainWindow w, string dir, string name)
+    {
+        w.UpdateLayout();
+        CheckLayout(w, Path.GetFileNameWithoutExtension(name));
+        SaveElement(w, dir, name);
+    }
+
+    private static void SaveElement(FrameworkElement w, string dir, string name)
+    {
+        double width = w.ActualWidth, height = w.ActualHeight;
+        int pw = (int)Math.Ceiling(width * 2), ph = (int)Math.Ceiling(height * 2);
+        var shot = new RenderTargetBitmap(pw, ph, 192, 192, PixelFormats.Pbgra32);
+        shot.Render(w);
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x4B, 0x52, 0x5C)), null, new Rect(0, 0, width, height));
+            dc.DrawImage(shot, new Rect(0, 0, width, height));
+        }
+        var final = new RenderTargetBitmap(pw, ph, 192, 192, PixelFormats.Pbgra32);
+        final.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(final));
+        using var fs = File.Create(Path.Combine(dir, name));
+        encoder.Save(fs);
+    }
+}

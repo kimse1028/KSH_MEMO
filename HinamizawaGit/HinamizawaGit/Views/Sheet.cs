@@ -1,0 +1,205 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+
+namespace HinamizawaGit.Views;
+
+// 창 가운데 뜨는 대화상자 (macOS 시트처럼 뒤를 살짝 어둡게). Windows 기본 메시지 상자 대신 전부 이걸 씀
+// 쓰는 법: var s = new Sheet("새 브랜치") { PrimaryText = "만들기" }; var name = s.Field("이름");
+//          s.OnConfirm = async () => { ...; return null; /* 오류면 문구 */ }; await MainWindow.Current.ShowSheetAsync(s);
+public sealed class Sheet
+{
+    public string Title { get; }
+    public string? Message { get; init; }
+    public string PrimaryText { get; init; } = "확인";
+    public string? CancelText { get; init; } = "취소";
+    public bool Danger { get; init; }
+    public double Width { get; init; } = 460;
+
+    // 확인을 눌렀을 때. null 을 돌려주면 닫힘, 문구를 돌려주면 그 문구를 빨갛게 보여주고 안 닫힘
+    public Func<Task<string?>>? OnConfirm { get; set; }
+
+    private readonly StackPanel _body = new();
+    private TextBlock? _error;
+    private Button? _primary, _cancel;
+    private FrameworkElement? _firstInput;
+
+    public Sheet(string title) => Title = title;
+
+    // ---------- 내용 넣기 ----------
+
+    public TextBox Field(string label, string text = "", string hint = "", bool multiline = false, bool mono = false)
+    {
+        AddLabel(label);
+        var box = new TextBox { Text = text, Tag = hint };
+        box.SetResourceReference(FrameworkElement.StyleProperty, "Field");
+        if (multiline)
+        {
+            box.AcceptsReturn = true;
+            box.TextWrapping = TextWrapping.Wrap;
+            box.MinHeight = 76;
+            box.MaxHeight = 160;
+            box.VerticalContentAlignment = VerticalAlignment.Top;
+        }
+        if (mono) box.SetResourceReference(Control.FontFamilyProperty, "MonoFont");
+        Add(box, 12);
+        _firstInput ??= box;
+        return box;
+    }
+
+    public CheckBox Check(string text, bool on = false)
+    {
+        var c = new CheckBox { Content = text, IsChecked = on };
+        Add(c, 10);
+        return c;
+    }
+
+    public RadioButton Choice(string title, string? description, bool on, string group)
+    {
+        var stack = new StackPanel();
+        var t = new TextBlock { Text = title, FontSize = 13 };
+        t.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        stack.Children.Add(t);
+        if (!string.IsNullOrEmpty(description))
+        {
+            var d = new TextBlock { Text = description, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+            d.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            stack.Children.Add(d);
+        }
+        var r = new RadioButton { Content = stack, IsChecked = on, GroupName = group };
+        Add(r, 6);
+        return r;
+    }
+
+    public TextBlock Note(string text, bool muted = true)
+    {
+        var t = new TextBlock { Text = text, FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        t.SetResourceReference(TextBlock.ForegroundProperty, muted ? "MutedBrush" : "SecondaryBrush");
+        Add(t, 10);
+        return t;
+    }
+
+    // 읽기 전용 고정폭 글자 상자 (git 출력 원문)
+    public void Mono(string text, double maxHeight = 280)
+    {
+        var box = new TextBox
+        {
+            Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontSize = 12, MaxHeight = maxHeight,
+            VerticalContentAlignment = VerticalAlignment.Top, Tag = "",
+        };
+        box.SetResourceReference(FrameworkElement.StyleProperty, "Field");
+        box.SetResourceReference(Control.FontFamilyProperty, "MonoFont");
+        ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Auto);
+        Add(box, 10);
+    }
+
+    public void Add(UIElement element, double gapAfter = 12)
+    {
+        if (element is FrameworkElement fe) fe.Margin = new Thickness(0, 0, 0, gapAfter);
+        _body.Children.Add(element);
+    }
+
+    private void AddLabel(string label)
+    {
+        if (string.IsNullOrEmpty(label)) return;
+        var t = new TextBlock { Text = label, FontSize = 12, Margin = new Thickness(0, 0, 0, 6) };
+        t.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
+        _body.Children.Add(t);
+    }
+
+    public void Focus(FrameworkElement element) => _firstInput = element;
+
+    // ---------- 그리기 ----------
+
+    internal FrameworkElement Build(Func<Task> confirm, Action cancel)
+    {
+        var stack = new StackPanel();
+
+        var title = new TextBlock { Text = Title, FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        stack.Children.Add(title);
+
+        if (!string.IsNullOrEmpty(Message))
+        {
+            var msg = new TextBlock { Text = Message, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), LineHeight = 19 };
+            msg.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
+            stack.Children.Add(msg);
+        }
+
+        if (_body.Children.Count > 0)
+        {
+            _body.Margin = new Thickness(0, 18, 0, 0);
+            stack.Children.Add(_body);
+        }
+
+        _error = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+        _error.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
+        stack.Children.Add(_error);
+
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
+        if (CancelText != null)
+        {
+            _cancel = new Button { Content = CancelText, MinWidth = 80 };
+            _cancel.SetResourceReference(FrameworkElement.StyleProperty, "SecondaryButton");
+            _cancel.Click += (_, _) => cancel();
+            buttons.Children.Add(_cancel);
+        }
+        _primary = new Button { Content = PrimaryText, MinWidth = 88, Margin = new Thickness(8, 0, 0, 0), IsDefault = false };
+        _primary.SetResourceReference(FrameworkElement.StyleProperty, Danger ? "DangerButton" : "PrimaryButton");
+        _primary.Click += async (_, _) => await confirm();
+        buttons.Children.Add(_primary);
+        stack.Children.Add(buttons);
+
+        var card = new Border
+        {
+            Width = Width, CornerRadius = new CornerRadius(14), Padding = new Thickness(24, 22, 24, 20), Child = stack,
+            BorderThickness = new Thickness(1), RenderTransformOrigin = new Point(0.5, 0.5),
+            Effect = new DropShadowEffect { BlurRadius = 36, ShadowDepth = 10, Direction = 270, Opacity = 0.25, Color = Colors.Black },
+            RenderTransform = new ScaleTransform(0.97, 0.97),
+        };
+        card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+        card.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        card.MouseLeftButtonDown += (_, e) => e.Handled = true;   // 카드 안을 눌러도 뒤(어둡게 한 곳) 클릭으로 안 넘어가게
+        card.Loaded += (_, _) =>
+        {
+            if (_firstInput is TextBox tb)
+            {
+                tb.Focus();
+                tb.CaretIndex = tb.Text.Length;
+                if (!tb.AcceptsReturn) tb.SelectAll();
+            }
+            else _primary.Focus();
+        };
+        return card;
+    }
+
+    internal bool IsMultilineFocused => Keyboard.FocusedElement is TextBox { AcceptsReturn: true };
+
+    // 오래 걸리는 확인 작업(클론 등) 중 진행 상황 글자
+    public void Progress(string text) => SetBusy(true, text);
+
+    internal void SetBusy(bool busy, string? text = null)
+    {
+        if (_primary != null) _primary.IsEnabled = !busy;
+        if (_cancel != null) _cancel.IsEnabled = !busy;
+        _body.IsEnabled = !busy;
+        if (_error == null) return;
+        if (busy && text != null)
+        {
+            _error.Text = text;
+            _error.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            _error.Visibility = Visibility.Visible;
+        }
+        else if (!busy) _error.Visibility = Visibility.Collapsed;
+    }
+
+    internal void ShowError(string text)
+    {
+        if (_error == null) return;
+        _error.Text = text;
+        _error.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
+        _error.Visibility = Visibility.Visible;
+    }
+}
