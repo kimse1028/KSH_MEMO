@@ -140,7 +140,7 @@ public sealed class CommitTimeline : Grid
         public required Border Card;
         public required Grid Columns;
         public required TextBlock Subject;
-        public required TextBlock Chevron;
+        public required Path Chevron;
         public required Ellipse Dot;
         public required Border Clip;
         public required StackPanel Detail;
@@ -171,8 +171,10 @@ public sealed class CommitTimeline : Grid
         var dot = new Ellipse { Width = size, Height = size, StrokeThickness = 1.5, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, DotY - size / 2, 0, 0) };
         Grid.SetRowSpan(dot, 2);
         rail.Children.Add(dot);
-        Grid.SetRowSpan(rail, 2);
-        grid.Children.Add(rail);
+        // 세로 줄은 표 칸에 넣지 않고 겹쳐 둠: Auto 두 줄에 걸쳐 두면 WPF 가 줄 높이를 제목보다 먼저 반씩 나눠서
+        // 접힌 줄 아래에 14 정도 빈칸이 생겼음 (원래: Grid.SetRowSpan(rail, 2); grid.Children.Add(rail);)
+        rail.Width = Rail;
+        rail.HorizontalAlignment = HorizontalAlignment.Left;
 
         // 머리 줄: 제목 ........ 작성자 · 언제   해시  >
         var head = new Grid { Background = Brushes.Transparent, MinHeight = DotY * 2, Cursor = Cursors.Hand };
@@ -187,13 +189,16 @@ public sealed class CommitTimeline : Grid
         var sha = Line(new TextBlock { Text = c.ShortSha, FontSize = 11.5, Margin = new Thickness(14, DotY - LineH / 2, 0, 0) });
         sha.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont");
         sha.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
-        var chevron = Line(new TextBlock
+        // 꺾쇠는 12x12 칸 가운데에 직접 그림: 글꼴 아이콘은 글자 칸 가운데가 아니라서 돌리면 위로 떴음
+        // (원래: TextBlock "\uE76C" IconFont 10, Margin 12,DotY-LineH/2-1.5,12,0)
+        var chevron = new Path
         {
-            Text = "\uE76C", FontSize = 10, Margin = new Thickness(12, DotY - LineH / 2 - 1.5, 12, 0), Width = 12, TextAlignment = TextAlignment.Center,
+            Data = Geometry.Parse("M 4.5,2.5 L 8,6 L 4.5,9.5"), Width = 12, Height = 12, Stretch = Stretch.None, StrokeThickness = 1.3,
+            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
+            VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, DotY - 6, 12, 0),
             RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(0),
-        });
-        chevron.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
-        chevron.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        };
+        chevron.SetResourceReference(Shape.StrokeProperty, "MutedBrush");
         Grid.SetColumn(meta, 1);
         Grid.SetColumn(sha, 2);
         Grid.SetColumn(chevron, 3);
@@ -214,7 +219,10 @@ public sealed class CommitTimeline : Grid
         grid.Children.Add(clip);
 
         // 테두리 없음: 위아래 줄의 세로 선이 끊기지 않게 (펼치면 바탕색 + 옅은 그림자로만 띄움)
-        var card = new Border { CornerRadius = new CornerRadius(10), Child = grid, Background = Brushes.Transparent };
+        var layers = new Grid();
+        layers.Children.Add(rail);
+        layers.Children.Add(grid);
+        var card = new Border { CornerRadius = new CornerRadius(10), Child = layers, Background = Brushes.Transparent };
         var item = new Item { Commit = c, Card = card, Columns = grid, Subject = subject, Chevron = chevron, Dot = dot, Clip = clip, Detail = detail };
         PaintDot(item, hover: false);
 
@@ -650,10 +658,11 @@ public sealed class CommitTimeline : Grid
     public string RowSizeForTest(int index)
     {
         var it = _items[index];
-        var rail = it.Columns.Children.OfType<Grid>().FirstOrDefault(g => Grid.GetColumn(g) == 0);
+        var rail = (it.Card.Child as Grid)?.Children.OfType<Grid>().FirstOrDefault(g => g != it.Columns);
         var head = it.Columns.Children.OfType<Grid>().FirstOrDefault(g => Grid.GetColumn(g) == 1);
         return $"card {it.Card.ActualHeight:0.#}, head {head?.ActualHeight:0.#}, subject {it.Subject.ActualHeight:0.#}, clip {it.Clip.ActualHeight:0.#} {it.Clip.Visibility}, rail {rail?.ActualHeight:0.#}/{rail?.DesiredSize.Height:0.#}, rows {it.Columns.RowDefinitions[0].ActualHeight:0.#}+{it.Columns.RowDefinitions[1].ActualHeight:0.#}";
     }
+    public double RowHeightForTest(int index) => _items[index].Card.ActualHeight;
     public int OpenIndexForTest => _open == null ? -1 : _items.IndexOf(_open);
     public string SubjectForTest(int index) => _items[index].Commit.Subject;
     public int OpenDetailRowCountForTest => _open?.Detail.Children.Count ?? 0;

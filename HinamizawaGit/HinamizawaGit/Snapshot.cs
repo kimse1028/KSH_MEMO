@@ -184,6 +184,7 @@ public static class Snapshot
             if (incomingView.OpenIndexForTest != -1) throw new InvalidOperationException("Commit 이 여러 개인데 처음부터 펼쳐져 있음");
             if (aheadBeforePull > 0 && !w.SheetTextForTest.Contains("Rebase")) throw new InvalidOperationException("갈라졌는데 Merge/Rebase 고르기가 없음");
             Layout.AppendLine($"[09a-pull-preview] size row {incomingView.RowSizeForTest(1)}");
+            if (incomingView.RowHeightForTest(1) > 46) throw new InvalidOperationException("접힌 Commit 줄이 너무 높음: " + incomingView.RowSizeForTest(1));
             Save(w, dir, "09a-pull-preview.png");
             await incomingView.OpenForTestAsync(0);
             await Settle();
