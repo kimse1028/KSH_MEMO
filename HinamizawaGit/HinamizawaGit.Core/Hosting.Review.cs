@@ -73,16 +73,16 @@ public static class MergeStrategies
         _ => id,
     };
 
-    // 병합하면 대상 브랜치 기록이 어떻게 남는지 (화면 설명)
+    // 병합하면 받는 브랜치 기록이 어떻게 남는지 (화면 설명. 원래 "대상 브랜치" -> 화면 말과 맞춰 "받는 브랜치")
     public static string Summary(MergeKind kind) => kind switch
     {
-        MergeKind.MergeCommit => "커밋이 전부 그대로 남고 병합 커밋 1개가 더 생김. 갈라졌다 합쳐진 모양이 기록에 보여서 내역이 다 남음",
-        MergeKind.FastForwardOrMerge => "대상 브랜치가 그사이 안 움직였으면 앞으로 옮기기만 하고, 움직였으면 병합 커밋을 만듦",
-        MergeKind.FastForwardOnly => "대상 브랜치를 이 브랜치 끝으로 옮기기만 함. 새 커밋 없이 해시 그대로. 대상 브랜치가 그사이 움직였으면 안 됨",
-        MergeKind.Rebase => "커밋을 대상 브랜치 끝에 하나씩 다시 붙임 (해시는 새로 생김). 병합 커밋 없이 한 줄로, 커밋은 다 남음",
+        MergeKind.MergeCommit => "PR 커밋이 전부 그대로 남고 병합 커밋 1개가 더 생김. 갈라졌다 합쳐진 모양이 기록에 보여서 내역이 다 남음",
+        MergeKind.FastForwardOrMerge => "받는 브랜치가 그사이 안 움직였으면 앞으로 옮기기만 하고, 움직였으면 병합 커밋을 만듦",
+        MergeKind.FastForwardOnly => "받는 브랜치를 PR 끝 커밋으로 옮기기만 함. 새 커밋 없이 해시 그대로. 받는 브랜치가 그사이 움직였으면 안 됨",
+        MergeKind.Rebase => "PR 커밋을 받는 브랜치 끝에 하나씩 다시 붙임 (해시는 새로 생김). 병합 커밋 없이 한 줄로, 커밋은 다 남음",
         MergeKind.RebaseMerge => "리베이스로 한 줄로 만든 뒤 병합 커밋을 하나 더 붙임. 한 줄 기록과 PR 묶음 표시를 둘 다 가짐",
-        MergeKind.Squash => "커밋을 하나로 합쳐 새 커밋 1개로 올림. 대상 브랜치에는 PR 하나 = 커밋 하나. 중간 커밋은 PR 페이지에만 남음",
-        MergeKind.SquashFastForwardOnly => "스쿼시와 같음. 이 브랜치가 대상 브랜치보다 뒤처져 있으면 병합을 막음",
+        MergeKind.Squash => "PR 커밋을 하나로 합쳐 새 커밋 1개로 올림. 받는 브랜치에는 PR 하나 = 커밋 하나. 중간 커밋은 PR 페이지에만 남음",
+        MergeKind.SquashFastForwardOnly => "스쿼시와 같음. 다만 보내는 브랜치가 뒤처져 있으면 막음",
         _ => "서버에 설정된 방식",
     };
 }
@@ -215,7 +215,7 @@ public sealed partial class PullRequestClient
         {
             "dirty" => "충돌이 있음",
             "blocked" => "필수 리뷰나 검사가 아직 안 끝남",
-            "behind" => "대상 브랜치보다 뒤처져 있음 (브랜치 보호 규칙)",
+            "behind" => "받는 브랜치보다 뒤처져 있음 (브랜치 보호 규칙)",
             "draft" => "초안 PR",
             _ => null,
         };

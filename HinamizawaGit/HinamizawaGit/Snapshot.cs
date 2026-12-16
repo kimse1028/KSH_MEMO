@@ -228,6 +228,8 @@ public static class Snapshot
             review.ReplyToForTest(review.ReviewForTest.Comments.First(c => c.Id == "103"));
             review.SetCommentForTest("상수로 빼서 다시 올렸음");
             await Settle();
+            if (review.ReplyChipForTest.Contains("```") || !review.ReplyChipForTest.Contains("3000 은 상수로"))
+                throw new InvalidOperationException("답글 칩에 코드 블록 말고 글 첫 줄이 보여야 함: " + review.ReplyChipForTest);
             Save(w, dir, "10d-pr-reply.png");
             if (!await review.SendAsync()) throw new InvalidOperationException("답글을 못 보냄");
             await Settle();

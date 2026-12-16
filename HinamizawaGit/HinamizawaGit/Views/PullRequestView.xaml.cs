@@ -642,13 +642,27 @@ public partial class PullRequestView : UserControl
     {
         if (_replyTo is { } c)
         {
-            var first = c.Body.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .FirstOrDefault(l => !l.StartsWith('>')) ?? "";
+            // 원래: 인용(>)만 빼고 첫 줄 -> 코드 블록(```)으로 시작하면 "```csharp" 가 보여서 코드 블록 안쪽도 뺌
+            var first = FirstProseLine(c.Body);
             ReplyText.Text = $"{c.Author} 에게 답글" + (first.Length > 0 ? $" · {first}" : "");
             ReplyChip.Visibility = Visibility.Visible;
         }
         else ReplyChip.Visibility = Visibility.Collapsed;
         CommentBox.Tag = _replyTo != null ? "답글 쓰기 · Ctrl+Enter 로 보내기, Esc 로 그만" : "댓글 쓰기 · Ctrl+Enter 로 보내기";
+    }
+
+    // 답글 칩에 보여줄 첫 글 줄 (인용, 코드 블록, 빈 줄 건너뜀)
+    internal static string FirstProseLine(string body)
+    {
+        var inCode = false;
+        foreach (var raw in body.Replace("\r", "").Split('\n'))
+        {
+            var l = raw.Trim();
+            if (l.StartsWith("```")) { inCode = !inCode; continue; }
+            if (inCode || l.Length == 0 || l.StartsWith('>')) continue;
+            return l;
+        }
+        return "";
     }
 
     private void CancelReply_Click(object sender, RoutedEventArgs e)
@@ -848,6 +862,8 @@ public partial class PullRequestView : UserControl
     public void ShowTabForTest(string tab) => (tab == "files" ? FilesTab : tab == "commits" ? CommitsTab : TalkTab).IsChecked = true;
 
     public void ReplyToForTest(PrComment c) => StartReply(c);
+
+    public string ReplyChipForTest => ReplyChip.Visibility == Visibility.Visible ? ReplyText.Text : "";
 
     public void SetCommentForTest(string text) => CommentBox.Text = text;
 }
