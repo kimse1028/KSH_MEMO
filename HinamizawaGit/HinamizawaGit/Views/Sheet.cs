@@ -152,6 +152,8 @@ public sealed class Sheet
     // ---------- 그리기 ----------
 
     // maxBodyHeight: 창이 낮으면 본문만 스크롤 (제목과 버튼은 항상 보이게)
+    public FrameworkElement? Pinned { get; set; }
+
     internal FrameworkElement Build(Func<Task> confirm, Action cancel, double maxBodyHeight = double.PositiveInfinity)
     {
         var stack = new StackPanel();
@@ -165,6 +167,13 @@ public sealed class Sheet
             var msg = new TextBlock { Text = Message, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), LineHeight = 19 };
             msg.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
             stack.Children.Add(msg);
+        }
+
+        // 스크롤 안 되는 줄 (설정의 [일반][테마] 탭처럼 본문을 내려도 늘 보여야 하는 것)
+        if (Pinned != null)
+        {
+            Pinned.Margin = new Thickness(0, 16, 0, 0);
+            stack.Children.Add(Pinned);
         }
 
         if (_body.Children.Count > 0)

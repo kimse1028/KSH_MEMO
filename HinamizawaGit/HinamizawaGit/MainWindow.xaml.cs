@@ -733,6 +733,7 @@ public partial class MainWindow : Window
     {
         var sheet = new Sheet("설정") { PrimaryText = "닫기", CancelText = null, Width = 560 };
         var content = new SettingsContent(tab);
+        sheet.Pinned = content.TabBar;   // 탭 줄은 스크롤 밖
         sheet.Add(content, 0);   // 창이 낮으면 시트 본문이 스크롤됨
         _ = ShowSheetAsync(sheet);
         return content;

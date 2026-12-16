@@ -11,13 +11,17 @@ namespace HinamizawaGit.Views;
 // 설정 시트 안쪽: [일반] [테마] 탭 (v0.3, 사용자 "설정에서 바로 테마 변경이 아니라 테마 탭을 눌러서")
 //  - 일반: 원격(자동 페치, 풀 방식, 푸시 미리보기) + 연결(SSH, git 위치) + 버전
 //  - 테마: 캐릭터 5명 (노트 앱 설정과 같은 카드) + 다크 모드
-// 두 쪽을 같은 칸에 겹쳐 두고 안 보이는 쪽은 Hidden (자리는 차지) -> 탭을 바꿔도 시트 크기가 안 출렁임
+// 탭 줄은 시트의 Pinned 자리 (본문을 스크롤해도 늘 보임). 탭을 바꾸면 맨 위부터, 시트 높이는 그대로 (짧은 쪽은 아래가 빔)
 public sealed class SettingsContent : StackPanel
 {
     private readonly List<(CharacterTheme Theme, Border Card, Ellipse Ring, Border Check)> _cards = new();
     private readonly ToggleButton _dark;
     private readonly StackPanel _general = new(), _theme = new();
+    private readonly Grid _pages = new();
     private readonly RadioButton _generalTab, _themeTab;
+
+    // 시트 제목 아래 고정 줄에 넣을 [일반][테마]
+    public Border TabBar { get; }
 
     public SettingsContent(string? tab = null)
     {
@@ -27,18 +31,15 @@ public sealed class SettingsContent : StackPanel
         var tabs = new StackPanel { Orientation = Orientation.Horizontal };
         tabs.Children.Add(_generalTab);
         tabs.Children.Add(_themeTab);
-        var tabFrame = new Border
+        TabBar = new Border
         {
-            CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = tabs,
-            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 18),
+            CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = tabs, HorizontalAlignment = HorizontalAlignment.Center,
         };
-        tabFrame.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
-        Children.Add(tabFrame);
+        TabBar.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
 
-        var pages = new Grid();
-        pages.Children.Add(_general);
-        pages.Children.Add(_theme);
-        Children.Add(pages);
+        _pages.Children.Add(_general);
+        _pages.Children.Add(_theme);
+        Children.Add(_pages);
 
         // ---------- 일반 ----------
         _general.Children.Add(Header("원격"));
@@ -108,10 +109,19 @@ public sealed class SettingsContent : StackPanel
     public void ShowTab(string tab)
     {
         bool theme = tab == "theme";
-        _general.Visibility = theme ? Visibility.Hidden : Visibility.Visible;
-        _theme.Visibility = theme ? Visibility.Visible : Visibility.Hidden;
+        var scroll = FindParent<ScrollViewer>(this);
+        // 지금 보이는 높이를 최소 높이로 잡아 둠: 짧은 탭으로 바꿔도 시트가 줄어들며 탭 줄이 움직이지 않게.
+        // 화면에 보이는 만큼만 잡아서 빈 곳까지 스크롤되지는 않음
+        if (_pages.IsLoaded)
+        {
+            double visible = scroll != null ? Math.Min(_pages.ActualHeight, scroll.ViewportHeight) : _pages.ActualHeight;
+            _pages.MinHeight = Math.Max(_pages.MinHeight, visible);
+        }
+        _general.Visibility = theme ? Visibility.Collapsed : Visibility.Visible;
+        _theme.Visibility = theme ? Visibility.Visible : Visibility.Collapsed;
         _generalTab.IsChecked = !theme;
         _themeTab.IsChecked = theme;
+        scroll?.ScrollToTop();
     }
 
     private static RadioButton TabButton(string text, Action show)
