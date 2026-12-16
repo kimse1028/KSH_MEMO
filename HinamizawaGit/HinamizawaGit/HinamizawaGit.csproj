@@ -9,12 +9,13 @@
     <RootNamespace>HinamizawaGit</RootNamespace>
     <AssemblyName>HinamizawaGit</AssemblyName>
     <!-- exe 아이콘 (탐색기, 바로가기). 실행 중엔 창/작업표시줄 아이콘이 테마 따라 바뀌고, exe 는 기본 캐릭터 하뉴
-         (v0.3. 노트 앱 = 미온, Git 앱 = 하뉴). 원래 값: ..\..\StickyTodo\Assets\Themes\rika\icon.ico -->
-    <ApplicationIcon>..\..\StickyTodo\Assets\Themes\hanyu\icon.ico</ApplicationIcon>
-    <!-- 새 버전 낼 때 같이 올림. 태그(git-v0.1.0)로 배포할 땐 Actions 가 태그 번호로 덮어씀 -->
-    <Version>0.7.1</Version>
-    <Product>Hinamizawa Git</Product>
-    <AssemblyTitle>Hinamizawa Git</AssemblyTitle>
+         (v0.3. 노트 앱 = 미온, Git 앱 = 하뉴). 원래 값: ..\..\StickyTodo\Assets\Themes\rika\icon.ico
+         v3.0: 테마 그림이 세 앱 공용 Shared\Themes 로 옮겨감 (원래 ..\..\StickyTodo\Assets\Themes\hanyu\icon.ico) -->
+    <ApplicationIcon>..\..\Shared\Themes\hanyu\icon.ico</ApplicationIcon>
+    <!-- v3.0: 버전은 KSH 세 앱 공용 (저장소 맨 위 Directory.Build.props). 원래 값: <Version>0.7.1</Version> (태그 git-v*) -->
+    <!-- v3.0: 이름 KSH Source. 실행 파일(HinamizawaGit.exe), 설정 폴더, 코드 이름은 그대로 (원래 Product/AssemblyTitle: Hinamizawa Git) -->
+    <Product>KSH Source</Product>
+    <AssemblyTitle>KSH Source</AssemblyTitle>
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,10 +31,18 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- 캐릭터 테마 그림은 노트 앱(Hinamizawa Note)과 같은 파일을 그대로 씀 (복사본 없음).
-         앱 안에서는 pack://application:,,,/Assets/Themes/<캐릭터>/<파일> 로 읽음 -->
-    <Resource Include="..\..\StickyTodo\Assets\Themes\**\*.png" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
-    <Resource Include="..\..\StickyTodo\Assets\Themes\**\*.ico" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- 캐릭터 테마 그림은 KSH Note, KSH Client 와 같은 파일을 그대로 씀 (복사본 없음).
+         앱 안에서는 pack://application:,,,/Assets/Themes/<캐릭터>/<파일> 로 읽음
+         v3.0: Shared\Themes (원래 ..\..\StickyTodo\Assets\Themes) -->
+    <Resource Include="..\..\Shared\Themes\**\*.png" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Resource Include="..\..\Shared\Themes\**\*.ico" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- v3.0: 캐릭터 테마 목록·색(ThemePalette)과 Client 가 테마를 바꿔 주는 편지함(ThemeRequest)은 세 앱 공용 코드 -->
+    <Compile Include="..\..\Shared\KshThemes.cs" Link="Shared\KshThemes.cs" />
+    <Compile Include="..\..\Shared\ThemeRequest.cs" Link="Shared\ThemeRequest.cs" />
+    <Using Include="Ksh.Themes" />
   </ItemGroup>
 
 </Project>

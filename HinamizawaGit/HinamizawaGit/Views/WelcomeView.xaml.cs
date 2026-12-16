@@ -202,7 +202,7 @@ public partial class WelcomeView : UserControl
         if (missing)
         {
             NoGitTitle.Text = "Git 이 필요함";
-            NoGitText.Text = "Hinamizawa Git 은 PC 에 깔린 git 을 그대로 써서 로그인, SSH 키, 설정이 SourceTree 와 같음. "
+            NoGitText.Text = "KSH Source 는 PC 에 깔린 git 을 그대로 써서 로그인, SSH 키, 설정이 SourceTree 와 같음. "
                              + "Git for Windows 를 설치하면 됨. 설치 옵션은 기본값 그대로 두면 됨.";
         }
         else if (App.GitState == GitHealth.Old)

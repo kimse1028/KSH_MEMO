@@ -11,7 +11,7 @@ namespace StickyTodo;
 // 작업표시줄 오른쪽 아래(알림 영역)의 마스코트 얼굴 아이콘 (v2.7, v2.8부터 미온, v2.10부터 고른 테마 캐릭터)
 //  - 왼쪽 클릭: 위젯 보이기 / 숨기기
 //  - 오른쪽 클릭: 열기 · 새 할 일 · 검색 · 항상 위에 표시 · 설정 · 종료 (앱과 같은 색 메뉴, App.xaml 의 ContextMenu/MenuItem 스타일)
-//  - 마우스 올리면: "Hinamizawa Note / 오늘 남은 일 3개 · 진행 중 2개"
+//  - 마우스 올리면: "KSH Note / 오늘 남은 일 3개 · 진행 중 2개"
 //  - 창의 닫기(X)는 숨기기 (앱은 여기서 계속 실행). 완전히 끄려면 메뉴의 종료
 public sealed class TrayHost : IDisposable
 {

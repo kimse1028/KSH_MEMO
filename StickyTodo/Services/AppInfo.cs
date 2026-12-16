@@ -14,7 +14,8 @@ public static class AppInfo
     // 실행 파일(StickyTodo.exe), 저장 폴더(%LocalAppData%\StickyTodo), 코드 이름은 그대로 둠
     // (기존 할 일 데이터, 작업표시줄 고정, 자동 실행이 그대로 이어지게)
     // v2.10.1: Hinamizawa Note (캐릭터가 5명이 돼서 마을 이름으로). v2.8.1~2.10.0: "Mion's Note", v2.8까지 "StickyTodo"
-    public const string Name = "Hinamizawa Note";
+    // v3.0: KSH Note (KSH Source, KSH Client 와 같은 이름 줄). 원래 값: "Hinamizawa Note"
+    public const string Name = "KSH Note";
 
     public static string Version { get; }
     public static string Commit { get; }

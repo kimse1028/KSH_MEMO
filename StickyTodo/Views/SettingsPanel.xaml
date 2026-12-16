@@ -95,8 +95,9 @@
         <!-- ===== 캐릭터 테마 ===== -->
         <StackPanel Grid.Row="1">
             <TextBlock Text="캐릭터 테마" Style="{StaticResource SettingsHeader}"/>
-            <!-- 캐릭터 카드 5개 (SettingsPanel.xaml.cs BuildCards): 원형 얼굴 + 이름. 고른 카드는 강조색 테두리 + 체크 -->
-            <UniformGrid x:Name="ThemeCards" Columns="5"/>
+            <!-- 캐릭터 카드 (SettingsPanel.xaml.cs BuildCards): 원형 얼굴 + 이름. 고른 카드는 강조색 테두리 + 체크
+                 v3.0: 작품별로 한 줄씩 (쓰르라미 울 적에 5 / 걸즈 밴드 크라이 5). 원래: <UniformGrid x:Name="ThemeCards" Columns="5"/> 한 줄 -->
+            <StackPanel x:Name="ThemeCards"/>
             <TextBlock x:Name="ThemeNote" FontSize="11" Margin="4,10,0,0" TextWrapping="Wrap"
                        Foreground="{DynamicResource WaitingBrush}"
                        Text="색, 달력 뒤 그림, 창 · 알림 영역 아이콘이 같이 바뀜"/>
