@@ -183,6 +183,7 @@ public static class Snapshot
             if (incomingView.ItemCountForTest != 3) throw new InvalidOperationException($"받을 Commit 수가 다름: {incomingView.ItemCountForTest}");
             if (incomingView.OpenIndexForTest != -1) throw new InvalidOperationException("Commit 이 여러 개인데 처음부터 펼쳐져 있음");
             if (aheadBeforePull > 0 && !w.SheetTextForTest.Contains("Rebase")) throw new InvalidOperationException("갈라졌는데 Merge/Rebase 고르기가 없음");
+            Layout.AppendLine($"[09a-pull-preview] size row {incomingView.RowSizeForTest(1)}");
             Save(w, dir, "09a-pull-preview.png");
             await incomingView.OpenForTestAsync(0);
             await Settle();
@@ -198,6 +199,7 @@ public static class Snapshot
             await Settle();
             Save(w, dir, "09a3-pull-files.png");
             incomingView.ShowCommitsForTest();
+            if (incomingView.IsFilesShownForTest) throw new InvalidOperationException("Commit 탭을 눌렀는데 파일 목록이 그대로");
             ThemeManager.Apply("rika", dark: true);
             await Settle();
             Save(w, dir, "09a4-pull-dark.png");

@@ -49,8 +49,10 @@ public sealed class CommitTimeline : Grid
         if (files != null)
         {
             var seg = new StackPanel { Orientation = Orientation.Horizontal };
-            _commitTab = Tab("Commit", total > commits.Count ? $"{commits.Count}+" : $"{total:N0}", true);
-            _fileTab = Tab("파일", $"{files.Count:N0}", false);
+            // 두 탭은 같은 묶음 (원래: 탭마다 묶음 이름이 달라서 둘 다 눌린 채로 남았음)
+            var group = "timeline-" + Guid.NewGuid().ToString("N")[..8];
+            _commitTab = Tab("Commit", total > commits.Count ? $"{commits.Count}+" : $"{total:N0}", true, group);
+            _fileTab = Tab("파일", $"{files.Count:N0}", false, group);
             seg.Children.Add(_commitTab);
             seg.Children.Add(_fileTab);
             var segBox = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = seg, VerticalAlignment = VerticalAlignment.Center };
@@ -187,7 +189,7 @@ public sealed class CommitTimeline : Grid
         sha.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
         var chevron = Line(new TextBlock
         {
-            Text = "\uE76C", FontSize = 10, Margin = new Thickness(12, DotY - LineH / 2, 12, 0), Width = 12, TextAlignment = TextAlignment.Center,
+            Text = "\uE76C", FontSize = 10, Margin = new Thickness(12, DotY - LineH / 2 - 1.5, 12, 0), Width = 12, TextAlignment = TextAlignment.Center,
             RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(0),
         });
         chevron.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
@@ -618,14 +620,14 @@ public sealed class CommitTimeline : Grid
 
     // ===================== 탭 =====================
 
-    private static RadioButton Tab(string label, string count, bool on)
+    private static RadioButton Tab(string label, string count, bool on, string group)
     {
         var stack = new StackPanel { Orientation = Orientation.Horizontal };
         stack.Children.Add(new TextBlock { Text = label });
         var n = new TextBlock { Text = count, Margin = new Thickness(6, 0, 0, 0) };
         n.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         stack.Children.Add(n);
-        var r = new RadioButton { Content = stack, IsChecked = on, GroupName = "timeline-" + Guid.NewGuid().ToString("N")[..6] };
+        var r = new RadioButton { Content = stack, IsChecked = on, GroupName = group };
         r.SetResourceReference(FrameworkElement.StyleProperty, "Segment");
         return r;
     }
@@ -643,6 +645,15 @@ public sealed class CommitTimeline : Grid
     // ===================== 점검 모드 =====================
 
     public int ItemCountForTest => _items.Count;
+
+    // 줄 높이 점검: "카드 / 머리 / 펼침칸(보임) / 세로 줄 칸"
+    public string RowSizeForTest(int index)
+    {
+        var it = _items[index];
+        var rail = it.Columns.Children.OfType<Grid>().FirstOrDefault(g => Grid.GetColumn(g) == 0);
+        var head = it.Columns.Children.OfType<Grid>().FirstOrDefault(g => Grid.GetColumn(g) == 1);
+        return $"card {it.Card.ActualHeight:0.#}, head {head?.ActualHeight:0.#}, subject {it.Subject.ActualHeight:0.#}, clip {it.Clip.ActualHeight:0.#} {it.Clip.Visibility}, rail {rail?.ActualHeight:0.#}/{rail?.DesiredSize.Height:0.#}, rows {it.Columns.RowDefinitions[0].ActualHeight:0.#}+{it.Columns.RowDefinitions[1].ActualHeight:0.#}";
+    }
     public int OpenIndexForTest => _open == null ? -1 : _items.IndexOf(_open);
     public string SubjectForTest(int index) => _items[index].Commit.Subject;
     public int OpenDetailRowCountForTest => _open?.Detail.Children.Count ?? 0;
@@ -679,6 +690,8 @@ public sealed class CommitTimeline : Grid
     {
         if (_fileTab != null) _fileTab.IsChecked = true;
     }
+
+    public bool IsFilesShownForTest => _fileScroll?.Visibility == Visibility.Visible;
 
     public void ShowCommitsForTest()
     {
