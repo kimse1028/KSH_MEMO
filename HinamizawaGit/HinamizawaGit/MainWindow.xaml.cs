@@ -168,7 +168,7 @@ public partial class MainWindow : Window
         var opened = _tabs.Select(t => t.Repo.Root).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var sheet = new Sheet($"저장소 {found.Count}개를 찾음")
         {
-            Message = $"{folder} 는 Git 저장소가 아니고, 안에 저장소가 {found.Count}개 있음. 고른 것을 탭으로 한꺼번에 엶",
+            Message = $"{Path.GetFileName(folder.TrimEnd('\\', '/'))} 폴더는 Git 저장소가 아니고, 안에 저장소가 있음. 고른 것을 탭으로 한꺼번에 엶",
             PrimaryText = "열기", Width = 520,
         };
         var list = new StackPanel();
@@ -662,6 +662,22 @@ public partial class MainWindow : Window
     public bool IsSheetOpen => SheetLayer.Visibility == Visibility.Visible && _sheet != null;
     public void CancelSheetForTest() => _sheetCancel?.Invoke();
     public Task ConfirmSheetForTest() => _sheetConfirm?.Invoke() ?? Task.CompletedTask;
+
+    // 시트 본문을 맨 아래로 (점검 모드에서 아래쪽 칸까지 캡처)
+    public void ScrollSheetToEndForTest()
+    {
+        static ScrollViewer? Find(DependencyObject d)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+            {
+                var c = VisualTreeHelper.GetChild(d, i);
+                if (c is ScrollViewer sv) return sv;
+                if (Find(c) is { } found) return found;
+            }
+            return null;
+        }
+        Find(SheetPresenter)?.ScrollToEnd();
+    }
 
     // ===================== 설정 =====================
 

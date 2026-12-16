@@ -159,6 +159,9 @@ public static class Snapshot
             await Settle();
             if (!view.IsPrSheetOpenForTest) throw new InvalidOperationException("PR 시트가 안 뜸");
             Save(w, dir, "10-pr-sheet.png");
+            w.ScrollSheetToEndForTest();
+            await Settle();
+            Save(w, dir, "10b-pr-sheet-login.png");
             w.CancelSheetForTest();
             await prTask;
             if (RepoView.TitleFromBranch("feature/CAS-12-spc-upload") != "CAS-12 spc upload") throw new InvalidOperationException("브랜치 이름으로 만든 PR 제목이 다름");
@@ -226,6 +229,9 @@ public static class Snapshot
             w.ShowSettings();
             await Settle();
             Save(w, dir, "14-settings.png");
+            w.ScrollSheetToEndForTest();
+            await Settle();
+            Save(w, dir, "14b-settings-git.png");
             w.CancelSheetForTest();
             await Settle();
             w.ShowWelcome();

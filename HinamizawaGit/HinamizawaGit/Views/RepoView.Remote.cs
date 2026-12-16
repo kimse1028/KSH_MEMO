@@ -518,8 +518,16 @@ public partial class RepoView
             if (typed)
             {
                 useCred = auth!.Read();
-                if (useCred == null) return "토큰을 넣어야 함";
-                if (host.Kind == HostKind.BitbucketCloud && useCred.User.Length == 0) return "Atlassian 계정 이메일도 넣어야 함";
+                string? missing = useCred == null ? "토큰을 넣어야 함 (아래 칸)"
+                    : host.Kind == HostKind.BitbucketCloud && useCred.User.Length == 0 ? "Atlassian 계정 이메일도 넣어야 함 (아래 칸)" : null;
+                if (missing != null)
+                {
+                    // 아래로 스크롤해서 빈 칸에 커서
+                    FrameworkElement focus = useCred == null ? auth.Token : auth.User!;
+                    auth.Group.BringIntoView();
+                    focus.Focus();
+                    return missing;
+                }
             }
 
             var pushError = await EnsurePushedAsync();
@@ -552,6 +560,7 @@ public partial class RepoView
             catch (HostApiException ex) when (ex.IsAuth && auth != null)
             {
                 auth.Group.Visibility = Visibility.Visible;
+                auth.Group.BringIntoView();
                 return ex.Message + (typed ? "" : "\n아래에 토큰을 넣고 다시 누르면 됨");
             }
             catch (HostApiException ex)
@@ -634,7 +643,7 @@ public partial class RepoView
             upName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
             var branchName = new TextBlock { Text = branch, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
             branchName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-            sheet.Add(Route(Chip(branchName, "내 브랜치"), Chip(upName, Remotes.FirstOrDefault(r => r.Name == remote)?.PushUrl ?? "원격")), 16);
+            sheet.Add(Route(Chip(branchName, "내 브랜치"), Chip(upName, RemoteLabel(remote))), 16);
             var caption = Caption(commits.Count > 100 ? "올라갈 커밋 100개 넘음" : $"올라갈 커밋 {commits.Count}개");
             sheet.Add(caption, 6);
             sheet.Add(CommitList(commits.Take(100).ToList(), commits.Count, 260), local.Behind > 0 ? 12 : 0);
@@ -678,6 +687,15 @@ public partial class RepoView
     }
 
     // ===================== 시트 안 조각 =====================
+
+    // 원격 설명 한 줄: "Bitbucket · ws/repo", 알 수 없는 곳이면 주소
+    private string RemoteLabel(string remote)
+    {
+        var info = Remotes.FirstOrDefault(r => r.Name == remote);
+        if (info == null) return "원격";
+        var host = RemoteHost.Parse(info.PushUrl);
+        return host != null && host.Kind != HostKind.Other ? $"{host.Name} · {host.Owner}/{host.Repo}" : info.PushUrl;
+    }
 
     // 둥근 칸: 큰 글자(브랜치 이름) + 작은 설명
     private static Border Chip(TextBlock name, string sub, bool chevron = false)
