@@ -269,7 +269,7 @@ public sealed class HostApiException : Exception
 }
 
 // GitHub / Bitbucket Cloud / Bitbucket DC 의 PR API
-public sealed class PullRequestClient
+public sealed partial class PullRequestClient
 {
     private static readonly HttpClient SharedHttp = CreateHttp(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All });
 

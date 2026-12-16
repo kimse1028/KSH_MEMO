@@ -56,6 +56,12 @@ public partial class RepoView
         PrButton.Visibility = best?.SupportsPullRequests == true ? Visibility.Visible : Visibility.Collapsed;
         PrButtonText.Text = best?.PullRequestWord ?? "PR";
         PrButton.ToolTip = best == null ? null : $"{best.Name} 에 {best.PullRequestWord} 만들기 · Ctrl+Alt+P";
+        // PR 탭: 앱에서 볼 수 있는 서비스(GitHub / Bitbucket)일 때만
+        Review.Clear();
+        PrTab.Visibility = best?.HasApi == true ? Visibility.Visible : Visibility.Collapsed;
+        PrTabText.Text = best?.PullRequestWord ?? "PR";
+        PrTab.ToolTip = $"열린 {best?.PullRequestWord ?? "PR"} 보기, 댓글, 승인, 병합 · Ctrl+3";
+        if (PrTab.IsChecked == true && best?.HasApi != true) ShowChanges();
     }
 
     // 로그인 정보: 앱에 저장한 토큰 -> git 이 기억하는 로그인(Git Credential Manager, SourceTree). 창은 안 띄움
@@ -146,7 +152,8 @@ public partial class RepoView
                 Badge = $"#{p.Number}",
                 Tip = $"#{p.Number} {p.Title}\n{p.Source} → {p.Target}" + (p.Author.Length > 0 ? $"\n{p.Author}" : "")
                       + (p.Updated is { } u ? $" · {Ui.When(u)}" : "") + (p.Draft ? "\n초안" : "")
-                      + (branchNames.Contains(p.Source) ? "\n\n내 PC 에도 있는 브랜치" : "") + "\n\n두 번 누르면 브라우저에서 엶",
+                      + (branchNames.Contains(p.Source) ? "\n\n내 PC 에도 있는 브랜치" : "")
+                      + (host.HasApi ? "\n\n누르면 PR 화면에서 봄 · 두 번 누르면 브라우저" : "\n\n두 번 누르면 브라우저에서 엶"),
             }).ToList()
             : new List<SideItem>();
         _fillingSide = true;
@@ -168,6 +175,20 @@ public partial class RepoView
         PrHint.Visibility = !closed && hint != null ? Visibility.Visible : Visibility.Collapsed;
         PrList.Visibility = closed || items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         PrHeader.Opacity = closed ? 0.7 : 1;
+
+        // PR 탭 (같은 목록)
+        PrTabCount.Text = _prState == PrState.Loaded && _prs.Count > 0 ? _prs.Count.ToString("N0") : "";
+        if (host.HasApi)
+        {
+            var (emptyText, actionText, action) = _prState switch
+            {
+                PrState.NeedsLogin => ($"{host.Name} 에 로그인하면 열린 {host.PullRequestWord} 가 보임", "로그인", (Action?)(() => _ = SignInAsync())),
+                PrState.Error => ($"목록을 못 읽음\n{_prError}", "다시 시도", () => _ = LoadPullRequestsAsync(force: true)),
+                PrState.None => (Offline ? $"열린 {host.PullRequestWord} 없음" : "불러오는 중…", null, null),
+                _ => ($"열린 {host.PullRequestWord} 없음", $"{host.PullRequestWord} 만들기", () => _ = CreatePullRequestAsync()),
+            };
+            Review.UpdateList(_prState == PrState.Loaded ? _prs : Array.Empty<PullRequestInfo>(), emptyText, actionText, action);
+        }
     }
 
     private void PrHint_Click(object sender, MouseButtonEventArgs e)
@@ -190,7 +211,7 @@ public partial class RepoView
     }
 
     // PR 의 보내는 브랜치를 내 PC 로 (있으면 바꾸기, 없으면 원격에서 만들어 바꾸기)
-    private async Task CheckoutPullRequestAsync(PullRequestInfo pr)
+    internal async Task CheckoutPullRequestAsync(PullRequestInfo pr)
     {
         if (Refs.Any(r => r.Kind == RefKind.LocalBranch && r.Name == pr.Source))
         {
