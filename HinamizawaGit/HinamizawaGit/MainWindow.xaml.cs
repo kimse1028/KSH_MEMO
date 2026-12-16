@@ -98,6 +98,7 @@ public partial class MainWindow : Window
             Activate(start ?? _tabs[Math.Clamp(s.ActiveTab, 0, _tabs.Count - 1)]);
         }
         else ShowWelcome();
+        Splash.Close();   // 저장소 탭까지 열림 -> 시작 화면 닫기
         StartAutoFetch();
     }
 
@@ -493,6 +494,13 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // GitHub 식 글쓰기 칸: 서식 단축키(Ctrl+B, Ctrl+K…)와 목록 이어쓰기를 창 단축키보다 먼저 받음
+        // (원래: 창이 먼저 받아서 댓글 칸에서 Ctrl+B 를 누르면 브랜치 바꾸기가 떴음)
+        if (MarkdownEditor.FromFocus() is { } editor && editor.HandleKey(e))
+        {
+            e.Handled = true;
+            return;
+        }
         if (SheetLayer.Visibility == Visibility.Visible)
         {
             if (e.Key == Key.Escape) { _sheetCancel?.Invoke(); e.Handled = true; }

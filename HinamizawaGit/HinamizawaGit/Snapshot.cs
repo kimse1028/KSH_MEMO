@@ -35,6 +35,16 @@ public static class Snapshot
             await Settle();
             Save(w, dir, "01-welcome.png");
 
+            // ---------- 시작 화면 (v0.6): 카드를 그려서 캡처 + 진짜 창(따로 스레드)이 뜨고 닫히는지 ----------
+            SaveSplash(dir, "00-splash.png");
+            ThemeManager.Apply("rika", dark: true);
+            SaveSplash(dir, "00b-splash-rika-dark.png");
+            ThemeManager.Apply(ThemeManager.DefaultKey, dark: false);
+            Splash.Show(null);
+            await WaitUntil(() => Splash.IsOpenForTest, "시작 화면이 안 뜸");
+            Splash.Close();
+            await WaitUntil(() => !Splash.IsOpenForTest, "시작 화면이 안 닫힘");
+
             var root = Path.Combine(Path.GetTempPath(), "HinamizawaGitSnap_" + Guid.NewGuid().ToString("N")[..8]);
             var repoDir = Path.Combine(root, "inspection-app");
             await BuildRepoAsync(root, repoDir);
@@ -59,6 +69,18 @@ public static class Snapshot
             changes.SelectForTest("src/Inspection/Recipe.cs", staged: false);
             await Settle();
             Save(w, dir, "02-changes.png");
+            // 커밋 설명 칸 (v0.6): 처음 120 (창이 낮으면 파일 목록 자리를 남기고 줄어듦)
+            Layout.AppendLine($"[02-changes] size description {changes.DescriptionHeightForTest:0}");
+            if (changes.DescriptionHeightForTest < 64 || changes.DescriptionHeightForTest > 121)
+                throw new InvalidOperationException($"커밋 설명 칸 높이가 이상함: {changes.DescriptionHeightForTest}");
+
+            // 목록 이어쓰기 (커밋 설명·PR 글쓰기 칸 공통): \r\n 이 섞여 있어도 되고, Ctrl+Z 한 번에 되돌아감
+            var probe = new TextBox { AcceptsReturn = true, Text = "고친 것\r\n- 상수로 뺌" };
+            probe.CaretIndex = probe.Text.Length;
+            if (!MarkdownEditor.TryContinueList(probe) || probe.Text != "고친 것\n- 상수로 뺌\n- " || probe.CaretIndex != probe.Text.Length)
+                throw new InvalidOperationException($"목록 이어쓰기가 다름: '{probe.Text.Replace("\n", "\\n").Replace("\r", "\\r")}' 커서 {probe.CaretIndex}");
+            probe.Undo();
+            if (probe.Text != "고친 것\r\n- 상수로 뺌") throw new InvalidOperationException("목록 이어쓰기를 Ctrl+Z 한 번에 못 되돌림: " + probe.Text);
             var diff = changes.DiffViewForTest;
             if (diff.RowCount < 6) throw new InvalidOperationException($"diff 줄이 너무 적음: {diff.RowCount}");
             bool picked = false;
@@ -233,6 +255,20 @@ public static class Snapshot
                 throw new InvalidOperationException("충돌 없는 PR 인데 충돌 없음 표시가 없음: " + string.Join(", ", review.PillsForTest));
             if (review.ReviewForTest.Detail.MergeOptions.Count != 6) throw new InvalidOperationException("병합 방식 6개를 못 읽음");
             Save(w, dir, "10c-pr-talk.png");
+            if (!review.TalkTextForTest.Contains("바꾼 것") || review.TalkTextForTest.Contains("###") || review.TalkTextForTest.Contains("[x]"))
+                throw new InvalidOperationException("PR 설명의 마크다운(제목/할 일)이 그대로 보임");
+
+            // GitHub 식 댓글 칸: 서식 단추로 만든 글 -> 미리보기
+            var editor = review.CommentEditorForTest;
+            review.SetCommentForTest("고친 것\n- 타임아웃을 상수 `GrabTimeoutMs` 로 뺌\n- 기본값은 **3초** 그대로");
+            editor.Box.Select(0, 4);
+            if (!editor.HandleKeyForTest(System.Windows.Input.Key.B, System.Windows.Input.ModifierKeys.Control) || !editor.Text.StartsWith("**고친 것**"))
+                throw new InvalidOperationException("댓글 칸 Ctrl+B 가 굵게로 안 감: " + editor.Text);
+            editor.ShowPreviewForTest();
+            await Settle();
+            Save(w, dir, "10c2-pr-comment-preview.png");
+            editor.FocusEditor();
+            review.SetCommentForTest("");
 
             // 줄 댓글에 답글 -> 서버에 parent 로 감 -> 다시 읽으면 하나 늘어남
             review.ReplyToForTest(review.ReviewForTest.Comments.First(c => c.Id == "103"));
@@ -762,6 +798,17 @@ public static class Snapshot
         w.UpdateLayout();
         CheckLayout(w, Path.GetFileNameWithoutExtension(name));
         SaveElement(w, dir, name);
+    }
+
+    private static void SaveSplash(string dir, string name)
+    {
+        var card = Splash.BuildCard(Splash.FromResources(), animate: false);
+        var host = new Border { Child = card, Padding = new Thickness(30) };
+        host.SetResourceReference(Border.BackgroundProperty, "BgBrush");   // 큰 창 바탕 위에 뜬 모습
+        host.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        host.Arrange(new Rect(host.DesiredSize));
+        host.UpdateLayout();
+        SaveElement(host, dir, name);
     }
 
     private static void SaveElement(FrameworkElement w, string dir, string name)

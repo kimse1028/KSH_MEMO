@@ -34,6 +34,7 @@ public partial class ChangesView : UserControl
     {
         InitializeComponent();
         PushCheck.IsChecked = AppSettings.Current.PushAfterCommit;
+        LeftPane.SizeChanged += (_, _) => FitDescription();
         Diff.OnAction = OnDiffAction;
     }
 
@@ -662,7 +663,46 @@ public partial class ChangesView : UserControl
             e.Handled = true;
             DescriptionBox.Focus();   // 요약에서 Enter = 설명 칸으로
         }
+        else if (e.Key == Key.Enter && sender == DescriptionBox && Keyboard.Modifiers == ModifierKeys.None && MarkdownEditor.TryContinueList(DescriptionBox))
+            e.Handled = true;         // "- " / "1. " 줄에서 Enter = 다음 항목 (빈 항목이면 목록 끝)
     }
+
+    // ===================== 설명 칸 높이 (v0.6) =====================
+    // 원래: 64~160 사이에서 글 길이만큼 늘어남 -> 처음 120, 커밋 상자 위 경계를 끌어서 바꿈. 바꾼 높이는 설정에 기억
+
+    private const double DescriptionDefault = 120;
+    private double _descriptionWanted = AppSettings.Current.CommitBodyHeight ?? DescriptionDefault;
+
+    // 파일 목록 자리(머리 + 몇 줄)를 남기도록 왼쪽 높이에 맞춰 줄임
+    private void FitDescription()
+    {
+        double max = Math.Max(64, LeftPane.ActualHeight - 330);
+        DescriptionBox.Height = Math.Clamp(_descriptionWanted, 64, LeftPane.ActualHeight > 0 ? max : 640);
+    }
+
+    private void CommitGrip_DragDelta(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e)
+    {
+        _descriptionWanted = DescriptionBox.ActualHeight - e.VerticalChange;   // 위로 끌면 커짐
+        FitDescription();
+        _descriptionWanted = DescriptionBox.Height;
+    }
+
+    private void CommitGrip_DragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e) => SaveDescriptionHeight();
+
+    private void CommitGrip_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        _descriptionWanted = DescriptionDefault;
+        FitDescription();
+        SaveDescriptionHeight();
+    }
+
+    private void SaveDescriptionHeight()
+    {
+        AppSettings.Current.CommitBodyHeight = Math.Abs(_descriptionWanted - DescriptionDefault) < 1 ? null : Math.Round(_descriptionWanted);
+        AppSettings.Save();
+    }
+
+    public double DescriptionHeightForTest => DescriptionBox.ActualHeight;
 
     private async void Amend_Click(object sender, RoutedEventArgs e)
     {

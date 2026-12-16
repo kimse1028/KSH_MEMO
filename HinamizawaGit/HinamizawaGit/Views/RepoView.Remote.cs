@@ -389,7 +389,8 @@ public partial class RepoView
         var sheet = new Sheet($"{word} 만들기")
         {
             Message = $"{host.Name} · {host.Owner}/{host.Repo}",
-            PrimaryText = MakeText(), Width = 580,
+            // 원래: Width = 580 (설명 칸이 좁아 보였음) -> 창 너비를 따라 580~880
+            PrimaryText = MakeText(), Width = Math.Clamp(Main.ActualWidth - 120, 580, 880),
             ExtraText = host.HasApi ? "브라우저에서 열기" : null,
         };
 
@@ -417,7 +418,17 @@ public partial class RepoView
         var titleBox = sheet.Field("제목", title);
         bool titleEdited = false;
         titleBox.TextChanged += (_, _) => titleEdited = true;
-        var bodyBox = sheet.Field("설명", body, "무엇을 왜 바꿨는지", multiline: true);
+        // 원래: sheet.Field("설명", body, "무엇을 왜 바꿨는지", multiline: true) (높이 76~160 고정, 서식 없음)
+        // -> GitHub 식 글쓰기 칸. 처음 높이는 창 높이를 따라가고, 손잡이로 바꾸면 기억함
+        double fitted = Math.Clamp(Main.ActualHeight - 520, 160, 340);
+        var bodyBox = sheet.Markdown("설명", body, "무엇을 왜 바꿨는지 · 마크다운으로 꾸밀 수 있음", fitted);
+        bodyBox.MaxEditorHeight = Math.Max(240, Main.ActualHeight - 340);
+        bodyBox.EditorHeight = AppSettings.Current.PrBodyHeight ?? fitted;
+        bodyBox.HeightCommitted += h =>
+        {
+            AppSettings.Current.PrBodyHeight = Math.Abs(h - fitted) < 1 ? null : h;   // 두 번 눌러 처음 높이로 돌리면 기억도 지움
+            AppSettings.Save();
+        };
 
         CheckBox? closeSource = null, draft = null;
         if (host.Kind == HostKind.BitbucketCloud) closeSource = sheet.Check($"병합하면 {remoteBranch} 브랜치 지우기", AppSettings.Current.PrCloseSourceBranch);

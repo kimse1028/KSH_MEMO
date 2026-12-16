@@ -85,7 +85,7 @@ internal sealed class SnapshotFakeBitbucket : HttpMessageHandler
                 break;
             case ("GET", "/pullrequests/14"):
                 json = Pr(14, "CAS-11 그랩 타임아웃 설정",
-                    "그랩이 응답 없이 멈추면 정해진 시간 뒤 다시 시도하게 함.\n\n- 타임아웃 기본 3초 (레시피마다 바꿀 수 있음)\n- 다시 시도는 2번까지",
+                    "그랩이 응답 없이 멈추면 **정해진 시간 뒤** 다시 시도하게 함.\n\n### 바꾼 것\n- 타임아웃 기본 3초 (`Recipe.TimeoutMs` 로 레시피마다 바꿀 수 있음)\n- 다시 시도는 2번까지\n\n### 확인\n- [x] 1 라인 카메라로 시험\n- [ ] 2 라인 카메라로 시험",
                     Merged14 ? "MERGED" : "OPEN", "Dev Lee", "feature/CAS-11-grab-timeout", "develop", _head14,
                     new JsonArray("merge_commit", "squash", "fast_forward", "squash_fast_forward", "rebase_fast_forward", "rebase_merge"), "merge_commit",
                     new JsonArray(

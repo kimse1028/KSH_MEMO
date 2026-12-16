@@ -53,6 +53,16 @@ public sealed class Sheet
         return box;
     }
 
+    // GitHub 식 글쓰기 칸 (서식 단추, 쓰기/미리보기, 목록 이어쓰기). PR 설명처럼 긴 글
+    public MarkdownEditor Markdown(string label, string text = "", string hint = "", double height = 180)
+    {
+        AddLabel(label);
+        var editor = new MarkdownEditor { Text = text, Hint = hint, DefaultHeight = height, EditorHeight = height };
+        Add(editor, 12);
+        _firstInput ??= editor.Box;
+        return editor;
+    }
+
     // 비밀 글자 칸 (토큰). Field 와 같은 모양
     public PasswordBox Secret(string label, string hint = "")
     {
