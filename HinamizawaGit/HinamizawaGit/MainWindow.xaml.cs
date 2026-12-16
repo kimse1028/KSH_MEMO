@@ -63,7 +63,11 @@ public partial class MainWindow : Window
         OnThemeChanged();
         Welcome.OpenRequested += path => _ = OpenRepoAsync(path);
         if (App.Git != null) App.Git.Executed += log => Dispatcher.BeginInvoke(() => LogView.Add(log));
-        SourceInitialized += (_, _) => RoundCorners();
+        SourceInitialized += (_, _) =>
+        {
+            RoundCorners();
+            HookWorkArea();   // 최대화해도 작업 표시줄을 덮지 않게 (MainWindow.WorkArea.cs)
+        };
     }
 
     private static bool IsOnScreen(double left, double top)
@@ -402,8 +406,11 @@ public partial class MainWindow : Window
 
     private void Window_StateChanged(object? sender, EventArgs e)
     {
-        // 최대화하면 테두리 두께만큼 화면 밖으로 넘침 -> 그만큼 안쪽 여백
-        Root.Margin = WindowState == WindowState.Maximized ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
+        // 원래: 최대화하면 테두리 두께만큼 화면 밖으로 넘침 -> 그만큼 안쪽 여백
+        //   Root.Margin = WindowState == WindowState.Maximized ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
+        // 지금은 WM_GETMINMAXINFO 로 최대화 크기를 작업 영역에 딱 맞춰서 넘치는 곳이 없음
+        Root.Margin = new Thickness(0);
+        UpdateChromeForState();
         MaximizeButton.Content = WindowState == WindowState.Maximized ? "" : "";
         MaximizeButton.ToolTip = WindowState == WindowState.Maximized ? "이전 크기로" : "최대화";
     }
