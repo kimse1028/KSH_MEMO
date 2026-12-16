@@ -20,8 +20,8 @@ public partial class WelcomeView : UserControl
 
     public void Refresh()
     {
-        NoGitCard.Visibility = App.Git == null ? Visibility.Visible : Visibility.Collapsed;
-        Actions.IsEnabled = App.Git != null;
+        // 원래: NoGitCard.Visibility = App.Git == null ? Visible : Collapsed; Actions.IsEnabled = App.Git != null;
+        ShowGitState();
 
         RecentList.Children.Clear();
         var recent = AppSettings.Current.Recent.Where(r => Directory.Exists(r.Path)).Take(12).ToList();
@@ -186,16 +186,55 @@ public partial class WelcomeView : UserControl
         OpenRequested?.Invoke(dir);
     }
 
-    // ---------- git 없을 때 ----------
+    // ---------- git 없을 때 / 오래됐을 때 ----------
+    // 없음: 안내 + 받기/고르기 + "설치가 끝나면 알아서 찾음"(점이 천천히 깜빡임), 저장소 동작은 흐리게 막음
+    // 오래됨/실행 안 됨: 같은 카드에 이유만 바꿔서, 동작은 그대로 씀
 
-    private void GetGit_Click(object sender, RoutedEventArgs e) => Ui.OpenUrl("https://git-scm.com/download/win");
+    private void ShowGitState()
+    {
+        bool missing = App.Git == null;
+        bool problem = App.GitState is GitHealth.Old or GitHealth.Broken;
+        NoGitCard.Visibility = missing || problem ? Visibility.Visible : Visibility.Collapsed;
+        Actions.IsEnabled = !missing;
+        Actions.Opacity = missing ? 0.45 : 1;   // 막힌 카드가 눌릴 것처럼 보이지 않게
+        NoGitWatch.Visibility = missing ? Visibility.Visible : Visibility.Collapsed;
+
+        if (missing)
+        {
+            NoGitTitle.Text = "Git 이 필요함";
+            NoGitText.Text = "Hinamizawa Git 은 PC 에 깔린 git 을 그대로 써서 로그인, SSH 키, 설정이 SourceTree 와 같음. "
+                             + "Git for Windows 를 설치하면 됨. 설치 옵션은 기본값 그대로 두면 됨.";
+        }
+        else if (App.GitState == GitHealth.Old)
+        {
+            NoGitTitle.Text = $"git 이 오래됨 · {App.GitVersion}";
+            NoGitText.Text = $"Pull 같은 몇몇 기능에 git {GitLocator.MinimumVersion} 이상이 필요함. Git for Windows 를 새로 설치하면 됨 (로그인, 설정은 그대로 남음).\n{App.Git!.GitPath}";
+        }
+        else if (App.GitState == GitHealth.Broken)
+        {
+            NoGitTitle.Text = "git 을 실행하지 못함";
+            NoGitText.Text = $"Git for Windows 를 다시 설치하거나 다른 git.exe 를 골라야 함.\n{App.Git!.GitPath}";
+        }
+
+        if (missing)
+            WatchDot.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, 0.25, TimeSpan.FromSeconds(1.1))
+            {
+                AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever,
+                EasingFunction = new System.Windows.Media.Animation.SineEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseInOut },
+            });
+        else WatchDot.BeginAnimation(OpacityProperty, null);
+    }
+
+    private void GetGit_Click(object sender, RoutedEventArgs e) => Ui.OpenUrl(App.GitDownloadUrl);   // 원래: https://git-scm.com/download/win
 
     private void PickGit_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Title = "git.exe 고르기", Filter = "git.exe|git.exe|실행 파일|*.exe" };
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
-        App.UseGit(dialog.FileName);
+        if (!App.PickGitExe(Window.GetWindow(this))) return;
         Refresh();
-        MainWindow.Current.ShowToast("git 위치 저장함", dialog.FileName, ToastKind.Success);
+        MainWindow.Current.ShowToast("git 위치 저장함", App.Git?.GitPath, ToastKind.Success);
     }
+
+    public bool IsNoGitCardShownForTest => NoGitCard.Visibility == Visibility.Visible;
+    public bool ActionsEnabledForTest => Actions.IsEnabled;
+    public string NoGitTitleForTest => NoGitTitle.Text;
 }

@@ -52,18 +52,35 @@
                     </StackPanel>
                 </StackPanel>
 
-                <!-- git 이 없을 때 -->
-                <Border x:Name="NoGitCard" Margin="0,28,0,0" CornerRadius="12" Padding="16,14" Visibility="Collapsed"
-                        Background="{DynamicResource ConflictBgBrush}">
-                    <StackPanel>
-                        <TextBlock Text="git 을 찾지 못함" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
-                        <TextBlock Text="Hinamizawa Git 은 PC 에 설치된 git 을 불러서 씀 (로그인, SSH 키, 설정을 그대로 쓰려고). Git for Windows 를 설치하고 다시 켜야 함."
-                                   FontSize="12" Margin="0,4,0,10" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryBrush}"/>
-                        <StackPanel Orientation="Horizontal">
-                            <Button Content="Git for Windows 받기" Style="{StaticResource PrimaryButton}" Click="GetGit_Click"/>
-                            <Button Content="git.exe 직접 고르기" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="PickGit_Click"/>
+                <!-- git 이 없을 때 / 오래됐을 때 (v0.7.1: 빨간 경고 대신 차분한 카드, 설치가 끝나면 알아서 다시 찾음)
+                     원래: ConflictBgBrush 카드 "git 을 찾지 못함" + "설치하고 다시 켜야 함" -->
+                <Border x:Name="NoGitCard" Margin="0,28,0,0" CornerRadius="14" Padding="20,18,20,16" Visibility="Collapsed"
+                        Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="38" Height="38" CornerRadius="19" VerticalAlignment="Top" Background="{DynamicResource AccentSoftBrush}">
+                            <Path Style="{StaticResource GlyphPath}" Data="{StaticResource BranchGeo}" Stroke="{DynamicResource AccentBrush}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="14,1,0,0">
+                            <TextBlock x:Name="NoGitTitle" Text="Git 이 필요함" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                            <TextBlock x:Name="NoGitText" FontSize="12.5" LineHeight="19" Margin="0,4,0,14" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource SecondaryBrush}"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Git for Windows 받기" Style="{StaticResource PrimaryButton}" Click="GetGit_Click"/>
+                                <Button Content="git.exe 고르기" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="PickGit_Click"/>
+                            </StackPanel>
+                            <StackPanel x:Name="NoGitWatch" Orientation="Horizontal" Margin="1,14,0,0" Background="Transparent"
+                                        ToolTip="찾아보는 곳: PATH, Program Files\Git, SourceTree 내장 Git, GitHub Desktop 안의 git">
+                                <Ellipse x:Name="WatchDot" Width="6" Height="6" VerticalAlignment="Center" Fill="{DynamicResource AccentBrush}"/>
+                                <TextBlock Text="설치가 끝나면 알아서 찾음 · 다시 켤 필요 없음" FontSize="11.5" Margin="8,0,0,0"
+                                           Foreground="{DynamicResource MutedBrush}"/>
+                            </StackPanel>
                         </StackPanel>
-                    </StackPanel>
+                    </Grid>
                 </Border>
 
                 <!-- 동작 3개 -->

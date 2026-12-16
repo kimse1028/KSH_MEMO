@@ -47,6 +47,28 @@ public static class Snapshot
             await Settle();
             Save(w, dir, "01-welcome.png");
 
+            // ---------- git 이 없을 때 / 오래됐을 때 (v0.7.1): 안내 카드, 동작 막힘, 다시 찾으면 바로 풀림 ----------
+            await WaitUntil(() => App.GitState != GitHealth.Unknown, "git 버전 확인이 안 끝남");
+            if (App.GitState != GitHealth.Ok) throw new InvalidOperationException($"러너 git 상태가 이상함: {App.GitState} {App.GitVersion}");
+            if (w.Welcome.IsNoGitCardShownForTest) throw new InvalidOperationException("git 이 있는데 안내 카드가 보임");
+            var runnerGit = App.Git;
+            App.SetGitForTest(null);
+            await Settle();
+            if (!w.Welcome.IsNoGitCardShownForTest || w.Welcome.ActionsEnabledForTest)
+                throw new InvalidOperationException("git 이 없는데 안내 카드가 없거나 동작이 안 막힘");
+            Save(w, dir, "01b-welcome-no-git.png");
+            App.SetGitForTest(runnerGit, GitHealth.Old, new Version(2, 20, 1));
+            await Settle();
+            if (!w.Welcome.IsNoGitCardShownForTest || !w.Welcome.NoGitTitleForTest.Contains("오래됨") || !w.Welcome.ActionsEnabledForTest)
+                throw new InvalidOperationException("오래된 git 안내가 이상함: " + w.Welcome.NoGitTitleForTest);
+            Save(w, dir, "01c-welcome-old-git.png");
+            App.SetGitForTest(null);
+            if (!App.TryFindGit()) throw new InvalidOperationException("git 을 다시 못 찾음");
+            await WaitUntil(() => App.GitState == GitHealth.Ok, "다시 찾은 git 확인이 안 끝남");
+            await Settle();
+            if (w.Welcome.IsNoGitCardShownForTest || !w.Welcome.ActionsEnabledForTest)
+                throw new InvalidOperationException("git 을 다시 찾았는데 안내 카드가 남음");
+
             var root = Path.Combine(Path.GetTempPath(), "HinamizawaGitSnap_" + Guid.NewGuid().ToString("N")[..8]);
             var repoDir = Path.Combine(root, "inspection-app");
             await BuildRepoAsync(root, repoDir);
@@ -541,6 +563,7 @@ public static class Snapshot
             var settings = w.ShowSettings();
             await Settle();
             if (settings.CurrentTab != "general") throw new InvalidOperationException("설정이 일반 탭으로 안 열림");
+            if (!w.SheetTextForTest.Contains($"{App.Git!.GitPath} · {App.GitVersion}")) throw new InvalidOperationException("설정에 git 위치·버전이 없음");
             Save(w, dir, "14-settings.png");
             w.ScrollSheetToEndForTest();
             await Settle();
