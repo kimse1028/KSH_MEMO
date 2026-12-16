@@ -29,7 +29,7 @@ public partial class RepoView
 
     private async Task<PullRequestClient> ReviewClientAsync()
     {
-        var host = _host ?? throw new InvalidOperationException("PR 서비스가 연결된 원격이 없음");
+        var host = _host ?? throw new InvalidOperationException("PR 서비스가 연결된 Remote가 없음");
         if (HttpForTest != null) return new PullRequestClient(host, new HostCredential("snapshot", "token"), HttpForTest);
         var cred = await FindCredentialAsync(host);
         if (cred == null && host.Kind != HostKind.GitHub) throw new HostApiException(401, $"{host.Name} 로그인이 필요함");
@@ -140,9 +140,9 @@ public partial class RepoView
         if (host == null) return false;
         string word = host.PullRequestWord;
 
-        var sheet = new Sheet($"{word} 병합")
+        var sheet = new Sheet($"{word} Merge")
         {
-            Message = $"#{pr.Number} {pr.Title}", Width = 600, PrimaryText = "병합",
+            Message = $"#{pr.Number} {pr.Title}", Width = 600, PrimaryText = "Merge",
             ExtraText = pr.Url.Length > 0 ? "브라우저에서 열기" : null,
             OnExtra = pr.Url.Length > 0 ? () => { Ui.OpenUrl(pr.Url); return Task.FromResult<string?>(null); } : null,
         };
@@ -153,7 +153,7 @@ public partial class RepoView
             t.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
             return t;
         }
-        sheet.Add(Route(Chip(Bold(pr.Source), "보내는 브랜치"), Chip(Bold(pr.Target), "받는 브랜치")), 14);
+        sheet.Add(Route(Chip(Bold(pr.Source), "보내는 Branch"), Chip(Bold(pr.Target), "받는 Branch")), 14);
 
         // ---------- 지금 상태 (충돌, 서버가 막은 이유, 승인) ----------
         var status = new StackPanel();
@@ -175,15 +175,15 @@ public partial class RepoView
         bool outdated = local is { HeadSha: { } lh } && d.HeadSha is { Length: > 0 } sh && !lh.StartsWith(sh, StringComparison.OrdinalIgnoreCase) && !sh.StartsWith(lh, StringComparison.OrdinalIgnoreCase);
         if (local?.Check is { } check)
         {
-            if (check.Clean) Say("", outdated ? "충돌 없음 (마지막 페치 기준)" : "충돌 없음 (내 PC 에서 미리 합쳐 봄)", "DoneTextBrush");
+            if (check.Clean) Say("", outdated ? "충돌 없음 (마지막 Fetch 기준)" : "충돌 없음 (내 PC 에서 미리 합쳐 봄)", "DoneTextBrush");
             else
             {
                 Say("", $"충돌 나는 파일 {check.Conflicts.Count}개: {string.Join(", ", check.Conflicts.Take(4).Select(System.IO.Path.GetFileName))}"
-                + (check.Conflicts.Count > 4 ? " …" : "") + $"\n먼저 {pr.Source} 에 {pr.Target} 을 병합해서 충돌을 풀고 푸시해야 병합됨", "DangerBrush");
+                + (check.Conflicts.Count > 4 ? " …" : "") + $"\n먼저 {pr.Source} 에 {pr.Target} 을 Merge해서 충돌을 풀고 Push해야 Merge됨", "DangerBrush");
                 // 내 PC 에서 바로: 보내는 브랜치로 바꾸고 받는 브랜치를 병합 -> 3단 화면
                 var fix = new Button { Content = "내 PC 에서 충돌 풀기", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(14, -3, 0, 6) };
                 fix.SetResourceReference(FrameworkElement.StyleProperty, "TextButton");
-                fix.ToolTip = $"{pr.Source} 로 바꾸고 최신 {pr.Target} 을 병합해서 충돌 풀기 화면을 엶";
+                fix.ToolTip = $"{pr.Source} 로 바꾸고 최신 {pr.Target} 을 Merge해서 충돌 풀기 화면을 엶";
                 fix.Click += (_, _) =>
                 {
                     Main.CancelSheetForTest();
@@ -193,11 +193,11 @@ public partial class RepoView
                 _resolveFromSheetForTest = () => fix.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             }
         }
-        else if (local?.Missing != false) Say("", "충돌 여부는 페치한 뒤에 미리 확인할 수 있음", "MutedBrush");
-        else Say("", "이 PC 의 git 은 충돌 미리 확인을 못 함 (git 2.38 이상 필요). 서버가 병합할 때 확인함", "MutedBrush");
-        if (outdated) Say("", $"원격 {pr.Source} 에 내 PC 에 없는 커밋이 있음. 서버는 최신 커밋으로 병합함", "ProgressTextBrush");
+        else if (local?.Missing != false) Say("", "충돌 여부는 Fetch한 뒤에 미리 확인할 수 있음", "MutedBrush");
+        else Say("", "이 PC 의 git 은 충돌 미리 확인을 못 함 (git 2.38 이상 필요). 서버가 Merge할 때 확인함", "MutedBrush");
+        if (outdated) Say("", $"Remote {pr.Source} 에 내 PC 에 없는 Commit이 있음. 서버는 최신 Commit으로 Merge함", "ProgressTextBrush");
         if (d.Blocked is { } blocked) Say("", "서버: " + blocked, "ProgressTextBrush");
-        else if (d.Mergeable == false) Say("", "서버가 아직 병합할 수 없다고 함", "ProgressTextBrush");
+        else if (d.Mergeable == false) Say("", "서버가 아직 Merge할 수 없다고 함", "ProgressTextBrush");
         int reviewers = d.Participants.Count(p => p.IsReviewer);
         if (d.Approvals > 0 || reviewers > 0)
             Say(d.ChangesRequested > 0 ? "" : "", $"승인 {d.Approvals}" + (reviewers > 0 ? $" / 리뷰어 {reviewers}" : "")
@@ -206,7 +206,7 @@ public partial class RepoView
 
         // ---------- 병합 방식 (서버에서 켠 것만) ----------
         // [병합 방식 ........ 고르는 법] : 누르면 고르는 기준이 펼쳐짐
-        var caption = Caption("병합 방식");
+        var caption = Caption("Merge 방식");
         caption.FontWeight = FontWeights.SemiBold;
         caption.VerticalAlignment = VerticalAlignment.Center;
         var guideButton = new Button { Content = "고르는 법", FontSize = 11.5, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, -4, -8, -4) };
@@ -281,17 +281,17 @@ public partial class RepoView
         TextBox messageBox;
         if (host.Kind == HostKind.GitHub)
         {
-            titleBox = sheet.Field("커밋 제목", "", "");
-            messageBox = sheet.Field("커밋 설명", "", "", multiline: true);
+            titleBox = sheet.Field("Commit 제목", "", "");
+            messageBox = sheet.Field("Commit 설명", "", "", multiline: true);
         }
-        else messageBox = sheet.Field("커밋 메시지", "", "", multiline: true);
+        else messageBox = sheet.Field("Commit 메시지", "", "", multiline: true);
         sheet.Into = null;
 
         CheckBox? delete = null;
         if (d.CanDeleteSource)
         {
-            delete = sheet.Check($"병합 뒤 원격의 {pr.Source} 브랜치 지우기", d.DeleteSourceDefault || AppSettings.Current.PrCloseSourceBranch);
-            delete.ToolTip = "서버의 브랜치만 지움. 내 PC 의 같은 이름 브랜치는 그대로 둠";
+            delete = sheet.Check($"Merge 뒤 Remote의 {pr.Source} Branch 지우기", d.DeleteSourceDefault || AppSettings.Current.PrCloseSourceBranch);
+            delete.ToolTip = "서버의 Branch만 지움. 내 PC 의 같은 이름 Branch는 그대로 둠";
         }
 
         // 글자 칸이 아니라 [병합] 버튼에 포커스 (메시지는 고칠 때만)
@@ -306,7 +306,7 @@ public partial class RepoView
             string squashTitle = $"{pr.Title} (#{pr.Number})";
             (string title, string body) hint = (host.Kind, o.Kind) switch
             {
-                (HostKind.GitHub, MergeKind.Squash) => (squashTitle, "비우면 커밋 메시지들을 모아서 씀"),
+                (HostKind.GitHub, MergeKind.Squash) => (squashTitle, "비우면 Commit 메시지들을 모아서 씀"),
                 (HostKind.GitHub, _) => ($"Merge pull request #{pr.Number} from {host.Owner}/{pr.Source}", pr.Title),
                 (HostKind.BitbucketCloud, _) => ("", $"비우면 Bitbucket 기본 메시지 (Merged in {pr.Source} (pull request #{pr.Number}) …)"),
                 _ => ("", $"비우면 Bitbucket 기본 메시지 (Pull request #{pr.Number}: {pr.Title} …)"),
@@ -315,10 +315,10 @@ public partial class RepoView
             messageBox.Tag = hint.body;
             sheet.SetPrimaryText(o.Kind switch
             {
-                MergeKind.Squash or MergeKind.SquashFastForwardOnly => "스쿼시 병합",
-                MergeKind.Rebase => "리베이스 병합",
-                MergeKind.FastForwardOnly => "패스트포워드 병합",
-                _ => "병합",
+                MergeKind.Squash or MergeKind.SquashFastForwardOnly => "Squash Merge",
+                MergeKind.Rebase => "Rebase Merge",
+                MergeKind.FastForwardOnly => "Fast-forward Merge",
+                _ => "Merge",
             });
         }
         foreach (var (button, _) in cards) button.Checked += (_, _) => OnChosen();
@@ -367,8 +367,8 @@ public partial class RepoView
         FillPullRequests();
         bool onTarget = Status.Branch == pr.Target;
         var detail = $"{used.Name} · {pr.Source} → {pr.Target}" + (outcome.Note != null ? "\n" + outcome.Note : "");
-        Main.ShowToast($"#{pr.Number} 병합함", detail, outcome.Note != null ? ToastKind.Info : ToastKind.Success,
-            onTarget ? "풀" : null, onTarget ? () => _ = PullAsync() : null);
+        Main.ShowToast($"#{pr.Number} Merge 완료", detail, outcome.Note != null ? ToastKind.Info : ToastKind.Success,
+            onTarget ? "Pull" : null, onTarget ? () => _ = PullAsync() : null);
         if (HttpForTest == null && _hostRemote is { } remote) _ = AfterMergeAsync(remote);
         return true;
     }
@@ -376,9 +376,9 @@ public partial class RepoView
     // 병합 시트의 "고르는 법"
     private static readonly (string Head, string Text)[] MergeGuide =
     {
-        ("기능 브랜치 → develop", "스쿼시가 무난함. develop 기록이 'PR 하나 = 커밋 하나'로 깔끔해지고, 되돌릴 때도 커밋 하나만 되돌리면 됨"),
-        ("develop → main (배포)", "병합 커밋. 무엇이 언제 합쳐졌는지 그대로 남고, 두 브랜치에 같은 내용의 다른 커밋이 생기지 않음 (스쿼시하면 다음 배포 때 꼬이기 쉬움)"),
-        ("리베이스 / 패스트포워드", "병합 커밋 없이 한 줄 기록을 원할 때. 커밋 하나하나가 정리돼 있어야 좋음. 리베이스는 해시가 새로 생겨서 그 브랜치로 계속 작업하던 사람은 다시 받아야 함"),
+        ("기능 Branch → develop", "Squash가 무난함. develop 기록이 'PR 하나 = Commit 하나'로 깔끔해지고, 되돌릴 때도 Commit 하나만 되돌리면 됨"),
+        ("develop → main (배포)", "Merge Commit. 무엇이 언제 합쳐졌는지 그대로 남고, 두 Branch에 같은 내용의 다른 Commit이 생기지 않음 (Squash하면 다음 배포 때 꼬이기 쉬움)"),
+        ("Rebase / Fast-forward", "Merge Commit 없이 한 줄 기록을 원할 때. Commit 하나하나가 정리돼 있어야 좋음. Rebase는 해시가 새로 생겨서 그 Branch로 계속 작업하던 사람은 다시 받아야 함"),
     };
 
     // ===================== PR 충돌을 내 PC 에서 풀기 =====================
@@ -396,16 +396,16 @@ public partial class RepoView
         int dirty = Status.Staged.Count + Status.Unstaged.Count(f => f.Kind != ChangeKind.Untracked);
         var sheet = new Sheet($"#{pr.Number} 충돌을 내 PC 에서 풀기")
         {
-            Message = $"{pr.Source} 로 바꾸고 최신 {pr.Target} 을 병합함. 충돌을 풀고 이어가기, 푸시까지 하면 PR 을 병합할 수 있게 됨",
-            PrimaryText = dirty > 0 ? "스태시하고 시작" : "시작", Width = 500,
+            Message = $"{pr.Source} 로 바꾸고 최신 {pr.Target} 을 Merge함. 충돌을 풀고 이어가기, Push까지 하면 PR 을 Merge할 수 있게 됨",
+            PrimaryText = dirty > 0 ? "Stash하고 시작" : "시작", Width = 500,
         };
         var steps = new StackPanel();
         string[] lines =
         {
-            $"{remote} 에서 페치",
-            Status.Branch == pr.Source ? $"지금 브랜치 {pr.Source} 그대로" : $"{pr.Source} 로 바꾸기 (원격보다 뒤처졌으면 맞춤)",
-            $"{remote}/{pr.Target} 을 병합 → 충돌 풀기 화면",
-            "다 풀면 위의 [이어가기] → [푸시]",
+            $"{remote} 에서 Fetch",
+            Status.Branch == pr.Source ? $"지금 Branch {pr.Source} 그대로" : $"{pr.Source} 로 바꾸기 (Remote보다 뒤처졌으면 맞춤)",
+            $"{remote}/{pr.Target} 을 Merge → 충돌 풀기 화면",
+            "다 풀면 위의 [이어가기] → [Push]",
         };
         for (int k = 0; k < lines.Length; k++)
         {
@@ -414,10 +414,10 @@ public partial class RepoView
             steps.Children.Add(row);
         }
         sheet.Add(steps, dirty > 0 ? 10 : 0);
-        if (dirty > 0) sheet.Note($"작업 중인 변경 {dirty}개는 스태시에 넣어 둠. 끝나고 사이드바 스태시에서 꺼내면 됨");
+        if (dirty > 0) sheet.Note($"작업 중인 변경 {dirty}개는 Stash에 넣어 둠. 끝나고 사이드바 Stash에서 꺼내면 됨");
         if (!await Main.ShowSheetAsync(sheet)) return;
 
-        if (dirty > 0 && !await RunAsync("스태시", () => Repo.StashPushAsync($"PR #{pr.Number} 충돌 풀기 전", includeUntracked: false))) return;
+        if (dirty > 0 && !await RunAsync("Stash", () => Repo.StashPushAsync($"PR #{pr.Number} 충돌 풀기 전", includeUntracked: false))) return;
         await FetchHostRemoteAsync();
         if (Status.Branch != pr.Source)
         {
@@ -428,15 +428,15 @@ public partial class RepoView
         {
             if (Status.Ahead > 0)
             {
-                Main.ShowToast($"{pr.Source} 가 원격과 갈라져 있음", "먼저 풀해서 맞춘 뒤 다시 하면 됨", ToastKind.Error, "풀", () => _ = PullAsync());
+                Main.ShowToast($"{pr.Source} 가 Remote와 갈라져 있음", "먼저 Pull해서 맞춘 뒤 다시 하면 됨", ToastKind.Error, "Pull", () => _ = PullAsync());
                 return;
             }
-            if (!await RunAsync("원격과 맞추기", () => Repo.MergeAsync(upstream, MergeMode.FastForwardOnly))) return;
+            if (!await RunAsync("Remote와 맞추기", () => Repo.MergeAsync(upstream, MergeMode.FastForwardOnly))) return;
         }
         var target = $"{remote}/{pr.Target}";
-        if (await RunAsync("병합", () => Repo.MergeAsync(target, MergeMode.Default)))
+        if (await RunAsync("Merge", () => Repo.MergeAsync(target, MergeMode.Default)))
         {
-            Main.ShowToast("충돌 없이 합쳐짐", $"푸시하면 #{pr.Number} PR 에 반영됨", ToastKind.Success, "푸시", () => _ = PushAsync());
+            Main.ShowToast("충돌 없이 합쳐짐", $"Push하면 #{pr.Number} PR 에 반영됨", ToastKind.Success, "Push", () => _ = PushAsync());
             return;
         }
         if (Status.Conflicted.Count > 0) await OpenMergeAsync();
@@ -444,7 +444,7 @@ public partial class RepoView
 
     private async Task AfterMergeAsync(string remote)
     {
-        await RunRemoteAsync("페치", p => Repo.FetchAsync(remote, p));
+        await RunRemoteAsync("Fetch", p => Repo.FetchAsync(remote, p));
         await RefreshAsync(full: true);
         await LoadPullRequestsAsync(force: true);
     }
@@ -468,16 +468,16 @@ public partial class RepoView
     {
         if (_hostRemote is not { } remote || _remoteBusy > 0) return;
         if (HttpForTest != null) return;   // 점검 모드의 가짜 원격은 페치 못 함
-        var r = await RunRemoteAsync("페치", p => Repo.FetchAsync(remote, p));
+        var r = await RunRemoteAsync("Fetch", p => Repo.FetchAsync(remote, p));
         await RefreshAsync(full: true);
-        if (!r.Ok) Main.ShowGitError("페치 실패", r);
+        if (!r.Ok) Main.ShowGitError("Fetch 실패", r);
     }
 
     public void ShowCommitInHistory(string sha)
     {
         ShowHistory();
         if (!History.SelectCommit(sha))
-            Main.ShowToast("목록에 없는 커밋", $"불러온 커밋 {_commits.Count:N0}개 밖에 있음. 히스토리를 아래로 내리면 더 불러옴");
+            Main.ShowToast("목록에 없는 Commit", $"불러온 Commit {_commits.Count:N0}개 밖에 있음. History를 아래로 내리면 더 불러옴");
     }
 
     // ===================== PR 화면 열기 =====================

@@ -225,12 +225,24 @@ public class OperationTests
         var incoming = await t.Repo.GetIncomingAsync("main", "origin/main");
         Assert.Equal(new[] { "둘째", "첫째" }, incoming.Select(c => c.Subject));
         Assert.Equal(new[] { "README.md", "a.txt" }, (await t.Repo.GetIncomingFilesAsync("main", "origin/main")).OrderBy(f => f, StringComparer.Ordinal));
+        // v0.7 Pull 창: 파일 종류와 줄 수
+        var changes = (await t.Repo.GetIncomingChangesAsync("main", "origin/main")).OrderBy(f => f.Path, StringComparer.Ordinal).ToList();
+        Assert.Equal(new[] { ("README.md", ChangeKind.Modified), ("a.txt", ChangeKind.Added) }, changes.Select(f => (f.Path, f.Kind)));
+        var lines = await t.Repo.GetIncomingLineStatsAsync("main", "origin/main");
+        Assert.Equal(new LineStat(1, 0), lines["a.txt"]);
+        Assert.Equal(new LineStat(1, 0), lines["README.md"]);
+        var newest = incoming[0];
+        var perCommit = await t.Repo.GetCommitLineStatsAsync(newest.Sha, newest.Parents[0]);
+        Assert.Equal(new[] { "README.md" }, perCommit.Keys);
+        Assert.Empty(await t.Repo.GetOutgoingChangesAsync("main", "origin/main"));   // 내 쪽에만 있는 건 아직 없음
 
         // 내 커밋 + 안 올린 변경이 있어도: 병합하고 변경은 다시 꺼내 둠
         t.WriteFile("mine.txt", "m\n");
         await t.CommitAll("내 커밋");
         t.WriteFile("work.txt", "작업 중\n");
         Assert.Equal(new[] { "README.md", "a.txt" }, (await t.Repo.GetIncomingFilesAsync("main", "origin/main")).OrderBy(f => f, StringComparer.Ordinal));
+        Assert.Equal(new[] { ("mine.txt", ChangeKind.Added) }, (await t.Repo.GetOutgoingChangesAsync("main", "origin/main")).Select(f => (f.Path, f.Kind)));
+        Assert.Equal(new LineStat(1, 0), (await t.Repo.GetOutgoingLineStatsAsync("main", "origin/main"))["mine.txt"]);
         var merge = await t.Repo.IntegrateFetchedAsync("origin/main", rebase: false, null);
         Assert.True(merge.Ok, merge.Message);
         var s = await t.Repo.GetStatusAsync();
@@ -330,5 +342,17 @@ public class OperationTests
         Assert.Equal("https://github.com/a/b", GitRepo.WebUrl("https://user@github.com/a/b.git"));
         Assert.Equal("https://gitlab.com/a/b", GitRepo.WebUrl("ssh://git@gitlab.com:22/a/b.git"));
         Assert.Null(GitRepo.WebUrl("/local/path"));
+    }
+
+    [Fact]
+    public void NumStat_ReadsRenamesAndBinary()
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes("3\t1\tsrc/a.cs\0-\t-\timg/logo.png\00\t0\t\0old/b.cs\0new/b.cs\012\t0\t문서/설치.md\0");
+        var map = GitRepo.ParseNumStat(bytes);
+        Assert.Equal(new LineStat(3, 1), map["src/a.cs"]);
+        Assert.True(map["img/logo.png"].IsBinary);
+        Assert.Equal(new LineStat(0, 0), map["new/b.cs"]);
+        Assert.False(map.ContainsKey("old/b.cs"));
+        Assert.Equal(new LineStat(12, 0), map["문서/설치.md"]);
     }
 }

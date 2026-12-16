@@ -18,6 +18,16 @@ public sealed class Sheet
     public bool Danger { get; init; }
     public double Width { get; init; } = 460;
 
+    // v0.7 큰 창 (IntelliJ 병합 창처럼 창 크기에 맞춰 큼직하게). 크기는 MainWindow 가 창에 맞춰 정함 (Width 는 안 씀)
+    public bool Large { get; init; }
+
+    // 큰 창의 가운데: 남는 높이를 다 차지함 (예: Commit 타임라인). 본문(Add 로 넣은 것)은 그 위, Footer 는 그 아래
+    public FrameworkElement? Fill { get; set; }
+    public StackPanel Footer { get; } = new();
+
+    // 버튼 줄 왼쪽 (큰 창의 [Merge | Rebase] 고르기처럼 버튼과 같이 봐야 하는 것). 남는 너비를 다 씀
+    public FrameworkElement? BottomLeft { get; set; }
+
     // 확인을 눌렀을 때. null 을 돌려주면 닫힘, 문구를 돌려주면 그 문구를 빨갛게 보여주고 안 닫힘
     public Func<Task<string?>>? OnConfirm { get; set; }
 
@@ -166,7 +176,9 @@ public sealed class Sheet
 
     internal FrameworkElement Build(Func<Task> confirm, Action cancel, double maxBodyHeight = double.PositiveInfinity)
     {
+        // 큰 창: [제목·본문] 위, [Footer·오류·버튼] 아래, 가운데는 Fill 이 남는 높이를 다 씀. 원래(작은 시트)는 전부 한 줄로 쌓음
         var stack = new StackPanel();
+        var bottom = Fill != null ? new StackPanel() : stack;
 
         var title = new TextBlock { Text = Title, FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         title.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
@@ -186,7 +198,12 @@ public sealed class Sheet
             stack.Children.Add(Pinned);
         }
 
-        if (_body.Children.Count > 0)
+        if (_body.Children.Count > 0 && Fill != null)
+        {
+            _body.Margin = new Thickness(0, 18, 0, 0);
+            stack.Children.Add(_body);
+        }
+        else if (_body.Children.Count > 0)
         {
             var scroll = new ScrollViewer
             {
@@ -196,13 +213,28 @@ public sealed class Sheet
             stack.Children.Add(scroll);
         }
 
+        if (Fill != null && Footer.Children.Count > 0)
+        {
+            Footer.Margin = new Thickness(0, 14, 0, 0);
+            bottom.Children.Add(Footer);
+        }
+
         _error = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
         _error.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
-        stack.Children.Add(_error);
+        bottom.Children.Add(_error);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         var buttonRow = new Grid { Margin = new Thickness(0, 20, 0, 0) };
         buttonRow.Children.Add(buttons);
+        if (BottomLeft != null)
+        {
+            buttonRow.ColumnDefinitions.Add(new ColumnDefinition());
+            buttonRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(buttons, 1);
+            BottomLeft.VerticalAlignment = VerticalAlignment.Center;
+            BottomLeft.Margin = new Thickness(0, 0, 16, 0);
+            buttonRow.Children.Add(BottomLeft);
+        }
         if (ExtraText != null && OnExtra != null)
         {
             _extra = new Button { Content = ExtraText, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(-8, 0, 0, 0) };
@@ -230,11 +262,24 @@ public sealed class Sheet
         _primary.SetResourceReference(FrameworkElement.StyleProperty, Danger ? "DangerButton" : "PrimaryButton");
         _primary.Click += async (_, _) => await confirm();
         buttons.Children.Add(_primary);
-        stack.Children.Add(buttonRow);
+        bottom.Children.Add(buttonRow);
+
+        FrameworkElement content = stack;
+        if (Fill != null)
+        {
+            var dock = new DockPanel { LastChildFill = true };
+            DockPanel.SetDock(stack, Dock.Top);
+            DockPanel.SetDock(bottom, Dock.Bottom);
+            Fill.Margin = new Thickness(0, 16, 0, 0);
+            dock.Children.Add(stack);
+            dock.Children.Add(bottom);
+            dock.Children.Add(Fill);
+            content = dock;
+        }
 
         var card = new Border
         {
-            Width = Width, CornerRadius = new CornerRadius(14), Padding = new Thickness(24, 22, 24, 20), Child = stack,
+            Width = Width, CornerRadius = new CornerRadius(14), Padding = Large ? new Thickness(28, 24, 28, 22) : new Thickness(24, 22, 24, 20), Child = content,
             BorderThickness = new Thickness(1), RenderTransformOrigin = new Point(0.5, 0.5),
             Effect = new DropShadowEffect { BlurRadius = 36, ShadowDepth = 10, Direction = 270, Opacity = 0.25, Color = Colors.Black },
             RenderTransform = new ScaleTransform(0.97, 0.97),

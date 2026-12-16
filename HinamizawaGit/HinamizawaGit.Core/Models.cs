@@ -165,6 +165,12 @@ public sealed class CommitDetail
     }
 }
 
+// 파일 하나에서 더한 줄/뺀 줄 (null = 바이너리라 못 셈)
+public sealed record LineStat(int? Added, int? Deleted)
+{
+    public bool IsBinary => Added == null || Deleted == null;
+}
+
 public sealed record StashInfo(int Index, string Sha, string Message, DateTimeOffset Time, string? Branch)
 {
     public string Name => $"stash@{{{Index}}}";

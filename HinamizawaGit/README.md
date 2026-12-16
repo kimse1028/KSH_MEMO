@@ -7,12 +7,23 @@ PC 에 깔린 `git.exe` 를 그대로 불러서 동작함. 그래서 Git for Win
 ## 할 수 있는 것
 
 - 저장소 열기 / 클론 / 새로 만들기, 여러 저장소를 탭으로 (폴더를 창에 끌어다 놓아도 열림)
-- 변경사항: 파일 / 덩어리 / 줄 단위로 올리기·내리기·버리기, 커밋, 마지막 커밋 고치기, 커밋하고 바로 푸시
-- 히스토리: 브랜치 그래프, 커밋 상세와 파일별 diff, 검색, 우클릭으로 체크아웃·새 브랜치·태그·체리픽·되돌리기·리셋
-- 사이드바: 브랜치 / PR / 원격 / 태그 / 스태시 (누르면 히스토리에서 그 커밋, 두 번 누르면 체크아웃. PR 은 PR 화면)
-- 페치 / 풀(병합 또는 리베이스) / 푸시, 진행률 표시. 처음 푸시할 땐 원격 브랜치 연결까지
+- Changes: 파일 / 덩어리 / 줄 단위로 올리기·내리기·버리기, Commit, 마지막 Commit 고치기, Commit하고 바로 Push
+- History: Branch 그래프, Commit 상세와 파일별 diff, 검색, 우클릭으로 Checkout·새 Branch·Tag·Cherry-pick·되돌리기·Reset
+- 사이드바: Branches / PR / Remotes / Tags / Stashes (누르면 History에서 그 Commit, 두 번 누르면 Checkout. PR 은 PR 화면)
+- Fetch / Pull(Merge 또는 Rebase) / Push, 진행률 표시. 처음 Push할 땐 Remote Branch 연결까지
 - 병합 / 리베이스 / 체리픽, 충돌 나면 3단 화면에서 덩어리마다 풀기 (아래 v0.5), 이어가기·그만두기
 - 실행한 git 명령 기록 (Ctrl+L)
+
+## v0.7 에서 바뀐 것
+
+- **git 용어는 영어로**: Fetch · Pull · Push · Commit · Branch · Merge · Rebase · Stash · Tag · Remote · Cherry-pick · Squash · Reset,
+  탭은 Changes · History · PR, 사이드바는 Branches · PR · Remotes · Tags · Stashes. 설명 문장은 한국어 그대로 (예: "받을 Commit 3개", "Push 완료")
+- **Pull 창을 크게** (IntelliJ 병합 창처럼 창 크기를 따라 최대 1080 x 880):
+  - 받을 Commit 이 왼쪽 세로 줄 위에 쭉 늘어섬. 줄을 누르면 그 아래로 메시지 전문, 작성자·이메일, 시각, 해시(복사), 바뀐 파일과 줄 수(+/−)가 미끄러지듯 펼쳐짐.
+    다른 줄을 누르면 먼저 것은 접힘. Commit 이 하나면 열자마자 펼쳐 둠
+  - [Commit | 파일] 탭: 파일 탭은 받으면 바뀌는 파일 전체. Commit 안 한 변경이 있는 파일은 맨 위에 "작업 중" 표시
+  - 내 Commit 도 있으면 버튼 줄 왼쪽에서 [Merge | Rebase] 를 고름 (주 버튼이 "Pull · Merge" / "Pull · Rebase" 로 바뀜)
+- **Push 창도 같은 모양**: 올라갈 Commit 을 눌러 내용과 파일을 확인한 뒤 Push
 
 ## v0.6.1 에서 고친 것
 

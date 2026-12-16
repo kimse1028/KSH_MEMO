@@ -78,7 +78,7 @@
                     <Button Style="{StaticResource ActionCard}" Margin="6,0" Click="Clone_Click">
                         <StackPanel>
                             <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="18" Foreground="{DynamicResource AccentBrush}"/>
-                            <TextBlock Text="클론" FontSize="13" FontWeight="SemiBold" Margin="0,10,0,0"/>
+                            <TextBlock Text="Clone" FontSize="13" FontWeight="SemiBold" Margin="0,10,0,0"/>
                             <TextBlock Text="GitHub 주소로 받아오기" FontSize="11" Margin="0,2,0,0" Foreground="{DynamicResource MutedBrush}"/>
                         </StackPanel>
                     </Button>

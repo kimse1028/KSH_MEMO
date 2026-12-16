@@ -16,7 +16,7 @@ public sealed class FileRow
     public string Letter => Change.Letter;
     public string Tip => Change.OldPath != null ? $"{Change.OldPath} → {Change.Path}\n{Change.KindText}" : $"{Change.Path}\n{Change.KindText}";
     public string ToggleGlyph => Change.Kind == ChangeKind.Conflicted ? "" : Change.Staged ? "" : "";
-    public string ToggleTip => Change.Kind == ChangeKind.Conflicted ? "해결됨으로 표시" : Change.Staged ? "내리기 (스테이지에서 빼기)" : "올리기 (스테이지에 넣기)";
+    public string ToggleTip => Change.Kind == ChangeKind.Conflicted ? "해결됨으로 표시" : Change.Staged ? "내리기 (Stage에서 빼기)" : "올리기 (Stage에 넣기)";
     public string Key => (Change.Staged ? "S:" : Change.Kind == ChangeKind.Conflicted ? "C:" : "U:") + Change.Path;
 }
 
@@ -65,7 +65,7 @@ public partial class ChangesView : UserControl
         StageAllButton.Visibility = s.Unstaged.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         StagedEmpty.Visibility = s.Staged.Count == 0 && s.Unstaged.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         CleanState.Visibility = s.IsClean ? Visibility.Visible : Visibility.Collapsed;
-        CleanSub.Text = s.IsUnborn ? "아직 커밋이 없음. 파일을 만들면 여기 보임" : "작업 폴더가 마지막 커밋과 같음";
+        CleanSub.Text = s.IsUnborn ? "아직 Commit이 없음. 파일을 만들면 여기 보임" : "작업 폴더가 마지막 Commit과 같음";
 
         if (s.Conflicted.Count > 0)
         {
@@ -557,7 +557,7 @@ public partial class ChangesView : UserControl
         string help = cf is { CanMerge: true }
             ? "충돌 풀기에서 덩어리마다 왼쪽·오른쪽을 고르거나 둘 다 남기고, 가운데 결과를 직접 고칠 수 있음"
             : "한쪽을 고르면 해결됨으로 표시됨";
-        if (Status.State == RepoState.Rebasing) help += $"\n리베이스 중이라 왼쪽이 이미 반영된 {o}, 오른쪽이 옮기는 내 커밋";
+        if (Status.State == RepoState.Rebasing) help += $"\nRebase 중이라 왼쪽이 이미 반영된 {o}, 오른쪽이 옮기는 내 Commit";
         var note = Text(help, 11.5, "WaitingBrush", 16);
         note.TextAlignment = TextAlignment.Center;
     }
@@ -592,7 +592,7 @@ public partial class ChangesView : UserControl
         var first = left[0].File;
         var sheet = new Sheet("아직 충돌 표시가 남아 있음")
         {
-            Message = $"{names} 에 <<<<<<< 표시가 {left.Sum(x => x.Count)}곳 있음. 이대로 해결됨으로 하면 표시가 코드에 그대로 커밋됨",
+            Message = $"{names} 에 <<<<<<< 표시가 {left.Sum(x => x.Count)}곳 있음. 이대로 해결됨으로 하면 표시가 코드에 그대로 Commit됨",
             PrimaryText = "그래도 해결됨 표시", Danger = true,
             ExtraText = MergeView.CanOpen(first) ? "충돌 풀기" : null,
             OnExtra = () =>
@@ -741,11 +741,11 @@ public partial class ChangesView : UserControl
         bool amend = AmendCheck.IsChecked == true;
         bool hasMessage = SummaryBox.Text.Trim().Length > 0;
         if (s.Conflicted.Count > 0) return ($"충돌 {s.Conflicted.Count}개를 먼저 해결해야 함", false, false);
-        if (s.State == RepoState.Merging) return ("병합 커밋", hasMessage, false);
-        if (amend) return (s.Staged.Count > 0 ? $"마지막 커밋 고치기 · 파일 {s.Staged.Count}개 더함" : "마지막 커밋 메시지 고치기", hasMessage, false);
-        if (s.Staged.Count > 0) return ($"커밋 · 파일 {s.Staged.Count}개", hasMessage, false);
-        if (s.Unstaged.Count > 0) return ($"전부 올리고 커밋 · 파일 {s.Unstaged.Count}개", hasMessage, true);
-        return ("커밋할 변경 없음", false, false);
+        if (s.State == RepoState.Merging) return ("Merge Commit", hasMessage, false);
+        if (amend) return (s.Staged.Count > 0 ? $"마지막 Commit 고치기 · 파일 {s.Staged.Count}개 더함" : "마지막 Commit 메시지 고치기", hasMessage, false);
+        if (s.Staged.Count > 0) return ($"Commit · 파일 {s.Staged.Count}개", hasMessage, false);
+        if (s.Unstaged.Count > 0) return ($"전부 올리고 Commit · 파일 {s.Unstaged.Count}개", hasMessage, true);
+        return ("Commit할 변경 없음", false, false);
     }
 
     private void UpdateCommitButton()
@@ -754,7 +754,7 @@ public partial class ChangesView : UserControl
         var (text, can, _) = CommitPlan();
         CommitText.Text = text;
         CommitButton.IsEnabled = can;
-        CommitButton.ToolTip = can ? "Ctrl+Enter" : SummaryBox.Text.Trim().Length == 0 ? "커밋 메시지를 먼저 써야 함" : null;
+        CommitButton.ToolTip = can ? "Ctrl+Enter" : SummaryBox.Text.Trim().Length == 0 ? "Commit 메시지를 먼저 써야 함" : null;
     }
 
     private async void Commit_Click(object sender, RoutedEventArgs e) => await CommitAsync();
@@ -786,7 +786,7 @@ public partial class ChangesView : UserControl
                 r = await Repo.CommitAsync(message, amend);
             if (!r.Ok)
             {
-                MainWindow.Current.ShowGitError("커밋하지 못함", r);
+                MainWindow.Current.ShowGitError("Commit하지 못함", r);
                 await _owner.RefreshAsync(full: false);
                 return false;
             }
@@ -797,7 +797,7 @@ public partial class ChangesView : UserControl
             _amendLoaded = null;
             await _owner.RefreshAsync(full: true);
             var head = Status.HeadSha is { } sha ? sha[..Math.Min(7, sha.Length)] : "";
-            MainWindow.Current.ShowToast(amend ? "커밋 고침" : "커밋함", $"{head}  {message.Split('\n')[0]}", ToastKind.Success);
+            MainWindow.Current.ShowToast(amend ? "Commit 고침" : "Commit 완료", $"{head}  {message.Split('\n')[0]}", ToastKind.Success);
             if (PushCheck.IsChecked == true) await _owner.PushAsync(preview: false);   // 커밋하면서 이미 골랐으니 미리보기 없이
             return true;
         }

@@ -60,7 +60,7 @@ public partial class RepoView
         Review.Clear();
         PrTab.Visibility = best?.HasApi == true ? Visibility.Visible : Visibility.Collapsed;
         PrTabText.Text = best?.PullRequestWord ?? "PR";
-        PrTab.ToolTip = $"열린 {best?.PullRequestWord ?? "PR"} 보기, 댓글, 승인, 병합 · Ctrl+3";
+        PrTab.ToolTip = $"열린 {best?.PullRequestWord ?? "PR"} 보기, 댓글, 승인, Merge · Ctrl+3";
         if (PrTab.IsChecked == true && best?.HasApi != true) ShowChanges();
     }
 
@@ -152,7 +152,7 @@ public partial class RepoView
                 Badge = $"#{p.Number}",
                 Tip = $"#{p.Number} {p.Title}\n{p.Source} → {p.Target}" + (p.Author.Length > 0 ? $"\n{p.Author}" : "")
                       + (p.Updated is { } u ? $" · {Ui.When(u)}" : "") + (p.Draft ? "\n초안" : "")
-                      + (branchNames.Contains(p.Source) ? "\n\n내 PC 에도 있는 브랜치" : "")
+                      + (branchNames.Contains(p.Source) ? "\n\n내 PC 에도 있는 Branch" : "")
                       + (host.HasApi ? "\n\n누르면 PR 화면에서 봄 · 두 번 누르면 브라우저" : "\n\n두 번 누르면 브라우저에서 엶"),
             }).ToList()
             : new List<SideItem>();
@@ -225,7 +225,7 @@ public partial class RepoView
             remote = Refs.FirstOrDefault(r => r.Kind == RefKind.RemoteBranch && r.Remote == _hostRemote && r.ShortName == pr.Source);
         }
         if (remote != null) await CheckoutRemoteAsync(remote);
-        else Main.ShowToast("브랜치를 못 찾음", $"{pr.Source} 가 원격에 없음 (다른 저장소에서 온 PR 일 수 있음)");
+        else Main.ShowToast("Branch를 못 찾음", $"{pr.Source} 가 Remote에 없음 (다른 저장소에서 온 PR 일 수 있음)");
     }
 
     // ===================== 로그인 =====================
@@ -344,13 +344,13 @@ public partial class RepoView
         var remote = _hostRemote;
         if (host == null || remote == null || !host.SupportsPullRequests)
         {
-            Main.ShowToast("PR 을 만들 곳이 없음", Remotes.Count == 0 ? "원격을 먼저 추가해야 함" : "원격 주소가 GitHub · Bitbucket · GitLab 이 아님");
+            Main.ShowToast("PR 을 만들 곳이 없음", Remotes.Count == 0 ? "Remote를 먼저 추가해야 함" : "Remote 주소가 GitHub · Bitbucket · GitLab 이 아님");
             return;
         }
         var branch = branchName ?? Status.Branch;
         if (branch == null)
         {
-            Main.ShowToast("브랜치 밖에서는 PR 을 만들 수 없음", "브랜치로 돌아간 뒤 해야 함");
+            Main.ShowToast("Branch 밖에서는 PR 을 만들 수 없음", "Branch로 돌아간 뒤 해야 함");
             return;
         }
         var found = Refs.FirstOrDefault(r => r.Kind == RefKind.LocalBranch && r.Name == branch);
@@ -369,7 +369,7 @@ public partial class RepoView
             .Select(r => r.ShortName).ToList();
         if (targets.Count == 0)
         {
-            Main.ShowToast("받을 브랜치가 없음", $"{remote} 에 다른 브랜치가 없음. 페치한 뒤 다시 해보면 됨", ToastKind.Info, "페치", () => _ = FetchAsync(remote));
+            Main.ShowToast("받을 Branch가 없음", $"{remote} 에 다른 Branch가 없음. Fetch한 뒤 다시 해보면 됨", ToastKind.Info, "Fetch", () => _ = FetchAsync(remote));
             return;
         }
         var remoteDefault = await Repo.GetRemoteDefaultBranchAsync(remote);
@@ -384,7 +384,7 @@ public partial class RepoView
 
         var cred = host.HasApi ? await FindCredentialAsync(host) : null;
         string word = host.PullRequestWord;
-        string MakeText() => !host.HasApi ? (needPush ? "푸시하고 브라우저에서 만들기" : "브라우저에서 만들기") : needPush ? $"푸시하고 {word} 만들기" : $"{word} 만들기";
+        string MakeText() => !host.HasApi ? (needPush ? "Push하고 브라우저에서 만들기" : "브라우저에서 만들기") : needPush ? $"Push하고 {word} 만들기" : $"{word} 만들기";
 
         var sheet = new Sheet($"{word} 만들기")
         {
@@ -397,19 +397,19 @@ public partial class RepoView
         // 보내는 브랜치 -> 받는 브랜치 (받는 쪽은 눌러서 바꿈)
         var targetName = new TextBlock { Text = target, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         targetName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        var targetChip = Chip(targetName, "받는 브랜치", chevron: true);
+        var targetChip = Chip(targetName, "받는 Branch", chevron: true);
         var menu = new ContextMenu { PlacementTarget = targetChip, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         targetChip.ContextMenu = menu;
         var sourceName = new TextBlock { Text = branch, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         sourceName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        sheet.Add(Route(Chip(sourceName, branch == remoteBranch ? "보내는 브랜치" : $"보내는 브랜치 · {remote}/{remoteBranch}"), targetChip), 8);
+        sheet.Add(Route(Chip(sourceName, branch == remoteBranch ? "보내는 Branch" : $"보내는 Branch · {remote}/{remoteBranch}"), targetChip), 8);
 
         var pushNote = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
         pushNote.SetResourceReference(TextBlock.ForegroundProperty, "ProgressTextBrush");
         void UpdatePushNote()
         {
-            pushNote.Text = !onRemote ? $"아직 {remote} 에 없는 브랜치. 만들 때 같이 푸시함"
-                : unpushed.Count > 0 ? $"올리지 않은 커밋 {unpushed.Count}개를 먼저 푸시함" : "";
+            pushNote.Text = !onRemote ? $"아직 {remote} 에 없는 Branch. 만들 때 같이 Push함"
+                : unpushed.Count > 0 ? $"올리지 않은 Commit {unpushed.Count}개를 먼저 Push함" : "";
             pushNote.Visibility = pushNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         UpdatePushNote();
@@ -431,7 +431,7 @@ public partial class RepoView
         };
 
         CheckBox? closeSource = null, draft = null;
-        if (host.Kind == HostKind.BitbucketCloud) closeSource = sheet.Check($"병합하면 {remoteBranch} 브랜치 지우기", AppSettings.Current.PrCloseSourceBranch);
+        if (host.Kind == HostKind.BitbucketCloud) closeSource = sheet.Check($"Merge하면 {remoteBranch} Branch 지우기", AppSettings.Current.PrCloseSourceBranch);
         if (host.Kind == HostKind.GitHub) draft = sheet.Check("초안(Draft)으로 만들기");
 
         // 리뷰어 (Bitbucket: 저장소 기본 리뷰어를 웹에서 만들 때처럼 넣음)
@@ -446,8 +446,8 @@ public partial class RepoView
         void ShowCommits()
         {
             commitsHost.Children.Clear();
-            var caption = Caption(commits.Count == 0 ? $"{target} 에 없는 커밋이 없음 (보낼 내용이 없음)"
-                : commits.Count > 100 ? $"들어갈 커밋 100개 넘음" : $"들어갈 커밋 {commits.Count}개");
+            var caption = Caption(commits.Count == 0 ? $"{target} 에 없는 Commit이 없음 (보낼 내용이 없음)"
+                : commits.Count > 100 ? $"들어갈 Commit 100개 넘음" : $"들어갈 Commit {commits.Count}개");
             caption.Margin = new Thickness(0, 0, 0, 6);
             commitsHost.Children.Add(caption);
             if (commits.Count > 0) commitsHost.Children.Add(CommitList(commits.Take(100).ToList(), commits.Count, 150));
@@ -510,15 +510,15 @@ public partial class RepoView
         async Task<string?> EnsurePushedAsync()
         {
             if (!needPush) return null;
-            sheet.Progress($"{remote} 에 푸시 중…");
+            sheet.Progress($"{remote} 에 Push 중…");
             bool setUpstream = local.Upstream == null || local.UpstreamGone;
-            var r = await RunRemoteAsync("푸시", p => Repo.PushAsync(new PushOptions(remote, branch, remoteBranch, setUpstream), p));
+            var r = await RunRemoteAsync("Push", p => Repo.PushAsync(new PushOptions(remote, branch, remoteBranch, setUpstream), p));
             await RefreshAsync(full: true);
             if (!r.Ok)
             {
                 return r.Message.Contains("[rejected]") || r.Message.Contains("non-fast-forward") || r.Message.Contains("fetch first")
-                    ? $"푸시가 거절됨: {remote}/{remoteBranch} 에 내 PC 에 없는 커밋이 있음. 풀 한 뒤 다시 해야 함"
-                    : "푸시 실패: " + Ui.Explain(r.Message);
+                    ? $"Push가 거절됨: {remote}/{remoteBranch} 에 내 PC 에 없는 Commit이 있음. Pull 한 뒤 다시 해야 함"
+                    : "Push 실패: " + Ui.Explain(r.Message);
             }
             needPush = false;
             onRemote = true;
@@ -542,8 +542,8 @@ public partial class RepoView
         {
             var t = titleBox.Text.Trim();
             if (t.Length == 0) return "제목을 써야 함";
-            if (target == remoteBranch) return "보내는 브랜치와 받는 브랜치가 같음";
-            if (commits.Count == 0) return $"{branch} 에 {target} 에 없는 커밋이 없음. 보낼 내용이 없음";
+            if (target == remoteBranch) return "보내는 Branch와 받는 Branch가 같음";
+            if (commits.Count == 0) return $"{branch} 에 {target} 에 없는 Commit이 없음. 보낼 내용이 없음";
 
             HostCredential? useCred = cred;
             bool typed = auth != null && auth.Group.Visibility == Visibility.Visible;
@@ -626,12 +626,12 @@ public partial class RepoView
         var s = Status;
         if (s.Branch == null)
         {
-            Main.ShowError("브랜치 밖에서는 푸시할 수 없음", "새 브랜치를 만든 뒤 푸시해야 함");
+            Main.ShowError("Branch 밖에서는 Push할 수 없음", "새 Branch를 만든 뒤 Push해야 함");
             return;
         }
         if (s.IsUnborn)
         {
-            Main.ShowToast("아직 커밋이 없음", "첫 커밋을 만든 뒤 푸시할 수 있음");
+            Main.ShowToast("아직 Commit이 없음", "첫 Commit을 만든 뒤 Push할 수 있음");
             return;
         }
         if (Remotes.Count == 0)
@@ -643,16 +643,16 @@ public partial class RepoView
         var options = await PreparePushAsync(branch, force, !force && (preview ?? AppSettings.Current.PushPreview));
         if (options == null) return;
 
-        var r = await RunRemoteAsync(force ? "강제 푸시" : "푸시", p => Repo.PushAsync(options, p));
+        var r = await RunRemoteAsync(force ? "강제 Push" : "Push", p => Repo.PushAsync(options, p));
         await RefreshAsync(full: true);
         if (r.Ok)
         {
             bool nothing = r.Message.Contains("Everything up-to-date");
-            Main.ShowToast(nothing ? "올릴 커밋이 없음" : force ? "강제 푸시함" : "푸시함", nothing ? null : $"{options.Remote}/{options.RemoteBranch ?? options.LocalBranch}", ToastKind.Success);
+            Main.ShowToast(nothing ? "올릴 Commit이 없음" : force ? "강제 Push 완료" : "Push 완료", nothing ? null : $"{options.Remote}/{options.RemoteBranch ?? options.LocalBranch}", ToastKind.Success);
         }
         else if (r.Message.Contains("[rejected]") || r.Message.Contains("non-fast-forward") || r.Message.Contains("fetch first"))
-            Main.ShowGitError("푸시 거절됨", r, "풀 하기", () => _ = PullAsync());
-        else Main.ShowGitError("푸시 실패", r);
+            Main.ShowGitError("Push 거절됨", r, "Pull 하기", () => _ = PullAsync());
+        else Main.ShowGitError("Push 실패", r);
     }
 
     private async Task<PushOptions?> PreparePushAsync(string branch, bool force, bool preview)
@@ -667,43 +667,41 @@ public partial class RepoView
             var commits = await Repo.GetOutgoingAsync(branch, up, 101);
             if (commits.Count == 0)
             {
-                Main.ShowToast("올릴 커밋이 없음", $"{up} 와 같음");
+                Main.ShowToast("올릴 Commit이 없음", $"{up} 와 같음");
                 return null;
             }
-            var sheet = new Sheet("푸시") { PrimaryText = "푸시", Width = 560 };
-            var upName = new TextBlock { Text = up, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-            upName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-            var branchName = new TextBlock { Text = branch, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-            branchName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-            sheet.Add(Route(Chip(branchName, "내 브랜치"), Chip(upName, RemoteLabel(remote))), 16);
-            var caption = Caption(commits.Count > 100 ? "올라갈 커밋 100개 넘음" : $"올라갈 커밋 {commits.Count}개");
-            sheet.Add(caption, 6);
-            sheet.Add(CommitList(commits.Take(100).ToList(), commits.Count, 260), local.Behind > 0 ? 12 : 0);
+            // v0.7: Pull 과 같은 큰 창 (Commit 을 누르면 메시지·바뀐 파일이 펼쳐짐). 원래: 560 너비 시트에 한 줄씩 목록
+            var outFiles = await Repo.GetOutgoingChangesAsync(branch, up);
+            var outLines = await Repo.GetOutgoingLineStatsAsync(branch, up);
+            var sheet = new Sheet("Push") { PrimaryText = "Push", Large = true };
+            sheet.Add(Route(Chip(BigName(branch), "내 Branch"), Chip(BigName(up), RemoteLabel(remote))), 0);
+            sheet.Fill = new CommitTimeline(Repo, commits.Take(100).ToList(), commits.Count, Array.Empty<string>(), outFiles, outLines) { AutoOpenSingle = true };
             if (local.Behind > 0)
             {
-                var warn = sheet.Note($"{up} 에 아직 안 받은 커밋 {local.Behind}개가 있음. 푸시가 거절되면 먼저 풀 하면 됨", muted: false);
+                sheet.Into = sheet.Footer;
+                var warn = sheet.Note($"{up} 에 아직 안 받은 Commit {local.Behind}개가 있음. Push가 거절되면 먼저 Pull 하면 됨", muted: false);
                 warn.SetResourceReference(TextBlock.ForegroundProperty, "ProgressTextBrush");
+                sheet.Into = null;
             }
             return await Main.ShowSheetAsync(sheet) ? options : null;
         }
 
         // 처음 올리기: 원격과 이름을 고르고 추적 연결 (올라갈 커밋도 같이 보여줌)
-        var first = new Sheet("처음 푸시")
+        var first = new Sheet("처음 Push")
         {
-            Message = $"{branch} 브랜치를 원격에 올리고 연결함. 다음부터는 푸시만 누르면 됨",
-            PrimaryText = "푸시", Width = 560,
+            Message = $"{branch} Branch를 Remote에 올리고 연결함. 다음부터는 Push만 누르면 됨",
+            PrimaryText = "Push", Width = 560,
         };
         var choices = new List<(RadioButton Button, string Name)>();
         if (Remotes.Count > 1)
             foreach (var rm in Remotes)
                 choices.Add((first.Choice(rm.Name, rm.PushUrl, rm.Name == DefaultRemote, "remote"), rm.Name));
-        var name = first.Field("원격 브랜치 이름", branch);
+        var name = first.Field("Remote Branch 이름", branch);
         var fresh = await Repo.GetOutgoingAsync(branch, null, 101);
         if (fresh.Count > 0)
         {
-            var caption = Caption(fresh.Count > 100 ? "원격에 없는 커밋 100개 넘음" : $"원격에 없는 커밋 {fresh.Count}개");
-            first.Add(caption, 6);
-            first.Add(CommitList(fresh.Take(100).ToList(), fresh.Count, 200), 0);
+            var caption = fresh.Count > 100 ? "Remote에 없는 Commit 100개 넘음" : $"Remote에 없는 Commit {fresh.Count}개";
+            first.Add(new CommitTimeline(Repo, fresh.Take(100).ToList(), fresh.Count, Array.Empty<string>(), caption: caption) { MaxHeight = 260 }, 0);
         }
         string? chosenRemote = null, chosenName = null;
         first.OnConfirm = () =>
@@ -725,11 +723,11 @@ public partial class RepoView
     private async Task PullWithPreviewAsync(string branch, string up)
     {
         var remote = Remotes.Select(r => r.Name).OrderByDescending(n => n.Length).FirstOrDefault(n => up.StartsWith(n + "/")) ?? DefaultRemote;
-        var fetched = await RunRemoteAsync("풀", p => Repo.FetchAsync(remote, p));
+        var fetched = await RunRemoteAsync("Pull", p => Repo.FetchAsync(remote, p));
         await RefreshAsync(full: true);
         if (!fetched.Ok)
         {
-            Main.ShowGitError("풀 실패", fetched);
+            Main.ShowGitError("Pull 실패", fetched);
             return;
         }
         var s = Status;
@@ -738,44 +736,44 @@ public partial class RepoView
         var incoming = await Repo.GetIncomingAsync(branch, up, 101);
         if (incoming.Count == 0)
         {
-            if (s.Ahead > 0) Main.ShowToast("이미 최신", $"받을 커밋은 없음. 올릴 커밋 {s.Ahead}개는 푸시하면 올라감", ToastKind.Success, "푸시", () => _ = PushAsync());
+            if (s.Ahead > 0) Main.ShowToast("이미 최신", $"받을 Commit은 없음. 올릴 Commit {s.Ahead}개는 Push하면 올라감", ToastKind.Success, "Push", () => _ = PushAsync());
             else Main.ShowToast("이미 최신", $"{up} 와 같음", ToastKind.Success);
             return;
         }
-        var files = await Repo.GetIncomingFilesAsync(branch, up);
-        var working = s.Staged.Concat(s.Unstaged).Select(c => c.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var overlap = files.Where(working.Contains).ToList();
-
-        var sheet = new Sheet("풀") { PrimaryText = "풀", Width = 560 };
-        var upName = new TextBlock { Text = up, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-        upName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        var branchName = new TextBlock { Text = branch, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-        branchName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        // 푸시와 반대 방향: 원격 -> 내 브랜치
-        sheet.Add(Route(Chip(upName, RemoteLabel(remote)), Chip(branchName, "내 브랜치")), 16);
+        // v0.7 큰 창: [Commit | 파일] 탭 + 타임라인 (누르면 메시지·작성자·바뀐 파일이 아래로 펼쳐짐).
+        // 원래(v0.6): 560 너비 시트에 "받을 커밋 n개 · 바뀌는 파일 m개" + 한 줄짜리 목록
+        var files = await Repo.GetIncomingChangesAsync(branch, up);
+        var lines = await Repo.GetIncomingLineStatsAsync(branch, up);
+        var working = s.Staged.Concat(s.Unstaged).Concat(s.Conflicted).Select(c => c.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var overlap = files.Select(f => f.Path).Where(working.Contains).ToList();
         int total = Math.Max(incoming.Count > 100 ? 101 : incoming.Count, s.Behind);   // 페치 뒤 상태의 '뒤' 수가 정확함
-        string count = $"받을 커밋 {total:N0}개";
-        sheet.Add(Caption(files.Count > 0 ? $"{count} · 바뀌는 파일 {files.Count:N0}개" : count), 6);
         bool diverged = s.Ahead > 0;
-        bool hasNotes = diverged || s.TotalChanges > 0;
-        sheet.Add(CommitList(incoming.Take(100).ToList(), total, diverged ? 220 : 260), hasNotes ? 14 : 0);
+        bool rebase = AppSettings.Current.PullRebase;
+
+        var sheet = new Sheet("Pull") { PrimaryText = diverged ? (rebase ? "Pull · Rebase" : "Pull · Merge") : "Pull", Large = true };
+        // Push 와 반대 방향: Remote -> 내 Branch
+        sheet.Add(Route(Chip(BigName(up), RemoteLabel(remote)), Chip(BigName(branch), "내 Branch")), 0);
+        sheet.Fill = new CommitTimeline(Repo, incoming.Take(100).ToList(), total, working, files, lines) { AutoOpenSingle = true };
 
         RadioButton? rebaseChoice = null;
-        bool rebase = AppSettings.Current.PullRebase;
         if (diverged)
         {
-            // 내 커밋도 있으면 합치는 방법을 여기서 고름 (설정의 "풀 할 때 리베이스" 와 같은 값)
-            sheet.Choice("병합", $"받은 커밋과 내 커밋 {s.Ahead}개를 병합 커밋 하나로 묶음. 기록이 있는 그대로 남음", !rebase, "pull-mode");
-            rebaseChoice = sheet.Choice("리베이스", $"내 커밋 {s.Ahead}개를 받은 커밋 위로 다시 쌓음. 기록이 한 줄로 남음", rebase, "pull-mode");
+            // 내 Commit 도 있으면 합치는 방법을 버튼 줄 왼쪽에서 고름 (설정의 "Pull 할 때 Rebase" 와 같은 값).
+            // 원래(v0.6): 설명이 붙은 큰 고르기 칸 두 개를 위아래로
+            var (bar, rb) = PullModeBar(s.Ahead, rebase, sheet);
+            rebaseChoice = rb;
+            sheet.BottomLeft = bar;
         }
+        sheet.Into = sheet.Footer;
         if (overlap.Count > 0)
         {
-            var names = string.Join(", ", overlap.Take(3).Select(p => p.Contains('/') ? p[(p.LastIndexOf('/') + 1)..] : p)) + (overlap.Count > 3 ? $" 외 {overlap.Count - 3}개" : "");
-            var warn = sheet.Note($"작업 중인 파일 {overlap.Count}개({names})가 받는 커밋에서도 바뀜. 커밋 안 한 변경은 잠깐 치웠다가 다시 꺼내는데, 같은 곳을 고쳤으면 충돌이 날 수 있음", muted: false);
+            var warn = sheet.Note($"작업 중인 파일 {overlap.Count}개가 받는 Commit에서도 바뀜 (파일 탭 맨 위에 표시). Commit 안 한 변경은 잠깐 치웠다가 다시 꺼내는데, 같은 곳을 고쳤으면 충돌이 날 수 있음", muted: false);
             warn.SetResourceReference(TextBlock.ForegroundProperty, "ProgressTextBrush");
+            warn.Margin = new Thickness(0);
         }
         else if (s.TotalChanges > 0)
-            sheet.Note("커밋 안 한 변경은 잠깐 치워 뒀다가 받은 뒤 그대로 다시 꺼냄");
+            sheet.Note("Commit 안 한 변경은 잠깐 치워 뒀다가 받은 뒤 그대로 다시 꺼냄").Margin = new Thickness(0);
+        sheet.Into = null;
 
         if (!await Main.ShowSheetAsync(sheet)) return;
         if (rebaseChoice != null)
@@ -790,13 +788,13 @@ public partial class RepoView
         }
         else rebase = false;   // 내 커밋이 없으면 빨리 감기 (병합/리베이스 결과가 같음)
 
-        var r = await RunRemoteAsync("풀", p => Repo.IntegrateFetchedAsync(up, rebase, p));
+        var r = await RunRemoteAsync("Pull", p => Repo.IntegrateFetchedAsync(up, rebase, p));
         await RefreshAsync(full: true);
         if (r.Ok)
         {
-            Main.ShowToast("풀 함", diverged ? $"커밋 {total:N0}개를 {(rebase ? "리베이스로" : "병합으로")} 합침" : $"{up} 에서 커밋 {total:N0}개 받음", ToastKind.Success);
+            Main.ShowToast("Pull 완료", diverged ? $"Commit {total:N0}개를 {(rebase ? "Rebase로" : "Merge로")} 합침" : $"{up} 에서 Commit {total:N0}개 받음", ToastKind.Success);
         }
-        else ReportFailure("풀", r);
+        else ReportFailure("Pull", r);
     }
 
     // ===================== 시트 안 조각 =====================
@@ -805,7 +803,7 @@ public partial class RepoView
     private string RemoteLabel(string remote)
     {
         var info = Remotes.FirstOrDefault(r => r.Name == remote);
-        if (info == null) return "원격";
+        if (info == null) return "Remote";
         var host = RemoteHost.Parse(info.PushUrl);
         if (host != null && host.Kind != HostKind.Other) return $"{host.Name} · {host.Owner}/{host.Repo}";
         // 내 PC 폴더나 네트워크 공유가 원격이면 긴 경로 대신 원격 이름 (원래: 경로를 그대로 보여서 잘렸음)
@@ -836,7 +834,7 @@ public partial class RepoView
             Grid.SetColumn(arrow, 1);
             grid.Children.Add(arrow);
             chip.Cursor = Cursors.Hand;
-            chip.ToolTip = "눌러서 받는 브랜치 바꾸기";
+            chip.ToolTip = "눌러서 받는 Branch 바꾸기";
             chip.MouseEnter += (_, _) => chip.SetResourceReference(Border.BorderBrushProperty, "AccentLineBrush");
             chip.MouseLeave += (_, _) => chip.SetResourceReference(Border.BorderBrushProperty, "BgBrush");
         }
@@ -859,6 +857,46 @@ public partial class RepoView
         Grid.SetColumn(to, 2);
         grid.Children.Add(to);
         return grid;
+    }
+
+    // [Merge | Rebase] + 고른 쪽 한 줄 설명. 고르면 주 버튼 글자도 "Pull · Merge" / "Pull · Rebase" 로 바뀜
+    private static (FrameworkElement Bar, RadioButton Rebase) PullModeBar(int ahead, bool rebase, Sheet sheet)
+    {
+        string mergeText = $"받은 Commit과 내 Commit {ahead}개를 Merge Commit 하나로 묶음 · 기록이 있는 그대로 남음";
+        string rebaseText = $"내 Commit {ahead}개를 받은 Commit 위로 다시 쌓음 · 기록이 한 줄로 남음";
+        RadioButton Seg(string text, bool on)
+        {
+            var r = new RadioButton { Content = new TextBlock { Text = text }, IsChecked = on, GroupName = "pull-mode" };
+            r.SetResourceReference(FrameworkElement.StyleProperty, "Segment");
+            return r;
+        }
+        var merge = Seg("Merge", !rebase);
+        var re = Seg("Rebase", rebase);
+        var seg = new StackPanel { Orientation = Orientation.Horizontal };
+        seg.Children.Add(merge);
+        seg.Children.Add(re);
+        var segBox = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = seg, VerticalAlignment = VerticalAlignment.Center };
+        segBox.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
+        var note = new TextBlock { Text = rebase ? rebaseText : mergeText, FontSize = 11.5, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        note.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        note.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding(nameof(TextBlock.Text)) { Source = note });
+        merge.Checked += (_, _) => { note.Text = mergeText; sheet.SetPrimaryText("Pull · Merge"); };
+        re.Checked += (_, _) => { note.Text = rebaseText; sheet.SetPrimaryText("Pull · Rebase"); };
+        var bar = new Grid();
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.ColumnDefinitions.Add(new ColumnDefinition());
+        bar.Children.Add(segBox);
+        Grid.SetColumn(note, 1);
+        bar.Children.Add(note);
+        return (bar, re);
+    }
+
+    // 둥근 칸 안 큰 글자 (Branch 이름)
+    private static TextBlock BigName(string text)
+    {
+        var t = new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        t.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        return t;
     }
 
     private static TextBlock Caption(string text)

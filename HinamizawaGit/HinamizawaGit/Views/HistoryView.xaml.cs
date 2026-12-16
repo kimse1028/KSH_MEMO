@@ -66,7 +66,7 @@ public partial class HistoryView : UserControl
             list.Add(new CommitInfo
             {
                 Sha = CommitInfo.WorkingSha, Parents = new[] { status.HeadSha }, Author = "", Email = "",
-                Time = DateTimeOffset.Now, Subject = $"커밋 안 한 변경 · 파일 {status.TotalChanges}개",
+                Time = DateTimeOffset.Now, Subject = $"Commit 안 한 변경 · 파일 {status.TotalChanges}개",
             });
         }
         list.AddRange(commits);
@@ -89,13 +89,13 @@ public partial class HistoryView : UserControl
             AddChip(r.Target, new RefChip
             {
                 Text = r.Name, Kind = r.IsHead ? RefChipKind.Head : RefChipKind.Local, Synced = same.Count > 0,
-                Tip = (r.IsHead ? $"{r.Name} (지금 브랜치)" : r.Name) + (same.Count > 0 ? $"\n{string.Join(", ", same)} 과 같음" : ""),
+                Tip = (r.IsHead ? $"{r.Name} (지금 Branch)" : r.Name) + (same.Count > 0 ? $"\n{string.Join(", ", same)} 과 같음" : ""),
             });
         }
         foreach (var r in refs.Where(r => r.Kind == RefKind.RemoteBranch && !synced.Contains(r)))
-            AddChip(r.Target, new RefChip { Text = r.Name, Kind = RefChipKind.Remote, Tip = $"원격 {r.Name}" });
+            AddChip(r.Target, new RefChip { Text = r.Name, Kind = RefChipKind.Remote, Tip = $"Remote {r.Name}" });
         foreach (var r in refs.Where(r => r.Kind == RefKind.Tag))
-            AddChip(r.Target, new RefChip { Text = r.Name, Kind = RefChipKind.Tag, Tip = $"태그 {r.Name}" + (r.Subject.Length > 0 ? $"\n{r.Subject}" : "") });
+            AddChip(r.Target, new RefChip { Text = r.Name, Kind = RefChipKind.Tag, Tip = $"Tag {r.Name}" + (r.Subject.Length > 0 ? $"\n{r.Subject}" : "") });
 
         int maxWidth = Math.Min(graph.Count == 0 ? 1 : graph.Max(g => g.Width), 18);
         var length = new GridLength(GraphCell.LeftPad + maxWidth * GraphCell.LaneWidth + 6);
@@ -116,10 +116,10 @@ public partial class HistoryView : UserControl
         _rows = rows;
         _loadingMore = false;
         ApplyFilter(keep);
-        _countText = commits.Count == 0 ? "" : reachedLimit ? $"커밋 {commits.Count:N0}개 (아래로 내리면 더)" : $"커밋 {commits.Count:N0}개";
+        _countText = commits.Count == 0 ? "" : reachedLimit ? $"Commit {commits.Count:N0}개 (아래로 내리면 더)" : $"Commit {commits.Count:N0}개";
         CountText.Text = _countText;
         NoCommits.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        NoCommitsText.Text = status.IsUnborn ? "아직 커밋이 없음. 변경사항에서 첫 커밋을 만들면 여기 보임" : "커밋이 없음";
+        NoCommitsText.Text = status.IsUnborn ? "아직 Commit이 없음. Changes에서 첫 Commit을 만들면 여기 보임" : "Commit이 없음";
     }
 
     private void ApplyFilter(string? keepSha)
@@ -145,7 +145,7 @@ public partial class HistoryView : UserControl
             var again = shown.FirstOrDefault(r => r.Commit.Sha == keepSha);
             if (again != null) Commits.SelectedItem = again;
         }
-        CountText.Text = q.Length > 0 ? $"찾은 커밋 {shown.Count:N0}개" : _countText;
+        CountText.Text = q.Length > 0 ? $"찾은 Commit {shown.Count:N0}개" : _countText;
     }
 
     private GridLength RestoreLength()
@@ -208,7 +208,7 @@ public partial class HistoryView : UserControl
         if (Commits.SelectedItem is not CommitRow row) return;
         if (row.IsWorking)
         {
-            ShowNothing("커밋 안 한 변경은 '변경사항'에서 봄 (두 번 누르면 이동)");
+            ShowNothing("Commit 안 한 변경은 'Changes'에서 봄 (두 번 누르면 이동)");
             return;
         }
         _stash = null;
@@ -243,16 +243,16 @@ public partial class HistoryView : UserControl
             DetailSubject.Text = detail.Subject;
             DetailBody.Text = detail.Body;
             DetailBody.Visibility = detail.Body.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            var meta = $"{detail.Author}  ·  {Ui.FullTime(detail.AuthorTime)}\n커밋 {detail.Sha[..Math.Min(10, detail.Sha.Length)]}";
+            var meta = $"{detail.Author}  ·  {Ui.FullTime(detail.AuthorTime)}\nCommit {detail.Sha[..Math.Min(10, detail.Sha.Length)]}";
             if (detail.Parents.Length > 0) meta += "   부모 " + string.Join(", ", detail.Parents.Select(p => p[..Math.Min(7, p.Length)]));
-            if (detail.Committer != detail.Author) meta += $"\n커밋한 사람 {detail.Committer}";
+            if (detail.Committer != detail.Author) meta += $"\nCommit한 사람 {detail.Committer}";
             DetailMeta.Text = meta;
             DetailMeta.ToolTip = $"{detail.Author} <{detail.AuthorEmail}>\n{detail.Sha}";
             ShowFiles(detail.Files, detail.Parents.Length > 1 ? "첫 번째 부모와 비교" : null);
         }
         catch (Exception ex)
         {
-            ShowNothing("커밋을 읽지 못함: " + ex.Message);
+            ShowNothing("Commit을 읽지 못함: " + ex.Message);
         }
     }
 
@@ -270,13 +270,13 @@ public partial class HistoryView : UserControl
             DetailSubject.Text = stash.Message;
             DetailBody.Text = "";
             DetailBody.Visibility = Visibility.Collapsed;
-            DetailMeta.Text = $"스태시 {stash.Name}" + (stash.Branch != null ? $"  ·  {stash.Branch} 에서" : "") + $"  ·  {Ui.FullTime(stash.Time)}";
+            DetailMeta.Text = $"Stash {stash.Name}" + (stash.Branch != null ? $"  ·  {stash.Branch} 에서" : "") + $"  ·  {Ui.FullTime(stash.Time)}";
             DetailMeta.ToolTip = stash.Sha;
             ShowFiles(files, null);
         }
         catch (Exception ex)
         {
-            ShowNothing("스태시를 읽지 못함: " + ex.Message);
+            ShowNothing("Stash를 읽지 못함: " + ex.Message);
         }
     }
 
@@ -344,13 +344,13 @@ public partial class HistoryView : UserControl
             menu.Items.Add(mi);
         }
         bool hasBranch = _owner.Status.Branch != null;
-        Item("이 커밋 체크아웃 (브랜치 밖으로)", () => _ = _owner.CheckoutCommitAsync(c));
-        Item("여기서 새 브랜치…", () => _ = _owner.NewBranchAsync(c.Sha, c.ShortSha));
-        Item("태그 붙이기…", () => _ = _owner.NewTagAsync(c));
+        Item("이 Commit Checkout (Branch 밖으로)", () => _ = _owner.CheckoutCommitAsync(c));
+        Item("여기서 새 Branch…", () => _ = _owner.NewBranchAsync(c.Sha, c.ShortSha));
+        Item("Tag 붙이기…", () => _ = _owner.NewTagAsync(c));
         menu.Items.Add(new Separator());
-        Item($"체리픽 ({_owner.Status.Branch ?? "HEAD"} 에 이 커밋 적용)", () => _ = _owner.CherryPickAsync(c), c.Sha != _owner.Status.HeadSha);
-        Item("되돌리는 커밋 만들기 (revert)", () => _ = _owner.RevertAsync(c));
-        Item($"{_owner.Status.Branch ?? "HEAD"} 을 여기로 리셋…", () => _ = _owner.ResetAsync(c), hasBranch || _owner.Status.IsDetached);
+        Item($"Cherry-pick ({_owner.Status.Branch ?? "HEAD"} 에 이 Commit 적용)", () => _ = _owner.CherryPickAsync(c), c.Sha != _owner.Status.HeadSha);
+        Item("되돌리는 Commit 만들기 (revert)", () => _ = _owner.RevertAsync(c));
+        Item($"{_owner.Status.Branch ?? "HEAD"} 을 여기로 Reset…", () => _ = _owner.ResetAsync(c), hasBranch || _owner.Status.IsDetached);
         menu.Items.Add(new Separator());
         Item("해시 복사", () => { try { Clipboard.SetText(c.Sha); } catch { } });
         Item("메시지 복사", () => { try { Clipboard.SetText(_detail?.Sha == c.Sha ? _detail.Message : c.Subject); } catch { } });

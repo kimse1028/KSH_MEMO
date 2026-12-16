@@ -100,7 +100,7 @@
 
             <Grid Grid.Row="2" Style="{StaticResource ListHeader}">
                 <TextBlock VerticalAlignment="Center">
-                    <Run Text="스테이지됨" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                    <Run Text="Staged" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
                          x:Name="StagedCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
                 </TextBlock>
                 <Button x:Name="UnstageAllButton" Content="모두 내리기" Style="{StaticResource TextButton}" HorizontalAlignment="Right"
@@ -111,14 +111,14 @@
                          MouseDoubleClick="List_MouseDoubleClick" ContextMenuOpening="List_ContextMenuOpening" KeyDown="List_KeyDown">
                     <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
                 </ListBox>
-                <TextBlock x:Name="StagedEmpty" Text="커밋할 파일을 아래에서 올리기 (+)" FontSize="12" Margin="18,4,16,0"
+                <TextBlock x:Name="StagedEmpty" Text="Commit할 파일을 아래에서 올리기 (+)" FontSize="12" Margin="18,4,16,0"
                            Foreground="{DynamicResource WaitingBrush}" IsHitTestVisible="False" TextWrapping="Wrap"/>
             </Grid>
 
             <Grid Grid.Row="4" Style="{StaticResource ListHeader}">
                 <Border Height="1" VerticalAlignment="Top" Margin="-16,-6,-10,0" Background="{DynamicResource LineBrush}"/>
                 <TextBlock VerticalAlignment="Center">
-                    <Run Text="변경됨" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                    <Run Text="Unstaged" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
                          x:Name="UnstagedCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
                 </TextBlock>
                 <Button x:Name="StageAllButton" Content="모두 올리기" Style="{StaticResource TextButton}" HorizontalAlignment="Right"
@@ -135,7 +135,7 @@
                            RenderOptions.BitmapScalingMode="HighQuality"/>
                     <TextBlock Text="바뀐 파일 없음" FontSize="13" FontWeight="SemiBold" Margin="0,10,0,0" HorizontalAlignment="Center"
                                Foreground="{DynamicResource SecondaryBrush}"/>
-                    <TextBlock x:Name="CleanSub" Text="작업 폴더가 마지막 커밋과 같음" FontSize="11" Margin="0,3,0,0" HorizontalAlignment="Center"
+                    <TextBlock x:Name="CleanSub" Text="작업 폴더가 마지막 Commit과 같음" FontSize="11" Margin="0,3,0,0" HorizontalAlignment="Center"
                                Foreground="{DynamicResource WaitingBrush}"/>
                 </StackPanel>
             </Grid>
@@ -144,7 +144,7 @@
             <Border Grid.Row="6" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}" Padding="14,12,14,14">
                 <StackPanel>
                     <Grid>
-                        <TextBox x:Name="SummaryBox" Style="{StaticResource Field}" Tag="커밋 메시지" Padding="10,7,40,7"
+                        <TextBox x:Name="SummaryBox" Style="{StaticResource Field}" Tag="Commit 메시지" Padding="10,7,40,7"
                                  TextChanged="Message_TextChanged" PreviewKeyDown="CommitBox_PreviewKeyDown"/>
                         <TextBlock x:Name="SummaryCount" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
                                    FontSize="11" Foreground="{DynamicResource WaitingBrush}" IsHitTestVisible="False"/>
@@ -154,12 +154,12 @@
                              AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" Height="120" VerticalScrollBarVisibility="Auto"
                              VerticalContentAlignment="Top" PreviewKeyDown="CommitBox_PreviewKeyDown"/>
                     <WrapPanel Margin="0,10,0,0">
-                        <CheckBox x:Name="AmendCheck" Content="마지막 커밋 고치기" Margin="0,0,16,4" Click="Amend_Click"/>
-                        <CheckBox x:Name="PushCheck" Content="커밋하고 바로 푸시" Margin="0,0,0,4" Click="PushCheck_Click"/>
+                        <CheckBox x:Name="AmendCheck" Content="마지막 Commit 고치기" Margin="0,0,16,4" Click="Amend_Click"/>
+                        <CheckBox x:Name="PushCheck" Content="Commit하고 바로 Push" Margin="0,0,0,4" Click="PushCheck_Click"/>
                     </WrapPanel>
                     <Button x:Name="CommitButton" Style="{StaticResource PrimaryButton}" Margin="0,10,0,0" Height="36"
                             HorizontalAlignment="Stretch" Click="Commit_Click">
-                        <TextBlock x:Name="CommitText" Text="커밋"/>
+                        <TextBlock x:Name="CommitText" Text="Commit"/>
                     </Button>
                 </StackPanel>
             </Border>

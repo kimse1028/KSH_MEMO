@@ -101,7 +101,7 @@ public partial class WelcomeView : UserControl
     public async Task CloneAsync()
     {
         if (App.Git == null) return;
-        var sheet = new Sheet("클론") { Message = "원격 저장소를 PC 로 받아옴", PrimaryText = "클론", Width = 520 };
+        var sheet = new Sheet("Clone") { Message = "Remote 저장소를 PC 로 받아옴", PrimaryText = "Clone", Width = 520 };
         string? clip = null;
         try
         {
@@ -119,7 +119,7 @@ public partial class WelcomeView : UserControl
         browse.SetResourceReference(StyleProperty, "TextButton");
         browse.Click += (_, _) =>
         {
-            var d = new OpenFolderDialog { Title = "클론할 상위 폴더", InitialDirectory = Directory.Exists(parent.Text) ? parent.Text : null };
+            var d = new OpenFolderDialog { Title = "Clone할 상위 폴더", InitialDirectory = Directory.Exists(parent.Text) ? parent.Text : null };
             if (d.ShowDialog(Window.GetWindow(this)) == true) parent.Text = d.FolderName;
         };
         sheet.Add(browse, 6);

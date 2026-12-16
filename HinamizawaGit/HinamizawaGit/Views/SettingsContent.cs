@@ -42,14 +42,14 @@ public sealed class SettingsContent : StackPanel
         Children.Add(_pages);
 
         // ---------- 일반 ----------
-        _general.Children.Add(Header("원격"));
+        _general.Children.Add(Header("Remote"));
         var autoFetch = Segments(new[] { ("끔", 0), ("5분", 5), ("10분", 10), ("30분", 30) }, AppSettings.Current.AutoFetchMinutes, minutes =>
         {
             AppSettings.Current.AutoFetchMinutes = minutes;
             AppSettings.Save();
             MainWindow.Current.AutoFetchSettingChanged();
         });
-        _general.Children.Add(Row("자동 페치", "열어 둔 저장소를 뒤에서 페치해서 원격에 새 커밋이 오면 알려줌. 내 브랜치와 파일은 그대로, 로그인 창은 안 띄움", autoFetch, null));
+        _general.Children.Add(Row("자동 Fetch", "열어 둔 저장소를 뒤에서 Fetch해서 Remote에 새 Commit이 오면 알려줌. 내 Branch와 파일은 그대로, 로그인 창은 안 띄움", autoFetch, null));
 
         var rebase = Switch(AppSettings.Current.PullRebase);
         void SetRebase(bool on)
@@ -59,7 +59,7 @@ public sealed class SettingsContent : StackPanel
             AppSettings.Save();
         }
         rebase.Click += (_, _) => SetRebase(rebase.IsChecked == true);
-        _general.Children.Add(Spaced(Row("풀 할 때 리베이스", "끄면 병합(merge). 켜면 내 커밋을 받아온 커밋 위로 다시 올림 (기록이 한 줄로)", rebase, () => SetRebase(!AppSettings.Current.PullRebase))));
+        _general.Children.Add(Spaced(Row("Pull 할 때 Rebase", "끄면 Merge. 켜면 내 Commit을 받아온 Commit 위로 다시 올림 (기록이 한 줄로)", rebase, () => SetRebase(!AppSettings.Current.PullRebase))));
 
         var pullPreview = Switch(AppSettings.Current.PullPreview);
         void SetPullPreview(bool on)
@@ -69,7 +69,7 @@ public sealed class SettingsContent : StackPanel
             AppSettings.Save();
         }
         pullPreview.Click += (_, _) => SetPullPreview(pullPreview.IsChecked == true);
-        _general.Children.Add(Spaced(Row("풀 전에 받을 커밋 보기", "풀을 누르면 먼저 받아 보고 들어올 커밋과 바뀌는 파일 수를 보여줌. 끄면 바로 받아서 합침", pullPreview, () => SetPullPreview(!AppSettings.Current.PullPreview))));
+        _general.Children.Add(Spaced(Row("Pull 전에 받을 Commit 보기", "Pull을 누르면 먼저 받아 보고 들어올 Commit과 바뀌는 파일 수를 보여줌. 끄면 바로 받아서 합침", pullPreview, () => SetPullPreview(!AppSettings.Current.PullPreview))));
 
         var preview = Switch(AppSettings.Current.PushPreview);
         void SetPreview(bool on)
@@ -79,7 +79,7 @@ public sealed class SettingsContent : StackPanel
             AppSettings.Save();
         }
         preview.Click += (_, _) => SetPreview(preview.IsChecked == true);
-        _general.Children.Add(Spaced(Row("푸시 전에 올라갈 커밋 보기", "IntelliJ 처럼 푸시를 누르면 목록을 먼저 보여줌. Ctrl+Shift+K 는 이 설정과 상관없이 항상 보여줌", preview, () => SetPreview(!AppSettings.Current.PushPreview))));
+        _general.Children.Add(Spaced(Row("Push 전에 올라갈 Commit 보기", "IntelliJ 처럼 Push를 누르면 목록을 먼저 보여줌. Ctrl+Shift+K 는 이 설정과 상관없이 항상 보여줌", preview, () => SetPreview(!AppSettings.Current.PushPreview))));
 
         _general.Children.Add(Header("연결", 22));
         // SSH: 자동 / OpenSSH / PuTTY

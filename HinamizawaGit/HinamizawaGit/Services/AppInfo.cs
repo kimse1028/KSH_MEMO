@@ -33,7 +33,7 @@ public static class AppInfo
         get
         {
             var parts = new List<string>();
-            if (Commit.Length > 0) parts.Add("커밋 " + Commit);
+            if (Commit.Length > 0) parts.Add("Commit " + Commit);
             if (BuiltAt is DateTime t) parts.Add("빌드 " + t.ToString("M월 d일 HH:mm", CultureInfo.GetCultureInfo("ko-KR")));
             return parts.Count > 0 ? string.Join(" · ", parts) : "빌드 정보 없음";
         }

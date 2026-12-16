@@ -130,7 +130,7 @@
             <TextBlock x:Name="CountText" Margin="16,0,0,0" VerticalAlignment="Center" FontSize="11" FontWeight="Bold"
                        Foreground="{DynamicResource MutedBrush}"/>
             <TextBox x:Name="SearchBox" Grid.Column="1" Style="{StaticResource Field}" Width="280" Height="28" MinHeight="28"
-                     Padding="10,4" FontSize="12" Margin="0,0,12,0" Tag="커밋 찾기: 메시지, 작성자, 해시 (Ctrl+F)"
+                     Padding="10,4" FontSize="12" Margin="0,0,12,0" Tag="Commit 찾기: 메시지, 작성자, 해시 (Ctrl+F)"
                      TextChanged="Search_TextChanged" PreviewKeyDown="Search_PreviewKeyDown"/>
             <Border Grid.ColumnSpan="2" Height="1" VerticalAlignment="Bottom" Background="{DynamicResource LineBrush}"/>
         </Grid>
@@ -146,7 +146,7 @@
                     IsHitTestVisible="False">
             <Image Source="{DynamicResource MascotSdImage}" Height="110" Opacity="{DynamicResource EmptyMascotOpacity}"
                    RenderOptions.BitmapScalingMode="HighQuality"/>
-            <TextBlock x:Name="NoCommitsText" Text="아직 커밋이 없음" FontSize="12" Margin="0,10,0,0" HorizontalAlignment="Center"
+            <TextBlock x:Name="NoCommitsText" Text="아직 Commit이 없음" FontSize="12" Margin="0,10,0,0" HorizontalAlignment="Center"
                        Foreground="{DynamicResource WaitingBrush}"/>
         </StackPanel>
 
@@ -191,7 +191,7 @@
                          ContextMenuOpening="Files_ContextMenuOpening">
                     <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
                 </ListBox>
-                <TextBlock x:Name="DetailEmpty" Grid.RowSpan="3" Text="커밋을 고르면 내용이 보임" FontSize="12"
+                <TextBlock x:Name="DetailEmpty" Grid.RowSpan="3" Text="Commit을 고르면 내용이 보임" FontSize="12"
                            HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource WaitingBrush}"/>
             </Grid>
 

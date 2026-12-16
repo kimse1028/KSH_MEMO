@@ -47,7 +47,7 @@ public static partial class Ui
             "Receiving objects" => "받는 중",
             "Resolving deltas" => "정리하는 중",
             "Updating files" => "파일 쓰는 중",
-            _ => stage.StartsWith("remote") ? "원격 준비 중" : stage,
+            _ => stage.StartsWith("remote") ? "Remote 준비 중" : stage,
         };
         return (stage, m.Success ? int.Parse(m.Groups[1].Value) : null);
     }
@@ -57,25 +57,25 @@ public static partial class Ui
     {
         string e = error;
         bool Has(string s) => e.Contains(s, StringComparison.OrdinalIgnoreCase);
-        if (Has("Please tell me who you are") || Has("empty ident name")) return "커밋할 이름과 이메일이 설정되지 않음";
+        if (Has("Please tell me who you are") || Has("empty ident name")) return "Commit할 이름과 이메일이 설정되지 않음";
         if (Has("Authentication failed") || Has("could not read Username") || Has("terminal prompts disabled") || Has("Invalid username or password"))
-            return "원격 로그인 실패. 로그인 창이 안 뜨면 Git Credential Manager 설치나 토큰을 확인해야 함";
-        if (Has("Permission denied (publickey)")) return "SSH 키 인증 실패. 키가 원격에 등록돼 있는지 확인해야 함";
-        if (Has("Could not resolve host") || Has("unable to access") && Has("resolve")) return "원격 서버에 연결할 수 없음. 네트워크를 확인해야 함";
+            return "Remote 로그인 실패. 로그인 창이 안 뜨면 Git Credential Manager 설치나 토큰을 확인해야 함";
+        if (Has("Permission denied (publickey)")) return "SSH 키 인증 실패. 키가 Remote에 등록돼 있는지 확인해야 함";
+        if (Has("Could not resolve host") || Has("unable to access") && Has("resolve")) return "Remote 서버에 연결할 수 없음. 네트워크를 확인해야 함";
         if (Has("[rejected]") && (Has("fetch first") || Has("non-fast-forward")))
-            return "원격에 내 쪽에 없는 커밋이 있음. 먼저 풀 하고 다시 푸시해야 함";
-        if (Has("stale info")) return "원격이 내가 마지막으로 본 상태와 다름. 페치 후 다시 해야 함";
-        if (Has("would be overwritten by")) return "커밋 안 한 변경이 덮어써질 수 있어서 멈춤. 커밋하거나 스태시한 뒤 다시 해야 함";
+            return "Remote에 내 쪽에 없는 Commit이 있음. 먼저 Pull 하고 다시 Push해야 함";
+        if (Has("stale info")) return "Remote가 내가 마지막으로 본 상태와 다름. Fetch 후 다시 해야 함";
+        if (Has("would be overwritten by")) return "Commit 안 한 변경이 덮어써질 수 있어서 멈춤. Commit하거나 Stash한 뒤 다시 해야 함";
         if (Has("Need to specify how to reconcile divergent branches") || Has("Not possible to fast-forward"))
-            return "양쪽에 서로 없는 커밋이 있음. 풀 방식(병합/리베이스)을 골라서 다시 해야 함";
+            return "양쪽에 서로 없는 Commit이 있음. Pull 방식(Merge/Rebase)을 골라서 다시 해야 함";
         if (Has("CONFLICT")) return "충돌이 났음. 충돌 파일을 정리하고 이어가기를 눌러야 함";
-        if (Has("not fully merged")) return "아직 병합 안 된 커밋이 있는 브랜치";
+        if (Has("not fully merged")) return "아직 Merge 안 된 Commit이 있는 Branch";
         // 원래: "다른 git 작업이 진행 중 (index.lock). 다른 도구를 닫고 다시 해야 함"
         if (Has("index.lock")) return "다른 도구(IntelliJ, SourceTree 등)가 git 을 쓰는 중이라 2초 기다려 봤는데 안 끝남. 끝난 뒤 다시 하면 됨. 계속 그러면 .git/index.lock 이 남은 것";
         if (GitRunner.IsLockBusy(e)) return "다른 git 작업과 겹쳐서 잠금을 못 잡음. 잠시 뒤 다시 하면 됨";
-        if (Has("nothing to commit")) return "커밋할 변경이 없음";
-        if (Has("has no upstream branch")) return "원격 추적 브랜치가 없음";
-        if (Has("does not appear to be a git repository")) return "원격 저장소 주소가 맞지 않음";
+        if (Has("nothing to commit")) return "Commit할 변경이 없음";
+        if (Has("has no upstream branch")) return "Remote 추적 Branch가 없음";
+        if (Has("does not appear to be a git repository")) return "Remote 저장소 주소가 맞지 않음";
         if (Has("already exists")) return "같은 이름이 이미 있음";
         if (Has("not a valid branch name") || Has("is not a valid")) return "쓸 수 없는 이름";
         if (Has("hook") && Has("declined") || Has("pre-commit")) return "훅(hook)이 막았음";

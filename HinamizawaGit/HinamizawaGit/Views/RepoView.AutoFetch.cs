@@ -100,9 +100,9 @@ public partial class RepoView
             _autoFetchError = "로그인이 필요해서 쉬는 중";
             UpdateHeader();
             UpdateToolbar();
-            Main.ShowToast("자동 페치를 쉬는 중",
-                $"{Repo.Name}: 원격에 로그인이 필요함. 페치를 한 번 직접 누르면 로그인 창이 뜨고, 되면 다시 자동으로 함",
-                ToastKind.Info, "페치", () => _ = FetchAsync(null));
+            Main.ShowToast("자동 Fetch를 쉬는 중",
+                $"{Repo.Name}: Remote에 로그인이 필요함. Fetch를 한 번 직접 누르면 로그인 창이 뜨고, 되면 다시 자동으로 함",
+                ToastKind.Info, "Fetch", () => _ = FetchAsync(null));
             return;
         }
         if (r != null)
@@ -145,8 +145,8 @@ public partial class RepoView
         }
         if (_disposed) return;
         bool here = Main.ActiveRepo == this;
-        var title = (here ? "" : $"{Repo.Name} · ") + $"{upstream} 에 새 커밋 {count}개";
-        if (here) Main.ShowToast(title, detail, ToastKind.Info, "풀", () => _ = PullAsync());
+        var title = (here ? "" : $"{Repo.Name} · ") + $"{upstream} 에 새 Commit {count}개";
+        if (here) Main.ShowToast(title, detail, ToastKind.Info, "Pull", () => _ = PullAsync());
         else Main.ShowToast(title, detail, ToastKind.Info, "보기", () => Main.Activate(this));
     }
 
@@ -162,20 +162,20 @@ public partial class RepoView
     private string? FetchAge()
     {
         if (_autoFetchRunning) return "확인 중";
-        if (_autoFetchPaused) return "자동 페치 쉼";
+        if (_autoFetchPaused) return "자동 Fetch 쉼";
         if (LastFetchUtc is not { } t) return null;
         return Ago(DateTime.UtcNow - t) + " 확인";
     }
 
     private string FetchTooltip()
     {
-        var lines = new List<string> { "원격에서 새 커밋 가져오기 (내 브랜치는 그대로) · Ctrl+Shift+F" };
+        var lines = new List<string> { "Remote에서 새 Commit 가져오기 (내 Branch는 그대로) · Ctrl+Shift+F" };
         if (LastFetchUtc is { } t) lines.Add($"마지막 확인: {t.ToLocalTime():HH:mm} ({Ago(DateTime.UtcNow - t)})");
         var interval = AutoFetchInterval;
-        if (_autoFetchPaused) lines.Add("자동 페치: 로그인이 필요해서 쉬는 중. 한 번 직접 페치하면 다시 켜짐");
-        else if (interval == TimeSpan.Zero) lines.Add("자동 페치: 꺼짐 (설정에서 켤 수 있음)");
-        else lines.Add($"자동 페치: {interval.TotalMinutes:0}분마다");
-        if (_autoFetchError != null && !_autoFetchPaused) lines.Add($"마지막 자동 페치 실패: {_autoFetchError}");
+        if (_autoFetchPaused) lines.Add("자동 Fetch: 로그인이 필요해서 쉬는 중. 한 번 직접 Fetch하면 다시 켜짐");
+        else if (interval == TimeSpan.Zero) lines.Add("자동 Fetch: 꺼짐 (설정에서 켤 수 있음)");
+        else lines.Add($"자동 Fetch: {interval.TotalMinutes:0}분마다");
+        if (_autoFetchError != null && !_autoFetchPaused) lines.Add($"마지막 자동 Fetch 실패: {_autoFetchError}");
         return string.Join("\n", lines);
     }
 
