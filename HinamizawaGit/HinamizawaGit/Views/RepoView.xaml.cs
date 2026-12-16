@@ -342,7 +342,7 @@ public partial class RepoView : UserControl, IDisposable
 
         string mode = AppSettings.Current.PullRebase ? "리베이스" : "병합";
         PullButton.ToolTip = s.HasUpstream
-            ? $"{s.Upstream} 의 새 커밋을 받아 합침 ({mode}) · Ctrl+Shift+L" + (s.Behind > 0 ? $"\n받을 커밋 {s.Behind}개" : "")
+            ? $"{s.Upstream} 의 새 커밋을 받아 합침 ({mode}) · Ctrl+Shift+L" + (s.Behind > 0 ? $"\n받을 커밋 {s.Behind}개" : "") + (AppSettings.Current.PullPreview ? "\n누르면 받을 커밋을 먼저 보여줌" : "")
             : "원격 추적 브랜치가 없음 (먼저 푸시)";
         PushButton.ToolTip = s.HasUpstream
             ? $"{s.Upstream} 로 올리기 · Ctrl+Shift+P" + (s.Ahead > 0 ? $"\n올릴 커밋 {s.Ahead}개" : "") + (AppSettings.Current.PushPreview ? "\n누르면 올라갈 커밋을 먼저 보여줌" : "")
@@ -867,7 +867,8 @@ public partial class RepoView : UserControl, IDisposable
         Main.ShowToast("페치함", detail, ToastKind.Success);
     }
 
-    public async Task PullAsync()
+    // preview: null = 설정 따름 (기본 켜짐: 먼저 받을 커밋을 보여줌), false = 바로 git pull
+    public async Task PullAsync(bool? preview = null)
     {
         if (_remoteBusy > 0) return;
         var s = Status;
@@ -880,6 +881,11 @@ public partial class RepoView : UserControl, IDisposable
         {
             if (Remotes.Count == 0) Main.ShowToast("원격이 없음", "사이드바의 원격 + 로 주소를 추가해야 함");
             else Main.ShowToast("원격 추적 브랜치가 없음", $"{s.Branch} 를 아직 원격에 안 올렸음. 먼저 푸시하면 연결됨", ToastKind.Info, "푸시", () => _ = PushAsync());
+            return;
+        }
+        if (preview ?? AppSettings.Current.PullPreview)
+        {
+            await PullWithPreviewAsync(s.Branch, s.Upstream!);
             return;
         }
         bool rebase = AppSettings.Current.PullRebase;
@@ -1401,6 +1407,7 @@ public partial class RepoView : UserControl, IDisposable
         menu.Items.Add(new Separator());
         Item("새 브랜치…", () => _ = NewBranchAsync(null, null));
         Item("원격 추가…", () => _ = AddRemoteAsync());
+        Item("풀 미리보기…", () => _ = PullAsync(preview: true), Status.Branch != null && Status.HasUpstream && Status.State == RepoState.Clean && _remoteBusy == 0);
         Item("푸시 미리보기… (Ctrl+Shift+K)", () => _ = PushAsync(preview: true), Status.Branch != null && _remoteBusy == 0);
         Item("강제 푸시…", () => _ = ForcePushAsync(), Status.HasUpstream && _remoteBusy == 0);
         menu.Items.Add(new Separator());

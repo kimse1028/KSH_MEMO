@@ -127,10 +127,20 @@ public static class Snapshot
             ThemeManager.Apply(ThemeManager.DefaultKey, dark: false);
             await Settle();
 
-            // ---------- 풀 / 푸시 ----------
-            await view.PullAsync();
+            // ---------- 풀 미리보기 (v0.6): 먼저 페치 -> 받을 커밋 목록 + 병합/리베이스 고르기 -> 풀 / 푸시 ----------
+            // 원래: await view.PullAsync(); (바로 git pull)
+            int aheadBeforePull = view.Status.Ahead;
+            var pullTask = view.PullAsync();
+            await WaitUntil(() => w.IsSheetOpen, "풀 미리보기 시트가 안 뜸");
+            await Settle();
+            if (!w.SheetTextForTest.Contains("받을 커밋 1개")) throw new InvalidOperationException("풀 미리보기에 받을 커밋 수가 없음: " + w.SheetTextForTest);
+            if (aheadBeforePull > 0 && !w.SheetTextForTest.Contains("리베이스")) throw new InvalidOperationException("갈라졌는데 병합/리베이스 고르기가 없음");
+            Save(w, dir, "09a-pull-preview.png");
+            await w.ConfirmSheetForTest();
+            await pullTask;
             await Settle();
             if (view.Status.Behind != 0) throw new InvalidOperationException($"풀 했는데 뒤처진 커밋이 남음: {view.Status.Behind}");
+            if (view.Status.Unstaged.Count == 0) throw new InvalidOperationException("풀 하고 나서 작업 중인 변경이 사라짐");
             // 푸시 미리보기: 올라갈 커밋 목록 -> 푸시
             int aheadBeforePush = view.Status.Ahead;
             var pushTask = view.PushAsync(preview: true);
@@ -157,7 +167,7 @@ public static class Snapshot
                 throw new InvalidOperationException("새 커밋 알림이 안 뜸: " + string.Join(" / ", w.ToastTitlesForTest));
             if (view.FetchAgeForTest != "방금 확인") throw new InvalidOperationException($"마지막 확인 표시가 다름: '{view.FetchAgeForTest}'");
             Save(w, dir, "09b-auto-fetch.png");
-            await view.PullAsync();
+            await view.PullAsync(preview: false);   // 미리보기 끈 흐름 (바로 git pull)
             await Settle();
             if (view.Status.Behind != 0) throw new InvalidOperationException($"자동 페치 뒤 풀 했는데 뒤처짐이 남음: {view.Status.Behind}");
 
@@ -739,6 +749,13 @@ public static class Snapshot
 
     // 애니메이션과 비동기로 읽는 diff 가 끝날 때까지
     private static Task Settle() => Task.Delay(700);
+
+    // 페치처럼 시간이 걸리는 일 뒤에 뜨는 것을 기다림 (최대 15초)
+    private static async Task WaitUntil(Func<bool> condition, string failure)
+    {
+        for (int i = 0; i < 150 && !condition(); i++) await Task.Delay(100);
+        if (!condition()) throw new InvalidOperationException(failure);
+    }
 
     private static void Save(MainWindow w, string dir, string name)
     {

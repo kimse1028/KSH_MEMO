@@ -723,6 +723,23 @@ public partial class MainWindow : Window
     public void CancelSheetForTest() => _sheetCancel?.Invoke();
     public Task ConfirmSheetForTest() => _sheetConfirm?.Invoke() ?? Task.CompletedTask;
 
+    // 점검 모드: 떠 있는 시트의 글자 전부 (TextBlock, 글 칸)
+    public string SheetTextForTest
+    {
+        get
+        {
+            var sb = new System.Text.StringBuilder();
+            void Walk(DependencyObject d)
+            {
+                if (d is TextBlock tb) sb.Append(tb.Text.Length > 0 ? tb.Text : string.Concat(tb.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text))).Append('\n');
+                else if (d is TextBox box) sb.Append(box.Text).Append('\n');
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i));
+            }
+            if (IsSheetOpen) Walk(SheetPresenter);
+            return sb.ToString();
+        }
+    }
+
     // 시트 본문을 맨 아래로 (점검 모드에서 아래쪽 칸까지 캡처)
     public void ScrollSheetToEndForTest()
     {

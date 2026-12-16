@@ -200,6 +200,58 @@ public class OperationTests
     }
 
     [Fact]
+    public async Task Pull_preview_lists_incoming_then_integrates_fetched()
+    {
+        using var t = await TestRepo.CreateAsync();
+        var bare = t.NewTempDir("remote");
+        Directory.CreateDirectory(bare);
+        await TestRepo.ShIn(bare, "init", "--bare", "--initial-branch=main");
+        Assert.True((await t.Repo.AddRemoteAsync("origin", bare)).Ok);
+        Assert.True((await t.Repo.PushAsync(new PushOptions("origin", "main", null, SetUpstream: true), null)).Ok);
+
+        var other = t.NewTempDir("clone");
+        Assert.True((await GitRepo.CloneAsync(TestRepo.Git, bare, other, null)).Ok);
+        await TestRepo.ShIn(other, "config", "user.name", "다른 사람");
+        await TestRepo.ShIn(other, "config", "user.email", "other@example.com");
+        File.WriteAllText(Path.Combine(other, "a.txt"), "1\n");
+        await TestRepo.ShIn(other, "add", "-A");
+        await TestRepo.ShIn(other, "commit", "-m", "첫째");
+        File.WriteAllText(Path.Combine(other, "README.md"), "첫 줄\n둘째 줄\n셋째 줄\n");
+        await TestRepo.ShIn(other, "commit", "-am", "둘째");
+        await TestRepo.ShIn(other, "push");
+
+        Assert.Empty(await t.Repo.GetIncomingAsync("main", "origin/main"));   // 페치 전엔 모름
+        Assert.True((await t.Repo.FetchAsync("origin", null)).Ok);
+        var incoming = await t.Repo.GetIncomingAsync("main", "origin/main");
+        Assert.Equal(new[] { "둘째", "첫째" }, incoming.Select(c => c.Subject));
+        Assert.Equal(new[] { "README.md", "a.txt" }, (await t.Repo.GetIncomingFilesAsync("main", "origin/main")).OrderBy(f => f, StringComparer.Ordinal));
+
+        // 내 커밋 + 안 올린 변경이 있어도: 병합하고 변경은 다시 꺼내 둠
+        t.WriteFile("mine.txt", "m\n");
+        await t.CommitAll("내 커밋");
+        t.WriteFile("work.txt", "작업 중\n");
+        Assert.Equal(new[] { "README.md", "a.txt" }, (await t.Repo.GetIncomingFilesAsync("main", "origin/main")).OrderBy(f => f, StringComparer.Ordinal));
+        var merge = await t.Repo.IntegrateFetchedAsync("origin/main", rebase: false, null);
+        Assert.True(merge.Ok, merge.Message);
+        var s = await t.Repo.GetStatusAsync();
+        Assert.Equal((2, 0), (s.Ahead, s.Behind));   // 내 커밋 + 병합 커밋
+        Assert.True(File.Exists(Path.Combine(t.Dir, "a.txt")));
+        Assert.Equal("작업 중\n", t.ReadFile("work.txt"));
+        Assert.Empty(await t.Repo.GetIncomingAsync("main", "origin/main"));
+        Assert.Contains("Merge", (await t.Repo.GetLogAsync(1, allBranches: false)).Single().Subject);
+
+        // 리베이스: 내 커밋을 위로 다시 쌓음 (병합 커밋 없음)
+        await t.Sh("reset", "--hard", "HEAD~1");
+        await t.Sh("reset", "--hard", "HEAD~1");
+        Assert.Equal("처음", (await t.Repo.GetLogAsync(1, allBranches: false)).Single().Subject);
+        t.WriteFile("mine.txt", "m\n");
+        await t.CommitAll("내 커밋");
+        var rebase = await t.Repo.IntegrateFetchedAsync("origin/main", rebase: true, null);
+        Assert.True(rebase.Ok, rebase.Message);
+        Assert.Equal(new[] { "내 커밋", "둘째", "첫째", "처음" }, (await t.Repo.GetLogAsync(10, allBranches: false)).Select(c => c.Subject));
+    }
+
+    [Fact]
     public async Task Push_fetch_pull_with_local_remote_and_clone()
     {
         using var t = await TestRepo.CreateAsync();

@@ -9,7 +9,7 @@ using HinamizawaGit.Services;
 namespace HinamizawaGit.Views;
 
 // 설정 시트 안쪽: [일반] [테마] 탭 (v0.3, 사용자 "설정에서 바로 테마 변경이 아니라 테마 탭을 눌러서")
-//  - 일반: 원격(자동 페치, 풀 방식, 푸시 미리보기) + 연결(SSH, git 위치) + 버전
+//  - 일반: 원격(자동 페치, 풀 방식, 풀/푸시 미리보기) + 연결(SSH, git 위치) + 버전
 //  - 테마: 캐릭터 5명 (노트 앱 설정과 같은 카드) + 다크 모드
 // 탭 줄은 시트의 Pinned 자리 (본문을 스크롤해도 늘 보임). 탭을 바꾸면 맨 위부터, 시트 높이는 그대로 (짧은 쪽은 아래가 빔)
 public sealed class SettingsContent : StackPanel
@@ -60,6 +60,16 @@ public sealed class SettingsContent : StackPanel
         }
         rebase.Click += (_, _) => SetRebase(rebase.IsChecked == true);
         _general.Children.Add(Spaced(Row("풀 할 때 리베이스", "끄면 병합(merge). 켜면 내 커밋을 받아온 커밋 위로 다시 올림 (기록이 한 줄로)", rebase, () => SetRebase(!AppSettings.Current.PullRebase))));
+
+        var pullPreview = Switch(AppSettings.Current.PullPreview);
+        void SetPullPreview(bool on)
+        {
+            AppSettings.Current.PullPreview = on;
+            pullPreview.IsChecked = on;
+            AppSettings.Save();
+        }
+        pullPreview.Click += (_, _) => SetPullPreview(pullPreview.IsChecked == true);
+        _general.Children.Add(Spaced(Row("풀 전에 받을 커밋 보기", "풀을 누르면 먼저 받아 보고 들어올 커밋과 바뀌는 파일 수를 보여줌. 끄면 바로 받아서 합침", pullPreview, () => SetPullPreview(!AppSettings.Current.PullPreview))));
 
         var preview = Switch(AppSettings.Current.PushPreview);
         void SetPreview(bool on)
