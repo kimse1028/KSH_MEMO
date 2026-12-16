@@ -263,6 +263,9 @@ public static class Snapshot
             Save(w, dir, "10c-pr-talk.png");
             if (!review.TalkTextForTest.Contains("바꾼 것") || review.TalkTextForTest.Contains("###") || review.TalkTextForTest.Contains("[x]"))
                 throw new InvalidOperationException("PR 설명의 마크다운(제목/할 일)이 그대로 보임");
+            var commentEditor = review.CommentEditorForTest;
+            Layout.AppendLine($"[10c-pr-talk] size comment-tools {commentEditor.VisibleToolCountForTest} of 9, editor {commentEditor.ActualWidth:0}");
+            if (commentEditor.VisibleToolCountForTest < 5) throw new InvalidOperationException($"댓글 칸 서식 단추가 너무 적게 보임: {commentEditor.VisibleToolCountForTest}");
 
             // GitHub 식 댓글 칸: 서식 단추로 만든 글 -> 미리보기
             var editor = review.CommentEditorForTest;

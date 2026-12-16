@@ -807,7 +807,10 @@ public partial class RepoView
         var info = Remotes.FirstOrDefault(r => r.Name == remote);
         if (info == null) return "원격";
         var host = RemoteHost.Parse(info.PushUrl);
-        return host != null && host.Kind != HostKind.Other ? $"{host.Name} · {host.Owner}/{host.Repo}" : info.PushUrl;
+        if (host != null && host.Kind != HostKind.Other) return $"{host.Name} · {host.Owner}/{host.Repo}";
+        // 내 PC 폴더나 네트워크 공유가 원격이면 긴 경로 대신 원격 이름 (원래: 경로를 그대로 보여서 잘렸음)
+        bool folder = info.PushUrl.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || (!info.PushUrl.Contains("://") && !info.PushUrl.Contains('@') && System.IO.Path.IsPathRooted(info.PushUrl));
+        return folder ? $"{remote} · 폴더" : info.PushUrl;
     }
 
     // 둥근 칸: 큰 글자(브랜치 이름) + 작은 설명

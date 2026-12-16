@@ -85,6 +85,9 @@ public sealed class MarkdownEditor : Border
         _tools.Children.Add(PathTool("M2,2.5 L6,2.5 L6,6.5 L2,6.5 Z M2.9,4.6 L3.8,5.5 L5.2,3.6 M2,9.5 L6,9.5 L6,13.5 L2,13.5 Z M8.5,4.5 L14,4.5 M8.5,11.5 L14,11.5", "할 일 목록", () => Prefix(LinePrefix.Task)));
         DockPanel.SetDock(_tools, Dock.Right);
         header.Children.Add(_tools);
+        // 칸이 좁으면(PR 댓글 칸 등) 덜 쓰는 단추부터 숨김. 숨겨도 단축키는 그대로
+        // 원래: 다 늘어놓아서 좁을 때 오른쪽 단추(번호, 할 일)가 잘렸음
+        header.SizeChanged += (_, _) => FitTools(header.ActualWidth - tabFrame.ActualWidth - 16);
         root.Children.Add(header);
 
         var line = new Border { Height = 1 };
@@ -390,6 +393,32 @@ public sealed class MarkdownEditor : Border
         Apply(box, edit);
         return true;
     }
+
+    // 숨기는 순서: 제목, 인용, 할 일, 번호, 기울임 (굵게·코드·링크·글머리는 끝까지 남김)
+    private static readonly int[] DropOrder = { 0, 7, 10, 9, 2 };
+
+    private void FitTools(double available)
+    {
+        if (available <= 0) return;
+        var items = _tools.Children.OfType<FrameworkElement>().ToList();
+        foreach (var item in items) item.Visibility = Visibility.Visible;
+        double Width() => items.Where(i => i.Visibility == Visibility.Visible).Sum(i => (double.IsNaN(i.Width) ? 0 : i.Width) + i.Margin.Left + i.Margin.Right);
+        foreach (var index in DropOrder)
+        {
+            if (Width() <= available) break;
+            if (index < items.Count) items[index].Visibility = Visibility.Collapsed;
+        }
+        // 구분선은 양쪽에 보이는 단추가 있을 때만
+        for (int k = 0; k < items.Count; k++)
+        {
+            if (items[k] is not Border divider) continue;
+            bool left = items.Take(k).Any(i => i is Button && i.Visibility == Visibility.Visible);
+            bool right = items.Skip(k + 1).TakeWhile(i => i is not Border).Any(i => i.Visibility == Visibility.Visible);
+            divider.Visibility = left && right ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    public int VisibleToolCountForTest => _tools.Children.OfType<Button>().Count(b => b.Visibility == Visibility.Visible);
 
     // ===================== 조각 =====================
 
