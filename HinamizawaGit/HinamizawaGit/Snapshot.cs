@@ -24,8 +24,10 @@ public static class Snapshot
         try
         {
             if (App.Git == null) throw new InvalidOperationException("git 을 찾지 못함");
-            RepoView.Offline = true;   // PR 목록/로그인 조회 같은 인터넷 접속은 안 함
+            RepoView.Offline = true;   // PR 목록/로그인 조회/자동 페치 같은 인터넷 접속은 안 함
             await Settle();
+            if (ThemeManager.Current.Key != "hanyu" || ThemeManager.DefaultKey != "hanyu")
+                throw new InvalidOperationException($"기본 캐릭터가 하뉴가 아님: {ThemeManager.Current.Key}");
             if (w.Title != $"{AppInfo.Name} {AppInfo.Version}") throw new InvalidOperationException($"창 제목이 다름: {w.Title}");
             var shownTitle = string.Concat(w.AppTitle.Inlines.OfType<Run>().Select(r => r.Text));
             if (shownTitle != $"{AppInfo.Name}  v{AppInfo.Version}") throw new InvalidOperationException($"왼쪽 위 이름/버전 표시가 다름: {shownTitle}");
@@ -141,6 +143,24 @@ public static class Snapshot
             if (aheadBeforePush < 1) throw new InvalidOperationException("푸시 전에 앞선 커밋이 없음");
             if (view.Status.Ahead != 0) throw new InvalidOperationException($"푸시 했는데 앞선 커밋이 남음: {view.Status.Ahead}");
 
+            // ---------- 자동 페치: 다른 사람이 원격에 올림 -> 뒤에서 페치 -> ↓1 + 새 커밋 알림 -> 풀 ----------
+            var other = Path.Combine(root, "other");
+            await Git(other, "pull", "-q", "--no-rebase", "origin", "main");
+            Write(other, "docs/설치.md", "# 설치\n\n설치 파일을 실행\n관리자 권한은 필요 없음\n");
+            await CommitAt(other, "설치 문서 보강", DateTime.Now.AddMinutes(-3));
+            await Git(other, "push", "-q", "origin", "main");
+            await view.AutoFetchNowForTestAsync();
+            await Settle();
+            if (view.Status.Behind != 1) throw new InvalidOperationException($"자동 페치 뒤 받을 커밋 수가 다름: ↓{view.Status.Behind}");
+            if (view.Status.Unstaged.Count == 0) throw new InvalidOperationException("자동 페치가 작업 중인 변경을 건드림");
+            if (!w.ToastTitlesForTest.Any(t => t.Contains("새 커밋 1개")))
+                throw new InvalidOperationException("새 커밋 알림이 안 뜸: " + string.Join(" / ", w.ToastTitlesForTest));
+            if (view.FetchAgeForTest != "방금 확인") throw new InvalidOperationException($"마지막 확인 표시가 다름: '{view.FetchAgeForTest}'");
+            Save(w, dir, "09b-auto-fetch.png");
+            await view.PullAsync();
+            await Settle();
+            if (view.Status.Behind != 0) throw new InvalidOperationException($"자동 페치 뒤 풀 했는데 뒤처짐이 남음: {view.Status.Behind}");
+
             // ---------- PR (Bitbucket 주소를 흉내 낸 원격. 인터넷은 안 씀) ----------
             await Git(repoDir, "remote", "add", "bitbucket", "https://bitbucket.org/hinamizawa/inspection-app.git");
             await Git(repoDir, "update-ref", "refs/remotes/bitbucket/main", "refs/heads/main");
@@ -226,17 +246,43 @@ public static class Snapshot
             await Settle();
 
             // ---------- 설정, 첫 화면(최근 목록) ----------
-            w.ShowSettings();
+            var settings = w.ShowSettings();
             await Settle();
+            if (settings.CurrentTab != "general") throw new InvalidOperationException("설정이 일반 탭으로 안 열림");
             Save(w, dir, "14-settings.png");
             w.ScrollSheetToEndForTest();
             await Settle();
-            Save(w, dir, "14b-settings-git.png");
+            Save(w, dir, "14b-settings-general-end.png");
+            settings.ShowTab("theme");
+            await Settle();
+            if (settings.CurrentTab != "theme") throw new InvalidOperationException("테마 탭으로 안 바뀜");
+            w.ScrollSheetToEndForTest();
+            await Settle();
+            Save(w, dir, "14c-settings-theme.png");
+            settings.Choose("rika");
+            if (ThemeManager.Current.Key != "rika" || AppSettings.Current.Theme != "rika") throw new InvalidOperationException("테마 탭에서 캐릭터를 골라도 안 바뀜");
+            settings.Choose(ThemeManager.DefaultKey);
             w.CancelSheetForTest();
             await Settle();
             w.ShowWelcome();
             await Settle();
             Save(w, dir, "15-welcome-recent.png");
+
+            // ---------- 설정 옮기기: v0.2 에서 리카로 저장된 설정 -> 기본(하뉴). 그 뒤에 고른 리카는 그대로 ----------
+            var keepFolder = AppSettings.FolderPath;
+            AppSettings.FolderPath = Path.Combine(root, "old-settings");
+            Directory.CreateDirectory(AppSettings.FolderPath);
+            File.WriteAllText(Path.Combine(AppSettings.FolderPath, "settings.json"), "{\"Theme\":\"rika\",\"DarkMode\":true}");
+            AppSettings.Load();
+            var migrated = AppSettings.Current;
+            if (migrated.Theme != null || !migrated.DarkMode || migrated.DefaultsVersion != 3 || migrated.AutoFetchMinutes != 10)
+                throw new InvalidOperationException($"v0.2 설정 옮기기가 다름: {migrated.Theme} {migrated.DarkMode} {migrated.DefaultsVersion} {migrated.AutoFetchMinutes}");
+            migrated.Theme = "rika";
+            AppSettings.Save();
+            AppSettings.Load();
+            if (AppSettings.Current.Theme != "rika") throw new InvalidOperationException("옮긴 뒤 고른 리카가 다시 지워짐");
+            AppSettings.FolderPath = keepFolder;
+            AppSettings.Load();
 
             File.WriteAllText(Path.Combine(dir, "layout.txt"), Layout.ToString());
             File.WriteAllText(Path.Combine(dir, "version.txt"), AppInfo.OneLine + " | git " + App.Git.GitPath);

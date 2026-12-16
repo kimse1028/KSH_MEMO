@@ -8,10 +8,11 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>HinamizawaGit</RootNamespace>
     <AssemblyName>HinamizawaGit</AssemblyName>
-    <!-- exe 아이콘 (탐색기, 바로가기). 실행 중엔 창/작업표시줄 아이콘이 테마 따라 바뀌고, exe 는 기본 캐릭터 리카 -->
-    <ApplicationIcon>..\..\StickyTodo\Assets\Themes\rika\icon.ico</ApplicationIcon>
+    <!-- exe 아이콘 (탐색기, 바로가기). 실행 중엔 창/작업표시줄 아이콘이 테마 따라 바뀌고, exe 는 기본 캐릭터 하뉴
+         (v0.3. 노트 앱 = 미온, Git 앱 = 하뉴). 원래 값: ..\..\StickyTodo\Assets\Themes\rika\icon.ico -->
+    <ApplicationIcon>..\..\StickyTodo\Assets\Themes\hanyu\icon.ico</ApplicationIcon>
     <!-- 새 버전 낼 때 같이 올림. 태그(git-v0.1.0)로 배포할 땐 Actions 가 태그 번호로 덮어씀 -->
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Product>Hinamizawa Git</Product>
     <AssemblyTitle>Hinamizawa Git</AssemblyTitle>
   </PropertyGroup>

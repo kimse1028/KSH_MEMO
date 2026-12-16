@@ -9,11 +9,12 @@ public sealed record CharacterTheme(string Key, string Name, string FullName, IR
     string LaneLight, string LaneDark);
 
 // 캐릭터 테마 5개 + 다크 모드. Hinamizawa Note(StickyTodo/Services/ThemeManager.cs)와 같은 색, 같은 그림.
-// 노트 앱과 다른 점: 기본 캐릭터가 리카, diff/그래프/선택 색을 테마 색에서 계산해 추가로 넣음
+// 노트 앱과 다른 점: 기본 캐릭터가 하뉴 (v0.3, 사용자 "노트는 미온이 메인이면 깃 관리는 하뉴로". v0.2 까지는 리카),
+// diff/그래프/선택 색을 테마 색에서 계산해 추가로 넣음
 // 바꾸는 방법: Application.Resources 의 "...Brush" 를 새 붓으로 갈아 끼움. XAML 은 전부 DynamicResource 라 바로 바뀜
 public static class ThemeManager
 {
-    public const string DefaultKey = "rika";
+    public const string DefaultKey = "hanyu";   // 원래 값: "rika" (v0.1~0.2)
 
     // 상태 색 (캐릭터 테마끼리 같음: 색의 뜻이 바뀌면 안 돼서)
     private static readonly Dictionary<string, string> LightShared = new()

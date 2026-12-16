@@ -132,6 +132,7 @@ public partial class RepoView : UserControl, IDisposable
         if (_disposed) return;
 
         bool hadChanges = HasChanges;
+        int behindBefore = Status.Behind;
         Status = statusTask.Result;
         Refs = refsTask.Result;
         Stashes = stashTask.Result;
@@ -166,7 +167,7 @@ public partial class RepoView : UserControl, IDisposable
         }
         _loaded = true;
         await Changes.UpdateAsync();
-        if (hadChanges != HasChanges || full) Main.RefreshTabs();
+        if (hadChanges != HasChanges || behindBefore != Status.Behind || full) Main.RefreshTabs();
     }
 
     public async Task LoadMoreAsync()
@@ -235,7 +236,13 @@ public partial class RepoView : UserControl, IDisposable
         GitResult r;
         try
         {
+            // 뒤에서 자동 페치가 돌고 있으면 끝날 때까지 기다림 (같은 원격 브랜치를 동시에 고치지 않게)
+            if (_autoFetch is { IsCompleted: false } running)
+            {
+                try { await running; } catch { }
+            }
             r = await action(line => Dispatcher.BeginInvoke(() => SetProgress(title, line)));
+            if (r.Ok) OnRemoteSucceeded();
         }
         catch (GitException ge)
         {
@@ -307,6 +314,9 @@ public partial class RepoView : UserControl, IDisposable
         }
         else upstream = Remotes.Count > 0 ? "원격에 아직 안 올림" : "원격 없음";
         UpstreamText.Text = upstream;
+        // 원격을 언제 마지막으로 봤나 (자동 페치). "같음" 이 몇 분 전 기준인지 알 수 있게
+        FetchAgeLabel.Text = s.HasUpstream && Remotes.Count > 0 ? FetchAge() ?? "" : "";
+        FetchAgeLabel.ToolTip = FetchAgeLabel.Text.Length > 0 ? FetchTooltip() : null;
     }
 
     private void UpdateToolbar()
@@ -316,6 +326,7 @@ public partial class RepoView : UserControl, IDisposable
         bool idle = _remoteBusy == 0;
         bool hasRemote = Remotes.Count > 0;
         FetchButton.IsEnabled = idle && hasRemote;
+        FetchButton.ToolTip = FetchTooltip();
         PullButton.IsEnabled = idle && hasRemote && s.Branch != null && s.State == RepoState.Clean;
         PushButton.IsEnabled = idle && s.Branch != null && !s.IsUnborn && s.State == RepoState.Clean;
         PrButton.IsEnabled = idle && s.Branch != null && !s.IsUnborn;

@@ -12,6 +12,12 @@ public sealed record PushOptions(string Remote, string LocalBranch, string? Remo
 
 public sealed record PullOptions(string? Remote, string? Branch, bool Rebase, bool AutoStash);
 
+// 자동 페치 결과. Changed = 원격 브랜치가 바뀜, NeedsLogin = 로그인/SSH 키 문제로 실패 (사용자가 한 번 직접 해야 함)
+public sealed record BackgroundFetchResult(GitResult Result, bool Changed, bool NeedsLogin)
+{
+    public bool Ok => Result.Ok;
+}
+
 // 저장소 하나. 읽기(상태, 로그, diff)와 쓰기(스테이지, 커밋, 브랜치, 원격) 전부 여기서 git 을 부름
 public sealed class GitRepo
 {
@@ -633,6 +639,36 @@ public sealed class GitRepo
         var args = new List<string> { "fetch", "--prune", "--progress" };
         args.Add(remote ?? "--all");
         return Write(new GitRunOptions { Progress = progress }, args.ToArray());
+    }
+
+    // 자동 페치: 뒤에서 조용히 모든 원격을 페치.
+    //  - 로그인 창/키 암호 창을 절대 안 띄움 (NonInteractive). 로그인이 필요하면 바로 실패 -> NeedsLogin
+    //  - 쓰기 잠금을 안 잡음: 페치는 refs/remotes 와 FETCH_HEAD 만 바꿔서 그사이 커밋/체크아웃을 막을 이유가 없음
+    //  - 성공은 기록 창에 안 남김 (10분마다 쌓이면 시끄러움). 실패는 남음
+    //  - Changed: 원격 브랜치가 하나라도 바뀌었나 (git 이 "a..b  main -> origin/main" 줄을 찍었나)
+    public async Task<BackgroundFetchResult> FetchInBackgroundAsync(CancellationToken ct = default)
+    {
+        var r = await Git.RunAsync(Root, new[] { "fetch", "--all", "--prune" },
+            new GitRunOptions { Quiet = true, NonInteractive = true }, ct).ConfigureAwait(false);
+        bool changed = r.Error.Contains(" -> ", StringComparison.Ordinal);
+        return new BackgroundFetchResult(r, changed, !r.Ok && GitRunner.IsAuthFailure(r.Error));
+    }
+
+    // 마지막으로 페치한 때 (.git/FETCH_HEAD 를 쓴 시각). 이 앱 말고 SourceTree·터미널·IDE 에서 한 페치도 셈. 한 번도 안 했으면 null
+    public DateTime? LastFetchTimeUtc
+    {
+        get
+        {
+            try
+            {
+                var head = Path.Combine(GitDir, "FETCH_HEAD");
+                return File.Exists(head) ? File.GetLastWriteTimeUtc(head) : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
     }
 
     public Task<GitResult> PullAsync(PullOptions options, Action<string>? progress)

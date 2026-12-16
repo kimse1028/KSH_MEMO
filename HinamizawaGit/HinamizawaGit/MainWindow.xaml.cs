@@ -94,6 +94,37 @@ public partial class MainWindow : Window
             Activate(start ?? _tabs[Math.Clamp(s.ActiveTab, 0, _tabs.Count - 1)]);
         }
         else ShowWelcome();
+        StartAutoFetch();
+    }
+
+    // ===================== 자동 페치 =====================
+    // 1분마다 탭마다 "때가 됐나" 물어봄 (간격은 설정, 기본 10분). 처음은 켜고 15초 뒤 (켜자마자 네트워크를 쓰지 않게)
+
+    private DispatcherTimer? _fetchTimer;
+
+    private void StartAutoFetch()
+    {
+        _fetchTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        _fetchTimer.Tick += (_, _) =>
+        {
+            _fetchTimer.Interval = TimeSpan.FromMinutes(1);
+            AutoFetchTick();
+        };
+        _fetchTimer.Start();
+    }
+
+    private void AutoFetchTick()
+    {
+        _active?.OnMinuteTick();   // 보고 있는 저장소 먼저
+        foreach (var t in _tabs.ToList())
+            if (t != _active) t.OnMinuteTick();
+    }
+
+    // 설정에서 간격을 바꿈: 켜자마자 오래된 저장소부터 바로 확인
+    public void AutoFetchSettingChanged()
+    {
+        if (App.SnapshotDir == null) AutoFetchTick();
+        else foreach (var t in _tabs) t.OnMinuteTick();
     }
 
     // ===================== 탭 =====================
@@ -318,12 +349,21 @@ public partial class MainWindow : Window
             var content = new StackPanel { Orientation = Orientation.Horizontal };
             content.Children.Add(dot);
             content.Children.Add(name);
+            // 원격에 받을 커밋이 있으면 ↓n (자동 페치로 알게 된 것. 다른 탭을 보고 있어도 보임)
+            int behind = view.Status.Behind;
+            if (behind > 0)
+            {
+                var down = new TextBlock { Text = $"↓{behind}", FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+                down.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+                content.Children.Add(down);
+            }
             content.Children.Add(close);
 
             var tab = new Border
             {
                 Child = content, Height = 28, Padding = new Thickness(12, 0, 8, 0), CornerRadius = new CornerRadius(8),
-                Margin = new Thickness(0, 0, 4, 0), Cursor = Cursors.Hand, ToolTip = view.Repo.Root,
+                Margin = new Thickness(0, 0, 4, 0), Cursor = Cursors.Hand,
+                ToolTip = view.Repo.Root + (behind > 0 ? $"\n{view.Status.Upstream} 에 받을 커밋 {behind}개" : ""),
             };
             ToolTipService.SetInitialShowDelay(tab, 700);
             WindowChrome.SetIsHitTestVisibleInChrome(tab, true);
@@ -392,6 +432,7 @@ public partial class MainWindow : Window
     {
         if (App.SnapshotDir != null) return;
         _ = _active?.RefreshAsync(full: false);
+        _active?.OnMinuteTick();   // 오래 다른 창에 있다가 돌아오면 바로 원격 확인 (간격이 지났을 때만)
     }
 
     // Windows 11: 창 모서리 둥글게 (테두리 없는 창은 직접 요청해야 함)
@@ -539,6 +580,7 @@ public partial class MainWindow : Window
             BorderThickness = new Thickness(1), Opacity = 0, RenderTransform = new TranslateTransform(0, 8),
             Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Direction = 270, Opacity = ThemeManager.IsDark ? 0.4 : 0.14, Color = Colors.Black },
         };
+        card.Tag = title;
         card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
         card.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         close.Click += (_, _) => Dismiss(card);
@@ -659,6 +701,9 @@ public partial class MainWindow : Window
 
     private void Scrim_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => _sheetCancel?.Invoke();
 
+    // 점검 모드: 지금 떠 있는 알림 제목들
+    public IReadOnlyList<string> ToastTitlesForTest => ToastLayer.Children.OfType<Border>().Select(b => b.Tag as string ?? "").ToList();
+
     public bool IsSheetOpen => SheetLayer.Visibility == Visibility.Visible && _sheet != null;
     public void CancelSheetForTest() => _sheetCancel?.Invoke();
     public Task ConfirmSheetForTest() => _sheetConfirm?.Invoke() ?? Task.CompletedTask;
@@ -683,10 +728,13 @@ public partial class MainWindow : Window
 
     private void Settings_Click(object sender, RoutedEventArgs e) => ShowSettings();
 
-    public void ShowSettings()
+    // 설정: [일반] [테마] 탭. 열면 항상 일반부터 (테마는 테마 탭을 눌러서 바꿈)
+    public SettingsContent ShowSettings(string? tab = null)
     {
-        var sheet = new Sheet("설정") { Message = "고르면 바로 바뀜", PrimaryText = "닫기", CancelText = null, Width = 560 };
-        sheet.Add(new SettingsContent(), 0);   // 창이 낮으면 시트 본문이 스크롤됨
+        var sheet = new Sheet("설정") { PrimaryText = "닫기", CancelText = null, Width = 560 };
+        var content = new SettingsContent(tab);
+        sheet.Add(content, 0);   // 창이 낮으면 시트 본문이 스크롤됨
         _ = ShowSheetAsync(sheet);
+        return content;
     }
 }
