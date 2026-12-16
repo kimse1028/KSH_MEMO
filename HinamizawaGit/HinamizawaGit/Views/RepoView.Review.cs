@@ -126,6 +126,8 @@ public partial class RepoView
     // ===================== 병합 시트 =====================
 
     private Sheet? _mergeSheet;
+    private Action? _resolveFromSheetForTest;
+    public Task PrResolveTask { get; private set; } = Task.CompletedTask;
     private Action<MergeKind>? _chooseMergeForTest;
     private Action? _toggleGuideForTest;
 
@@ -174,8 +176,22 @@ public partial class RepoView
         if (local?.Check is { } check)
         {
             if (check.Clean) Say("", outdated ? "충돌 없음 (마지막 페치 기준)" : "충돌 없음 (내 PC 에서 미리 합쳐 봄)", "DoneTextBrush");
-            else Say("", $"충돌 나는 파일 {check.Conflicts.Count}개: {string.Join(", ", check.Conflicts.Take(4).Select(System.IO.Path.GetFileName))}"
+            else
+            {
+                Say("", $"충돌 나는 파일 {check.Conflicts.Count}개: {string.Join(", ", check.Conflicts.Take(4).Select(System.IO.Path.GetFileName))}"
                 + (check.Conflicts.Count > 4 ? " …" : "") + $"\n먼저 {pr.Source} 에 {pr.Target} 을 병합해서 충돌을 풀고 푸시해야 병합됨", "DangerBrush");
+                // 내 PC 에서 바로: 보내는 브랜치로 바꾸고 받는 브랜치를 병합 -> 3단 화면
+                var fix = new Button { Content = "내 PC 에서 충돌 풀기", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(14, -3, 0, 6) };
+                fix.SetResourceReference(FrameworkElement.StyleProperty, "TextButton");
+                fix.ToolTip = $"{pr.Source} 로 바꾸고 최신 {pr.Target} 을 병합해서 충돌 풀기 화면을 엶";
+                fix.Click += (_, _) =>
+                {
+                    Main.CancelSheetForTest();
+                    PrResolveTask = ResolvePrConflictsAsync(pr);
+                };
+                status.Children.Add(fix);
+                _resolveFromSheetForTest = () => fix.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            }
         }
         else if (local?.Missing != false) Say("", "충돌 여부는 페치한 뒤에 미리 확인할 수 있음", "MutedBrush");
         else Say("", "이 PC 의 git 은 충돌 미리 확인을 못 함 (git 2.38 이상 필요). 서버가 병합할 때 확인함", "MutedBrush");
@@ -365,6 +381,67 @@ public partial class RepoView
         ("리베이스 / 패스트포워드", "병합 커밋 없이 한 줄 기록을 원할 때. 커밋 하나하나가 정리돼 있어야 좋음. 리베이스는 해시가 새로 생겨서 그 브랜치로 계속 작업하던 사람은 다시 받아야 함"),
     };
 
+    // ===================== PR 충돌을 내 PC 에서 풀기 =====================
+    // 1) (작업 중 변경은 스태시) 2) 페치 3) 보내는 브랜치로 바꾸고 원격과 맞춤 4) 원격 받는 브랜치를 병합 -> 충돌이면 3단 화면
+    // 다 풀고 [이어가기] -> 병합 커밋 -> 알림의 [푸시] 로 PR 에 반영
+    internal async Task ResolvePrConflictsAsync(PullRequestInfo pr)
+    {
+        if (Status.State != RepoState.Clean || Status.Conflicted.Count > 0)
+        {
+            ShowChanges();
+            Main.ShowToast("이미 진행 중인 작업이 있음", "위의 띠에서 먼저 끝내거나 그만둬야 함");
+            return;
+        }
+        var remote = _hostRemote ?? DefaultRemote;
+        int dirty = Status.Staged.Count + Status.Unstaged.Count(f => f.Kind != ChangeKind.Untracked);
+        var sheet = new Sheet($"#{pr.Number} 충돌을 내 PC 에서 풀기")
+        {
+            Message = $"{pr.Source} 로 바꾸고 최신 {pr.Target} 을 병합함. 충돌을 풀고 이어가기, 푸시까지 하면 PR 을 병합할 수 있게 됨",
+            PrimaryText = dirty > 0 ? "스태시하고 시작" : "시작", Width = 500,
+        };
+        var steps = new StackPanel();
+        string[] lines =
+        {
+            $"{remote} 에서 페치",
+            Status.Branch == pr.Source ? $"지금 브랜치 {pr.Source} 그대로" : $"{pr.Source} 로 바꾸기 (원격보다 뒤처졌으면 맞춤)",
+            $"{remote}/{pr.Target} 을 병합 → 충돌 풀기 화면",
+            "다 풀면 위의 [이어가기] → [푸시]",
+        };
+        for (int k = 0; k < lines.Length; k++)
+        {
+            var row = new TextBlock { Text = $"{k + 1}.  {lines[k]}", FontSize = 12.5, Margin = new Thickness(0, 0, 0, 4), TextWrapping = TextWrapping.Wrap };
+            row.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
+            steps.Children.Add(row);
+        }
+        sheet.Add(steps, dirty > 0 ? 10 : 0);
+        if (dirty > 0) sheet.Note($"작업 중인 변경 {dirty}개는 스태시에 넣어 둠. 끝나고 사이드바 스태시에서 꺼내면 됨");
+        if (!await Main.ShowSheetAsync(sheet)) return;
+
+        if (dirty > 0 && !await RunAsync("스태시", () => Repo.StashPushAsync($"PR #{pr.Number} 충돌 풀기 전", includeUntracked: false))) return;
+        await FetchHostRemoteAsync();
+        if (Status.Branch != pr.Source)
+        {
+            await CheckoutPullRequestAsync(pr);
+            if (Status.Branch != pr.Source) return;   // 못 바꿈 (알림은 이미 뜸)
+        }
+        if (Status.Behind > 0 && Status.Upstream is { } upstream)
+        {
+            if (Status.Ahead > 0)
+            {
+                Main.ShowToast($"{pr.Source} 가 원격과 갈라져 있음", "먼저 풀해서 맞춘 뒤 다시 하면 됨", ToastKind.Error, "풀", () => _ = PullAsync());
+                return;
+            }
+            if (!await RunAsync("원격과 맞추기", () => Repo.MergeAsync(upstream, MergeMode.FastForwardOnly))) return;
+        }
+        var target = $"{remote}/{pr.Target}";
+        if (await RunAsync("병합", () => Repo.MergeAsync(target, MergeMode.Default)))
+        {
+            Main.ShowToast("충돌 없이 합쳐짐", $"푸시하면 #{pr.Number} PR 에 반영됨", ToastKind.Success, "푸시", () => _ = PushAsync());
+            return;
+        }
+        if (Status.Conflicted.Count > 0) await OpenMergeAsync();
+    }
+
     private async Task AfterMergeAsync(string remote)
     {
         await RunRemoteAsync("페치", p => Repo.FetchAsync(remote, p));
@@ -421,5 +498,6 @@ public partial class RepoView
     public bool IsMergeSheetOpenForTest => _mergeSheet != null && Main.IsSheetOpen;
     public void ChooseMergeForTest(MergeKind kind) => _chooseMergeForTest?.Invoke(kind);
     public void ToggleMergeGuideForTest() => _toggleGuideForTest?.Invoke();
+    public void ResolveFromMergeSheetForTest() => _resolveFromSheetForTest?.Invoke();
     public PullRequestView ReviewForTest => Review;
 }

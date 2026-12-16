@@ -48,6 +48,7 @@
         <SolidColorBrush x:Key="SelectionBrush" Color="#E6E5F2"/>
         <SolidColorBrush x:Key="SidebarSelectionBrush" Color="#DCDDF2"/>
         <SolidColorBrush x:Key="ConflictBgBrush" Color="#F8E4E3"/>
+        <SolidColorBrush x:Key="MergeChangeBgBrush" Color="#E6EDF6"/>
         <SolidColorBrush x:Key="ScrimBrush" Color="#40000000"/>
 
         <!-- ===== 선 아이콘 (16x16) ===== -->

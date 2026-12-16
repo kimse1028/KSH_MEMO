@@ -17,7 +17,7 @@ public enum DiffMode
     ReadOnly,    // 커밋, 스태시 (보기만)
 }
 
-public enum DiffAction { Stage, Unstage, Discard, UseOurs, UseTheirs, MarkResolved, OpenFile }
+public enum DiffAction { Stage, Unstage, Discard, UseOurs, UseTheirs, MarkResolved, OpenFile, OpenMerge, ShowSummary }
 
 public enum DiffRowKind { Line, Hunk, Notice }
 
@@ -112,7 +112,7 @@ public partial class DiffView : UserControl
         if (diff.IsBinary) info.Add("바이너리");
         if (diff.ModeChange != null) info.Add("권한 " + diff.ModeChange);
         if (diff.EncodingName != "UTF-8") info.Add(diff.EncodingName);
-        if (mode == DiffMode.Conflict) info.Add("충돌 · <<<<<<< 내 쪽 ======= 상대 쪽 >>>>>>>");
+        if (mode == DiffMode.Conflict) info.Add("충돌 표시 그대로 · <<<<<<< 내 쪽 ======= 받는 쪽 >>>>>>>");
         InfoRun.Text = (added > 0 || removed > 0) && info.Count > 0 ? "  ·  " + string.Join(" · ", info) : string.Join(" · ", info);
 
         BuildFileButtons();
@@ -203,10 +203,9 @@ public partial class DiffView : UserControl
                 Add("파일 내리기", DiffAction.Unstage, true);
                 break;
             case DiffMode.Conflict:
-                Add("편집기로 열기", DiffAction.OpenFile);
-                Add("내 것으로", DiffAction.UseOurs);
-                Add("상대 것으로", DiffAction.UseTheirs);
-                Add("해결됨으로 표시", DiffAction.MarkResolved, true);
+                // 원래: [편집기로 열기] [내 것으로] [상대 것으로] [해결됨으로 표시] -> 한쪽 고르기는 요약 카드로, 여기선 3단 화면으로 가는 길만
+                Add("요약으로", DiffAction.ShowSummary);
+                Add("충돌 풀기", DiffAction.OpenMerge, true);
                 break;
         }
     }

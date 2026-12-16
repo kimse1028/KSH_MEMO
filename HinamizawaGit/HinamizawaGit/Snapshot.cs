@@ -279,8 +279,33 @@ public static class Snapshot
             var conflictMerge = review.MergeAsync();
             await Settle();
             Save(w, dir, "10h-pr-conflict.png");
-            w.CancelSheetForTest();
+
+            // 시트의 [내 PC 에서 충돌 풀기]: 작업 중 변경은 스태시 -> fix/plc-time 으로 -> bitbucket/main 병합 -> 3단 화면
+            var prev = (Branch: view.Status.Branch, Changes: view.Status.Unstaged.Count, Staged: view.Status.Staged.Count, Stashes: view.StashCountForTest);
+            view.ResolveFromMergeSheetForTest();
             await conflictMerge;
+            await Settle();
+            if (!w.IsSheetOpen) throw new InvalidOperationException("PR 충돌을 내 PC 에서 풀기 시트가 안 뜸");
+            Save(w, dir, "10i-pr-resolve-sheet.png");
+            await w.ConfirmSheetForTest();
+            await view.PrResolveTask;
+            var mv = view.MergeViewForTest;
+            for (int i = 0; i < 60 && !mv.IsLoadedForTest; i++) await Task.Delay(50);
+            await Settle();
+            if (view.Status.Branch != "fix/plc-time") throw new InvalidOperationException($"PR 보내는 브랜치로 안 바뀜: {view.Status.Branch}");
+            if (!mv.IsOpen || !mv.IsLoadedForTest) throw new InvalidOperationException("PR 충돌 풀기에서 3단 화면이 안 열림");
+            if (mv.SidesForTest != "fix/plc-time|bitbucket/main") throw new InvalidOperationException($"충돌 양쪽 이름이 다름: {mv.SidesForTest}");
+            if (mv.ConflictCountForTest != 1) throw new InvalidOperationException($"PR 충돌 수가 다름: {mv.ConflictCountForTest}");
+            Save(w, dir, "10j-pr-resolve-merge.png");
+            // 정리: 그만두고 원래 브랜치로, 스태시 꺼내기
+            await mv.CloseAsync(ask: false);
+            await view.AbortForTest();
+            await Git(repoDir, "switch", "-q", prev.Branch!);
+            await Git(repoDir, "stash", "pop", "-q", "--index");
+            await Git(repoDir, "branch", "-D", "fix/plc-time");
+            await view.RefreshAsync(full: true);
+            if (view.Status.Unstaged.Count != prev.Changes || view.Status.Staged.Count != prev.Staged || view.StashCountForTest != prev.Stashes)
+                throw new InvalidOperationException($"PR 충돌 풀기 정리 뒤 작업 상태가 다름: 변경 {view.Status.Unstaged.Count}, 스태시 {view.StashCountForTest}");
             RepoView.HttpForTest = null;
             await Git(repoDir, "remote", "remove", "bitbucket");
             await Git(repoDir, "branch", "-D", "feature/CAS-12-spc-upload");
@@ -316,6 +341,74 @@ public static class Snapshot
             await Settle();
             if (view.Status.State != RepoState.Clean || view.IsBannerShownForTest) throw new InvalidOperationException("병합 그만두기 뒤에도 병합 중");
             if (view.Status.Unstaged.Count != changesBefore) throw new InvalidOperationException("병합을 그만뒀는데 작업 중이던 변경이 달라짐");
+
+            // ---------- 충돌 풀기 (3단): 자동으로 합칠 곳 2 + 충돌 2 -> 고르고 저장 -> 이어가기 ----------
+            static string PlcClient(string port, string timeout, string name, string extra) =>
+                "namespace Inspection;\n\npublic sealed class PlcClient\n{\n" +
+                $"    public int Port {{ get; set; }} = {port};\n" +
+                "    public string Host { get; set; } = \"192.168.0.10\";\n\n" +
+                $"    public int TimeoutMs {{ get; set; }} = {timeout};\n" +
+                "    public int Retry { get; set; } = 2;\n\n" +
+                "    public void Connect()\n    {\n        // 연결\n        Log(\"connect\");\n    }\n\n" +
+                "    public void Close()\n    {\n        Log(\"close\");\n    }\n\n" +
+                $"    public string Name => \"{name}\";\n\n" +
+                "    private static void Log(string text) => System.Console.WriteLine(text);\n" + extra + "}\n";
+            const string plc = "src/Inspection/PlcClient.cs";
+            Write(repoDir, plc, PlcClient("502", "1000", "PLC", ""));
+            await Git(repoDir, "add", plc);
+            await Git(repoDir, "commit", "-q", "-m", "PLC 클라이언트", "--", plc);
+            await Git(repoDir, "switch", "-q", "-c", "feature/plc-retry");
+            Write(repoDir, plc, PlcClient("5020", "1000", "PLC-B", "\n    public bool Ping() => true;\n"));
+            await Git(repoDir, "commit", "-q", "-m", "PLC 포트, 핑 추가 (feature)", "--", plc);
+            await Git(repoDir, "switch", "-q", "main");
+            Write(repoDir, plc, PlcClient("5021", "3000", "PLC-A", ""));
+            await Git(repoDir, "commit", "-q", "-m", "PLC 포트, 타임아웃 (main)", "--", plc);
+            await view.RefreshAsync(full: true);
+            if (await view.MergeForTest("feature/plc-retry")) throw new InvalidOperationException("충돌이 나야 하는데 병합이 됨 (3단)");
+            await Settle();
+            var plcFile = view.Status.Conflicted.SingleOrDefault() ?? throw new InvalidOperationException("PlcClient.cs 충돌이 없음");
+            if (view.BannerPrimaryForTest != "충돌 풀기") throw new InvalidOperationException($"띠 주 버튼이 충돌 풀기가 아님: {view.BannerPrimaryForTest}");
+            view.ShowConflict(plcFile);
+            await Settle();
+            var changesView = view.ChangesForTest;
+            if (!changesView.IsConflictCardShownForTest) throw new InvalidOperationException("충돌 파일을 골랐는데 요약 카드가 안 보임");
+            if (!changesView.ConflictCardTextForTest.Contains("충돌 2곳")) throw new InvalidOperationException("요약 카드 충돌 수가 다름: " + changesView.ConflictCardTextForTest);
+            Save(w, dir, "12b-conflict-card.png");
+
+            await view.OpenMergeAsync(plcFile);
+            var merge3 = view.MergeViewForTest;
+            for (int i = 0; i < 60 && !merge3.IsLoadedForTest; i++) await Task.Delay(50);
+            await Settle();
+            if (!merge3.IsOpen || merge3.ConflictCountForTest != 2) throw new InvalidOperationException($"3단 화면 충돌 수가 다름: {merge3.ConflictCountForTest}");
+            if (merge3.AutoCountForTest != 2) throw new InvalidOperationException($"자동으로 합친 곳 수가 다름: {merge3.AutoCountForTest}");
+            if (merge3.SidesForTest != "main|feature/plc-retry") throw new InvalidOperationException($"3단 양쪽 이름이 다름: {merge3.SidesForTest}");
+            if (Math.Abs(merge3.ResultLineHeightForTest - 20) > 0.6) throw new InvalidOperationException($"결과 칸 줄 높이가 양옆과 다름: {merge3.ResultLineHeightForTest}");
+            Save(w, dir, "12c-merge.png");
+            merge3.TakeForTest(0, ours: true);                 // Port: main
+            merge3.TakeForTest(1, ours: false);                // Name: feature 다음에
+            merge3.TakeForTest(1, ours: true);                 //       main 도 이어 붙임
+            merge3.GoForTest(1);
+            await Settle();
+            if (merge3.LeftForTest != 0 || merge3.SaveTextForTest != "저장하고 해결됨 표시") throw new InvalidOperationException($"다 골랐는데 남은 충돌 {merge3.LeftForTest}, 단추 '{merge3.SaveTextForTest}'");
+            Save(w, dir, "12d-merge-picked.png");
+            ThemeManager.Apply("satoko", dark: true);
+            await Settle();
+            Save(w, dir, "12e-merge-dark.png");
+            ThemeManager.Apply(ThemeManager.DefaultKey, dark: false);
+            var expected = PlcClient("5021", "3000", "PLC-B", "\n    public bool Ping() => true;\n")
+                .Replace("    public string Name => \"PLC-B\";\n", "    public string Name => \"PLC-B\";\n    public string Name => \"PLC-A\";\n");
+            if (merge3.ResultForTest + "\n" != expected) throw new InvalidOperationException("3단 결과가 고른 것과 다름:\n" + merge3.ResultForTest);
+            await merge3.SaveForTest();
+            await Settle();
+            if (merge3.IsOpen) throw new InvalidOperationException("저장했는데 3단 화면이 안 닫힘");
+            if (view.Status.Conflicted.Count != 0) throw new InvalidOperationException("저장했는데 해결됨으로 안 됨");
+            if (File.ReadAllText(Path.Combine(repoDir, plc)).Replace("\r\n", "\n") != expected) throw new InvalidOperationException("저장한 파일 내용이 다름");
+            if (!w.ToastTitlesForTest.Any(t => t.Contains("충돌을 다 풀었음"))) throw new InvalidOperationException("다 풀었다는 알림이 안 뜸");
+            if (view.BannerPrimaryForTest != "이어가기 (병합 커밋)") throw new InvalidOperationException($"다 풀었는데 띠 주 버튼이 이어가기가 아님: {view.BannerPrimaryForTest}");
+            await view.ContinueOperationAsync();
+            await Settle();
+            if (view.Status.State != RepoState.Clean) throw new InvalidOperationException("이어가기 뒤에도 병합 중");
+            if (view.Status.Unstaged.Count != changesBefore) throw new InvalidOperationException("충돌 풀기 뒤 작업 중이던 변경이 달라짐");
 
             // ---------- 저장소를 모아 둔 폴더 열기 -> 안의 저장소 고르기 ----------
             var projects = Path.Combine(root, "Project");

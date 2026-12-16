@@ -389,5 +389,8 @@
                 </Grid>
             </Grid>
         </Border>
+
+        <!-- ===================== 충돌 풀기 (3단): 사이드바까지 덮어서 넓게 ===================== -->
+        <v:MergeView x:Name="Merge" Grid.ColumnSpan="3" Visibility="Collapsed"/>
     </Grid>
 </UserControl>
