@@ -837,7 +837,7 @@ public partial class PullRequestView : UserControl
     public DiffView DiffViewForTest => Diff;
     public string ApproveTextForTest => ApproveText.Text;
     public IReadOnlyList<string> PillsForTest => Pills.Children.OfType<Border>()
-        .Select(b => string.Concat(((StackPanel)b.Child).Children.OfType<TextBlock>().Select(t => t.Text))).ToList();
+        .Select(b => ((StackPanel)b.Child).Children.OfType<TextBlock>().Last().Text).ToList();   // 아이콘 글자 빼고 글자만
 
     public async Task SelectForTest(int number)
     {
