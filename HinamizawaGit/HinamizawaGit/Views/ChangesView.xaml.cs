@@ -497,6 +497,17 @@ public partial class ChangesView : UserControl
             CardPanel.Children.Add(open);
         }
 
+        // 단추 글자: 이름이 길면 이름만 … 으로 줄임
+        static DockPanel PickLabel(string name, string tail)
+        {
+            var dock = new DockPanel();
+            var end = new TextBlock { Text = tail };
+            DockPanel.SetDock(end, Dock.Right);
+            dock.Children.Add(end);
+            dock.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
+            return dock;
+        }
+
         // 한쪽 그대로
         var picks = new Grid { Margin = new Thickness(0, cf is { CanMerge: true } ? 8 : 20, 0, 0) };
         picks.ColumnDefinitions.Add(new ColumnDefinition());
@@ -505,7 +516,8 @@ public partial class ChangesView : UserControl
         Button Pick(bool ours)
         {
             var who = ours ? o : t;
-            var b = new Button { Content = DeletedOn(f, ours) ? $"지우기 ({who} 쪽)" : $"{who} 쪽 그대로", Height = 34 };
+            // 원래: 글자 한 줄 $"{who} 쪽 그대로" (브랜치 이름이 길면 "그대로"가 잘림) -> 이름만 줄이고 뒷말은 남김
+            var b = new Button { Content = PickLabel(who, DeletedOn(f, ours) ? " 쪽처럼 지우기" : " 쪽 그대로"), Height = 34 };
             b.SetResourceReference(StyleProperty, "SecondaryButton");
             b.ToolTip = DeletedOn(f, ours) ? $"{who} 쪽처럼 이 파일을 지움" : $"파일 전체를 {who} 쪽 내용으로 (다른 쪽에서 바꾼 건 안 들어감)";
             b.Click += async (_, _) =>
