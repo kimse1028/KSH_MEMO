@@ -273,7 +273,8 @@ public static class Snapshot
 
             w.SettingsView.SetDarkForTest(true);
             await Settle();
-            var last = ThemeManager.All[ThemeManager.All.Count - 1];
+            // v3.0: 바로 위 편지 점검이 니나로 바꿨으니 지금 테마 기준 (원래: ThemeManager.All 의 마지막 = 고리 마지막에 고른 테마)
+            var last = ThemeManager.Current;
             if (!ThemeManager.IsDark || !TodoStore.Data.DarkMode
                 || ((SolidColorBrush)Application.Current.Resources["BgBrush"]).Color != ThemeManager.ColorOf(last, true, "Bg")
                 || !Shows(w.MascotIcon, last, "head-48.png"))
