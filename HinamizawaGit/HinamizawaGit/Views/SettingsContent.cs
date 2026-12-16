@@ -301,6 +301,8 @@ public sealed class SettingsContent : StackPanel
         name.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         var full = new TextBlock { Text = theme.FullName, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0) };
         full.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        // v3.0: 이름과 같으면(하뉴, 루파) 두 번 쓰지 않음. 자리는 남겨서 칸 높이를 맞춤 (원래: 항상 보임)
+        if (theme.FullName == theme.Name) full.Visibility = Visibility.Hidden;
 
         var stack = new StackPanel();
         stack.Children.Add(photo);
