@@ -91,8 +91,8 @@ public sealed class SettingsContent : StackPanel
                       + (plink != null ? $"plink: {plink}" : "plink 를 못 찾음 (SourceTree 나 PuTTY 를 깔면 생김)");
         _general.Children.Add(Row("SSH 연결", sshText, ssh, null));
 
-        var gitPath = App.Git?.GitPath ?? "찾지 못함 · Git for Windows 를 설치해야 함";
-        _general.Children.Add(Spaced(Row("git 위치", gitPath, null, null)));
+        // 원래: Row("git 위치", App.Git?.GitPath ?? "찾지 못함 · Git for Windows 를 설치해야 함", null, null) - 글자만 있고 바꿀 수 없었음
+        _general.Children.Add(Spaced(GitRow()));
 
         _general.Children.Add(Muted($"{AppInfo.Name} {AppInfo.Version} · {AppInfo.BuildLine}", new Thickness(2, 18, 0, 0)));
 
@@ -112,6 +112,38 @@ public sealed class SettingsContent : StackPanel
         ThemeManager.Changed += Sync;
         Unloaded += (_, _) => ThemeManager.Changed -= Sync;
         Sync();
+    }
+
+    // git 위치 + 버전 (v0.7.1). 없거나 오래됐으면 [받기], 언제나 [고르기]. 찾거나 고르면 바로 글자가 바뀜
+    private Border GitRow()
+    {
+        static string Describe() => App.Git == null
+            ? "찾지 못함 · Git for Windows 를 설치하면 알아서 찾음"
+            : App.Git.GitPath
+              + (App.GitVersion != null ? $" · {App.GitVersion}" : "")
+              + App.GitState switch { GitHealth.Old => $" · {Core.GitLocator.MinimumVersion} 이상 필요", GitHealth.Broken => " · 실행 안 됨", _ => "" };
+
+        var textButton = (Style)Application.Current.FindResource("TextButton");
+        var get = new Button { Content = "받기", Style = textButton };
+        get.Click += (_, _) => Ui.OpenUrl(App.GitDownloadUrl);
+        var pick = new Button { Content = "고르기", Style = textButton, Margin = new Thickness(2, 0, 0, 0) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        buttons.Children.Add(get);
+        buttons.Children.Add(pick);
+
+        var row = Row("git 위치", Describe(), buttons, null);
+        var description = (TextBlock)((StackPanel)((Grid)row.Child).Children[0]).Children[1];
+        void Update()
+        {
+            description.Text = Describe();
+            get.Visibility = App.Git == null || App.GitState is GitHealth.Old or GitHealth.Broken ? Visibility.Visible : Visibility.Collapsed;
+        }
+        pick.Click += (_, _) => { if (App.PickGitExe(Window.GetWindow(this))) Update(); };
+        App.GitChanged += Update;
+        App.GitChecked += Update;
+        Unloaded += (_, _) => { App.GitChanged -= Update; App.GitChecked -= Update; };
+        Update();
+        return row;
     }
 
     public string CurrentTab => _theme.Visibility == Visibility.Visible ? "theme" : "general";

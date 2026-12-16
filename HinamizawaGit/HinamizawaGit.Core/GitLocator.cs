@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 
 namespace HinamizawaGit.Core;
 
@@ -14,12 +15,12 @@ public static class GitLocator
         bool windows = OperatingSystem.IsWindows();
         string exe = windows ? "git.exe" : "git";
 
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+        // 원래: 이 앱이 켜질 때 받은 PATH 만 봄 -> 켜 둔 채 Git 을 설치하면 다시 켜야 찾았음
+        foreach (var dir in PathDirs())
         {
-            if (string.IsNullOrWhiteSpace(dir)) continue;
             try
             {
-                var candidate = Path.Combine(dir.Trim().Trim('"'), exe);
+                var candidate = Path.Combine(dir, exe);
                 if (File.Exists(candidate)) return candidate;
             }
             catch (ArgumentException)
@@ -64,6 +65,41 @@ public static class GitLocator
             // 못 찾으면 null
         }
         return null;
+    }
+
+    // PATH 폴더들: 이 앱의 PATH + (Windows) 레지스트리의 지금 시스템/사용자 PATH.
+    // 설치 프로그램이 PATH 를 바꿔도 이미 켜진 앱의 PATH 는 그대로라서, 새 값을 직접 읽어야 다시 안 켜고 찾음
+    public static IEnumerable<string> PathDirs()
+    {
+        var sources = new List<string?> { Environment.GetEnvironmentVariable("PATH") };
+        if (OperatingSystem.IsWindows())
+        {
+            try { sources.Add(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine)); } catch { }
+            try { sources.Add(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User)); } catch { }
+        }
+        var seen = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        foreach (var source in sources)
+        {
+            foreach (var raw in (source ?? "").Split(Path.PathSeparator))
+            {
+                var dir = raw.Trim().Trim('"');
+                if (dir.Length == 0) continue;
+                if (OperatingSystem.IsWindows()) dir = Environment.ExpandEnvironmentVariables(dir);
+                if (seen.Add(dir)) yield return dir;
+            }
+        }
+    }
+
+    // 이 앱이 쓰는 git 기능의 최소 버전: Pull 미리보기 뒤 합칠 때 쓰는 merge --autostash 가 2.27 부터
+    public static readonly Version MinimumVersion = new(2, 27);
+
+    // "git version 2.47.1.windows.2" -> 2.47.1 (못 읽으면 null)
+    public static Version? ParseVersion(string? output)
+    {
+        if (string.IsNullOrWhiteSpace(output)) return null;
+        var m = Regex.Match(output, @"git version (\d+)\.(\d+)(?:\.(\d+))?");
+        if (!m.Success) return null;
+        return new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0);
     }
 
     public static IEnumerable<string> SourceTreeGitCandidates()

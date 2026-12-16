@@ -16,6 +16,14 @@ public partial class App : Application
     public static string? StartPath { get; private set; }
     // PC 에서 찾은 git. 없으면 null -> 첫 화면에 설치 안내
     public static GitRunner? Git { get; private set; }
+    // 찾은 git 이 돌아가나, 너무 오래되지 않았나 (켤 때와 새로 찾았을 때 git --version 으로 한 번)
+    public static GitHealth GitState { get; private set; }
+    public static Version? GitVersion { get; private set; }
+    // git 이 바뀜(찾음/고름/없어짐) / 버전 확인이 끝남. UI 스레드에서 불림
+    public static event Action? GitChanged;
+    public static event Action? GitChecked;
+    // Git for Windows 내려받는 곳 (원래: https://git-scm.com/download/win -> 지금은 이 주소로 옮겨감)
+    public const string GitDownloadUrl = "https://git-scm.com/install/windows";
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -124,9 +132,61 @@ public partial class App : Application
 
     public static void UseGit(string path)
     {
-        Git = Configure(new GitRunner(path));
+        // 원래: Git = Configure(new GitRunner(path)); 만 함 -> 기록 패널이 새 git 의 실행을 못 받았고 버전 확인도 없었음
         AppSettings.Current.GitPath = path;
         AppSettings.Save();
+        SetGit(new GitRunner(path));
+    }
+
+    // git.exe 를 직접 고름 (첫 화면 안내 카드, 설정). 골랐으면 true
+    public static bool PickGitExe(Window? owner)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "git.exe 고르기", Filter = "git.exe|git.exe|실행 파일|*.exe" };
+        if (dialog.ShowDialog(owner) != true) return false;
+        UseGit(dialog.FileName);
+        return true;
+    }
+
+    // git 을 다시 찾아봄 (설치가 끝나고 창으로 돌아왔을 때, 안내 카드가 떠 있는 동안 3초마다). 찾았으면 true
+    public static bool TryFindGit()
+    {
+        if (Git != null) return true;
+        var path = GitLocator.Find(AppSettings.Current.GitPath);
+        if (path == null) return false;
+        SetGit(new GitRunner(path));
+        return true;
+    }
+
+    private static void SetGit(GitRunner? git)
+    {
+        Git = git == null ? null : Configure(git);
+        GitState = GitHealth.Unknown;
+        GitVersion = null;
+        GitChanged?.Invoke();
+    }
+
+    // git --version: 실행이 안 되면 Broken, MinimumVersion 보다 낮으면 Old
+    public static async Task CheckGitAsync()
+    {
+        var git = Git;
+        if (git == null) return;
+        GitResult? r = null;
+        try { r = await git.RunAsync(Path.GetTempPath(), "--version"); }
+        catch { }
+        if (git != Git) return;   // 그 사이 다른 git 으로 바뀜
+        var version = r is { Ok: true } ? GitLocator.ParseVersion(r.Output) : null;
+        GitVersion = version;
+        GitState = version == null ? GitHealth.Broken : version < GitLocator.MinimumVersion ? GitHealth.Old : GitHealth.Ok;
+        GitChecked?.Invoke();
+    }
+
+    // 점검 모드: git 이 없는 PC / 오래된 git 화면을 만들어 봄
+    internal static void SetGitForTest(GitRunner? git, GitHealth state = GitHealth.Unknown, Version? version = null)
+    {
+        Git = git;
+        GitState = state;
+        GitVersion = version;
+        GitChanged?.Invoke();
     }
 
     // 예상 못 한 오류: 앱을 끄지 않고 알림으로 보여주고 기록 파일에 남김
@@ -146,3 +206,6 @@ public partial class App : Application
         (MainWindow as MainWindow)?.ShowError("예상 못 한 오류", e.Exception.Message, e.Exception.ToString());
     }
 }
+
+// 찾은 git 의 상태 (Unknown: 아직 확인 전)
+public enum GitHealth { Unknown, Ok, Old, Broken }

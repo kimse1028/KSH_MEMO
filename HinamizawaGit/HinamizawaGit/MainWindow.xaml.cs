@@ -62,7 +62,10 @@ public partial class MainWindow : Window
         ThemeManager.Changed += OnThemeChanged;
         OnThemeChanged();
         Welcome.OpenRequested += path => _ = OpenRepoAsync(path);
-        if (App.Git != null) App.Git.Executed += log => Dispatcher.BeginInvoke(() => LogView.Add(log));
+        // 원래: if (App.Git != null) App.Git.Executed += ... (켤 때 한 번만 -> 나중에 찾거나 고른 git 은 기록 패널에 안 나왔음)
+        HookGitLog();
+        App.GitChanged += OnGitChanged;
+        App.GitChecked += OnGitChecked;
         SourceInitialized += (_, _) =>
         {
             RoundCorners();
@@ -88,6 +91,8 @@ public partial class MainWindow : Window
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         Window_StateChanged(this, EventArgs.Empty);
+        _ = App.CheckGitAsync();
+        WatchForGit();
         if (App.SnapshotDir is { } dir)
         {
             _ = Snapshot.RunAsync(this, dir);
@@ -103,8 +108,9 @@ public partial class MainWindow : Window
         try
         {
             var s = AppSettings.Current;
-            var paths = s.OpenTabs.Where(Directory.Exists).ToList();
-            if (App.StartPath != null && !paths.Contains(App.StartPath, StringComparer.OrdinalIgnoreCase)) paths.Add(App.StartPath);
+            // git 이 없으면 저장소는 열지 않고 바로 첫 화면 안내 카드 (원래: 탭마다 "git 을 찾지 못함" 알림이 겹쳐 떴음)
+            var paths = App.Git == null ? new List<string>() : s.OpenTabs.Where(Directory.Exists).ToList();
+            if (App.Git != null && App.StartPath != null && !paths.Contains(App.StartPath, StringComparer.OrdinalIgnoreCase)) paths.Add(App.StartPath);
             foreach (var p in paths)
             {
                 Cover.SetStatus($"{Path.GetFileName(p.TrimEnd('\\', '/'))} 여는 중");
@@ -174,7 +180,8 @@ public partial class MainWindow : Window
         if (App.Git == null)
         {
             ShowWelcome();
-            ShowError("git 을 찾지 못함", "Git for Windows 를 설치한 뒤 다시 열어야 함");
+            // 원래: "Git for Windows 를 설치한 뒤 다시 열어야 함"
+            ShowError("git 을 찾지 못함", "첫 화면 안내대로 Git for Windows 를 설치하면 알아서 찾음. 다시 켤 필요 없음");
             return null;
         }
         string full;
@@ -474,8 +481,63 @@ public partial class MainWindow : Window
     private void Window_Activated(object? sender, EventArgs e)
     {
         if (App.SnapshotDir != null) return;
+        if (App.Git == null) FindGitAgain();   // 설치를 끝내고 돌아왔을 수 있음
         _ = _active?.RefreshAsync(full: false);
         _active?.OnMinuteTick();   // 오래 다른 창에 있다가 돌아오면 바로 원격 확인 (간격이 지났을 때만)
+    }
+
+    // ===================== git 찾기 (v0.7.1) =====================
+    // git 이 없으면 첫 화면에 안내 카드. 창으로 돌아올 때와 3초마다 다시 찾아봄 -> 설치하고 다시 켤 필요 없음
+
+    private GitRunner? _loggedGit;
+    private DispatcherTimer? _gitWatch;
+
+    private void HookGitLog()
+    {
+        var git = App.Git;
+        if (git == null || git == _loggedGit) return;
+        git.Executed += log => Dispatcher.BeginInvoke(() => LogView.Add(log));
+        _loggedGit = git;
+    }
+
+    private void OnGitChanged()
+    {
+        HookGitLog();
+        if (App.Git == null) WatchForGit();
+        else
+        {
+            _gitWatch?.Stop();
+            if (App.GitState == GitHealth.Unknown) _ = App.CheckGitAsync();
+        }
+        Welcome.Refresh();
+    }
+
+    private void OnGitChecked()
+    {
+        Welcome.Refresh();
+        if (App.SnapshotDir != null) return;
+        if (App.GitState == GitHealth.Old)
+            ShowToast($"git 이 오래됨 · {App.GitVersion}", $"Pull 같은 몇몇 기능에 {GitLocator.MinimumVersion} 이상이 필요함. Git for Windows 를 새로 설치하면 됨",
+                ToastKind.Error, "받기", () => Ui.OpenUrl(App.GitDownloadUrl));
+        else if (App.GitState == GitHealth.Broken)
+            ShowToast("git 을 실행하지 못함", App.Git?.GitPath, ToastKind.Error, "받기", () => Ui.OpenUrl(App.GitDownloadUrl));
+    }
+
+    private void WatchForGit()
+    {
+        if (App.Git != null || App.SnapshotDir != null) return;
+        if (_gitWatch == null)
+        {
+            _gitWatch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            _gitWatch.Tick += (_, _) => FindGitAgain();
+        }
+        _gitWatch.Start();
+    }
+
+    private void FindGitAgain()
+    {
+        if (App.Git != null) { _gitWatch?.Stop(); return; }
+        if (App.TryFindGit()) ShowToast("git 찾음", App.Git!.GitPath, ToastKind.Success);
     }
 
     // Windows 11: 창 모서리 둥글게 (테두리 없는 창은 직접 요청해야 함)

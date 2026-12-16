@@ -3,6 +3,7 @@
 히나미자와 테마 Git 클라이언트. 노트 앱(Hinamizawa Note)과 같은 캐릭터 테마 5개 + 다크 모드를 씀. 기본 캐릭터는 하뉴 (노트 앱은 미온).
 
 PC 에 깔린 `git.exe` 를 그대로 불러서 동작함. 그래서 Git for Windows 의 로그인(Credential Manager), SSH 키, `.gitconfig`, 훅이 평소처럼 적용됨.
+git 은 PATH → Program Files\Git → SourceTree 내장 Git → GitHub Desktop 안의 git 순서로 찾음. 하나도 없으면 첫 화면에 설치 안내가 뜸 (git 2.27 이상).
 
 ## 할 수 있는 것
 
@@ -13,6 +14,15 @@ PC 에 깔린 `git.exe` 를 그대로 불러서 동작함. 그래서 Git for Win
 - Fetch / Pull(Merge 또는 Rebase) / Push, 진행률 표시. 처음 Push할 땐 Remote Branch 연결까지
 - 병합 / 리베이스 / 체리픽, 충돌 나면 3단 화면에서 덩어리마다 풀기 (아래 v0.5), 이어가기·그만두기
 - 실행한 git 명령 기록 (Ctrl+L)
+
+## v0.7.1 에서 고친 것: git 이 없거나 오래된 PC
+
+- **설치하고 다시 켤 필요 없음**: git 이 없으면 첫 화면에 안내 카드 ([Git for Windows 받기] [git.exe 고르기]).
+  창으로 돌아올 때와 3초마다 다시 찾아서, 설치가 끝나면 바로 "git 찾음" 알림과 함께 쓸 수 있음.
+  설치 프로그램이 바꾼 PATH 도 바로 읽음 (전에는 켤 때의 PATH 만 봐서 다시 켜야 했음)
+- **오래된 git 경고**: 켤 때 `git --version` 으로 확인. 2.27 보다 낮으면 (Pull 미리보기 뒤 합치기에 쓰는 `merge --autostash` 가 2.27 부터) 알림 + 첫 화면 카드, 실행이 안 되는 git 도 알려줌
+- git 이 없을 때 저장소 동작 카드는 흐리게 막고, 지난번 열어 둔 탭마다 오류 알림이 겹쳐 뜨던 것 없앰
+- 설정 > 일반 > git 위치: 경로 + 버전, [고르기] (없거나 오래됐으면 [받기]). 나중에 고른 git 의 명령도 기록 패널에 나오게 고침
 
 ## v0.7 에서 바뀐 것
 
