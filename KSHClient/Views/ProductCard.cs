@@ -75,8 +75,9 @@ public sealed class ProductCard : Border
 
         _watermark = new Image
         {
-            Height = 196, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, -6, -18), IsHitTestVisible = false, Opacity = 0.14,
+            // 카드 위쪽 빈자리까지 채우게 크게, 대신 더 옅게 (원래 값: Height 196, Margin 0,0,-6,-18, Opacity 0.14)
+            Height = 300, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, -14, -26), IsHitTestVisible = false, Opacity = 0.12,
         };
         RenderOptions.SetBitmapScalingMode(_watermark, BitmapScalingMode.HighQuality);
         root.Children.Add(_watermark);
