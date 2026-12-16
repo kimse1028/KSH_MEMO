@@ -60,6 +60,25 @@ public partial class PullRequestView : UserControl
     public PullRequestView()
     {
         InitializeComponent();
+        // 댓글 칸: Ctrl+Enter 보내기, Esc 답글 그만, 높이는 손잡이로 바꾸면 기억
+        CommentBox.Hint = "댓글 쓰기 · Ctrl+Enter 로 보내기";
+        CommentBox.DefaultHeight = 72;
+        CommentBox.MinEditorHeight = 44;
+        CommentBox.MaxEditorHeight = 420;
+        CommentBox.EditorHeight = AppSettings.Current.CommentBoxHeight ?? 72;
+        CommentBox.TextChanged += CommentBox_TextChanged;
+        CommentBox.Submit += () => _ = SendAsync();
+        CommentBox.CancelRequested += () =>
+        {
+            if (_replyTo == null) return;
+            _replyTo = null;
+            ShowReply();
+        };
+        CommentBox.HeightCommitted += h =>
+        {
+            AppSettings.Current.CommentBoxHeight = Math.Abs(h - CommentBox.DefaultHeight) < 1 ? null : h;
+            AppSettings.Save();
+        };
         IsVisibleChanged += (_, _) =>
         {
             if (!IsVisible) return;
@@ -567,66 +586,8 @@ public partial class PullRequestView : UserControl
         return t;
     }
 
-    // 본문: 문단 + ``` 코드 블록 + > 인용 (마크다운은 이 정도만)
-    private static StackPanel Body(string text, bool muted)
-    {
-        var panel = new StackPanel();
-        var lines = text.Replace("\r\n", "\n").Split('\n');
-        var buf = new List<string>();
-        bool code = false;
-
-        void Paragraphs()
-        {
-            if (buf.Count == 0) return;
-            var blocks = string.Join("\n", buf).Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
-            buf.Clear();
-            foreach (var raw in blocks)
-            {
-                var block = raw.Trim('\n');
-                if (block.Trim().Length == 0) continue;
-                bool quote = block.Split('\n').All(l => l.TrimStart().StartsWith('>'));
-                var t = new TextBlock
-                {
-                    Text = quote ? string.Join("\n", block.Split('\n').Select(l => l.TrimStart().TrimStart('>').TrimStart())) : block,
-                    FontSize = 13, TextWrapping = TextWrapping.Wrap, LineHeight = 20, Margin = new Thickness(0, panel.Children.Count > 0 ? 8 : 0, 0, 0),
-                };
-                t.SetResourceReference(TextBlock.ForegroundProperty, muted ? "WaitingBrush" : quote ? "SecondaryBrush" : "TextBrush");
-                if (quote)
-                {
-                    t.FontSize = 12.5;
-                    var bar = new Border { BorderThickness = new Thickness(2, 0, 0, 0), Padding = new Thickness(10, 0, 0, 0), Margin = t.Margin, Child = t };
-                    t.Margin = new Thickness(0);
-                    bar.SetResourceReference(Border.BorderBrushProperty, "AccentLineBrush");
-                    panel.Children.Add(bar);
-                }
-                else panel.Children.Add(t);
-            }
-        }
-        void Code()
-        {
-            var t = new TextBlock { Text = string.Join("\n", buf), FontSize = 12, TextWrapping = TextWrapping.Wrap, LineHeight = 18 };
-            buf.Clear();
-            t.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont");
-            t.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-            var box = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 9, 12, 9), Margin = new Thickness(0, panel.Children.Count > 0 ? 8 : 0, 0, 0), Child = t };
-            box.SetResourceReference(Border.BackgroundProperty, "HunkBgBrush");
-            panel.Children.Add(box);
-        }
-        foreach (var line in lines)
-        {
-            if (line.TrimStart().StartsWith("```"))
-            {
-                if (code) Code();
-                else Paragraphs();
-                code = !code;
-                continue;
-            }
-            buf.Add(line);
-        }
-        if (code) Code();
-        else Paragraphs();
-        return panel;
-    }
+    // 본문: 원래는 문단 + ``` 코드 블록 + > 인용만 그렸음 -> MarkdownView (제목, 굵게, 링크, 목록, 할 일, 표까지)
+    private static StackPanel Body(string text, bool muted) => MarkdownView.Render(text, muted);
 
     // ---------- 댓글 쓰기 ----------
 
@@ -635,7 +596,7 @@ public partial class PullRequestView : UserControl
         _replyTo = comment;
         ShowReply();
         TalkTab.IsChecked = true;
-        Dispatcher.BeginInvoke(() => CommentBox.Focus(), DispatcherPriority.Input);
+        Dispatcher.BeginInvoke(() => CommentBox.FocusEditor(), DispatcherPriority.Input);
     }
 
     private void ShowReply()
@@ -648,7 +609,7 @@ public partial class PullRequestView : UserControl
             ReplyChip.Visibility = Visibility.Visible;
         }
         else ReplyChip.Visibility = Visibility.Collapsed;
-        CommentBox.Tag = _replyTo != null ? "답글 쓰기 · Ctrl+Enter 로 보내기, Esc 로 그만" : "댓글 쓰기 · Ctrl+Enter 로 보내기";
+        CommentBox.Hint = _replyTo != null ? "답글 쓰기 · Ctrl+Enter 로 보내기, Esc 로 그만" : "댓글 쓰기 · Ctrl+Enter 로 보내기";
     }
 
     // 답글 칩에 보여줄 첫 글 줄 (인용, 코드 블록, 빈 줄 건너뜀)
@@ -674,21 +635,6 @@ public partial class PullRequestView : UserControl
     private void CommentBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateSend();
 
     private void UpdateSend() => SendButton.IsEnabled = !_sending && CommentBox.Text.Trim().Length > 0;
-
-    private void CommentBox_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
-        {
-            e.Handled = true;
-            _ = SendAsync();
-        }
-        else if (e.Key == Key.Escape && _replyTo != null)
-        {
-            e.Handled = true;
-            _replyTo = null;
-            ShowReply();
-        }
-    }
 
     private void Send_Click(object sender, RoutedEventArgs e) => _ = SendAsync();
 
@@ -866,4 +812,32 @@ public partial class PullRequestView : UserControl
     public string ReplyChipForTest => ReplyChip.Visibility == Visibility.Visible ? ReplyText.Text : "";
 
     public void SetCommentForTest(string text) => CommentBox.Text = text;
+    public MarkdownEditor CommentEditorForTest => CommentBox;
+
+    // 대화에 보이는 글자 전부 (마크다운이 그려졌는지 보려고: ### 나 [x] 가 그대로 있으면 안 됨)
+    public string TalkTextForTest
+    {
+        get
+        {
+            var sb = new System.Text.StringBuilder();
+            void Inl(Inline inline)
+            {
+                if (inline is Run r) sb.Append(r.Text);
+                else if (inline is LineBreak) sb.Append('\n');
+                else if (inline is Span span) foreach (var c in span.Inlines) Inl(c);
+            }
+            void Walk(DependencyObject d)
+            {
+                if (d is TextBlock tb)
+                {
+                    if (tb.Inlines.Count > 0) foreach (var i in tb.Inlines) Inl(i);
+                    else sb.Append(tb.Text);
+                    sb.Append('\n');
+                }
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i));
+            }
+            Walk(TalkPanel);
+            return sb.ToString();
+        }
+    }
 }

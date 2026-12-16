@@ -30,6 +30,10 @@ public sealed class AppSettings
     public string? GitPath { get; set; }        // 직접 고른 git.exe (없으면 자동으로 찾음)
     public string? CloneFolder { get; set; }    // 클론할 때 기본 상위 폴더
     public bool PushPreview { get; set; } = true;   // 푸시 버튼: 올라갈 커밋 목록을 먼저 보여줌 (IntelliJ 식)
+    public bool PullPreview { get; set; } = true;   // 풀 버튼: 먼저 페치해서 받을 커밋 목록을 보여줌 (v0.6)
+    public double? CommitBodyHeight { get; set; }   // 커밋 '자세한 설명' 칸 높이 (손잡이로 바꾼 값, v0.6)
+    public double? PrBodyHeight { get; set; }       // PR 만들기 '설명' 칸 높이
+    public double? CommentBoxHeight { get; set; }   // PR 댓글 칸 높이
     public string SshClient { get; set; } = "auto"; // auto / openssh / putty
     public bool PrCloseSourceBranch { get; set; }   // Bitbucket PR: 병합하면 보낸 브랜치 지우기 (마지막 선택 기억)
     public int AutoFetchMinutes { get; set; } = 10; // 자동 페치 간격 (0 = 끔). v0.3

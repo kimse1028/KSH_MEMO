@@ -389,7 +389,8 @@ public partial class RepoView
         var sheet = new Sheet($"{word} 만들기")
         {
             Message = $"{host.Name} · {host.Owner}/{host.Repo}",
-            PrimaryText = MakeText(), Width = 580,
+            // 원래: Width = 580 (설명 칸이 좁아 보였음) -> 창 너비를 따라 580~880
+            PrimaryText = MakeText(), Width = Math.Clamp(Main.ActualWidth - 120, 580, 880),
             ExtraText = host.HasApi ? "브라우저에서 열기" : null,
         };
 
@@ -417,7 +418,17 @@ public partial class RepoView
         var titleBox = sheet.Field("제목", title);
         bool titleEdited = false;
         titleBox.TextChanged += (_, _) => titleEdited = true;
-        var bodyBox = sheet.Field("설명", body, "무엇을 왜 바꿨는지", multiline: true);
+        // 원래: sheet.Field("설명", body, "무엇을 왜 바꿨는지", multiline: true) (높이 76~160 고정, 서식 없음)
+        // -> GitHub 식 글쓰기 칸. 처음 높이는 창 높이를 따라가고, 손잡이로 바꾸면 기억함
+        double fitted = Math.Clamp(Main.ActualHeight - 520, 160, 340);
+        var bodyBox = sheet.Markdown("설명", body, "무엇을 왜 바꿨는지 · 마크다운으로 꾸밀 수 있음", fitted);
+        bodyBox.MaxEditorHeight = Math.Max(240, Main.ActualHeight - 340);
+        bodyBox.EditorHeight = AppSettings.Current.PrBodyHeight ?? fitted;
+        bodyBox.HeightCommitted += h =>
+        {
+            AppSettings.Current.PrBodyHeight = Math.Abs(h - fitted) < 1 ? null : h;   // 두 번 눌러 처음 높이로 돌리면 기억도 지움
+            AppSettings.Save();
+        };
 
         CheckBox? closeSource = null, draft = null;
         if (host.Kind == HostKind.BitbucketCloud) closeSource = sheet.Check($"병합하면 {remoteBranch} 브랜치 지우기", AppSettings.Current.PrCloseSourceBranch);
@@ -707,6 +718,87 @@ public partial class RepoView
         return new PushOptions(chosenRemote!, branch, chosenName, SetUpstream: true, ForceWithLease: force);
     }
 
+    // ===================== 풀 미리보기 (v0.6) =====================
+
+    // 먼저 그 원격만 페치 -> 들어올 커밋과 바뀌는 파일 수를 시트로 보여줌 -> [풀] 이면 페치해 둔 것을 합침 (다시 안 받음).
+    // 받을 게 없으면 시트 없이 "이미 최신". 내 커밋도 있으면(갈라짐) 병합/리베이스를 시트에서 고름 (고른 것은 설정에 기억)
+    private async Task PullWithPreviewAsync(string branch, string up)
+    {
+        var remote = Remotes.Select(r => r.Name).OrderByDescending(n => n.Length).FirstOrDefault(n => up.StartsWith(n + "/")) ?? DefaultRemote;
+        var fetched = await RunRemoteAsync("풀", p => Repo.FetchAsync(remote, p));
+        await RefreshAsync(full: true);
+        if (!fetched.Ok)
+        {
+            Main.ShowGitError("풀 실패", fetched);
+            return;
+        }
+        var s = Status;
+        if (s.Branch != branch || s.Upstream != up) return;   // 그사이 브랜치가 바뀜
+
+        var incoming = await Repo.GetIncomingAsync(branch, up, 101);
+        if (incoming.Count == 0)
+        {
+            if (s.Ahead > 0) Main.ShowToast("이미 최신", $"받을 커밋은 없음. 올릴 커밋 {s.Ahead}개는 푸시하면 올라감", ToastKind.Success, "푸시", () => _ = PushAsync());
+            else Main.ShowToast("이미 최신", $"{up} 와 같음", ToastKind.Success);
+            return;
+        }
+        var files = await Repo.GetIncomingFilesAsync(branch, up);
+        var working = s.Staged.Concat(s.Unstaged).Select(c => c.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var overlap = files.Where(working.Contains).ToList();
+
+        var sheet = new Sheet("풀") { PrimaryText = "풀", Width = 560 };
+        var upName = new TextBlock { Text = up, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        upName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        var branchName = new TextBlock { Text = branch, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        branchName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        // 푸시와 반대 방향: 원격 -> 내 브랜치
+        sheet.Add(Route(Chip(upName, RemoteLabel(remote)), Chip(branchName, "내 브랜치")), 16);
+        int total = Math.Max(incoming.Count > 100 ? 101 : incoming.Count, s.Behind);   // 페치 뒤 상태의 '뒤' 수가 정확함
+        string count = $"받을 커밋 {total:N0}개";
+        sheet.Add(Caption(files.Count > 0 ? $"{count} · 바뀌는 파일 {files.Count:N0}개" : count), 6);
+        bool diverged = s.Ahead > 0;
+        bool hasNotes = diverged || s.TotalChanges > 0;
+        sheet.Add(CommitList(incoming.Take(100).ToList(), total, diverged ? 220 : 260), hasNotes ? 14 : 0);
+
+        RadioButton? rebaseChoice = null;
+        bool rebase = AppSettings.Current.PullRebase;
+        if (diverged)
+        {
+            // 내 커밋도 있으면 합치는 방법을 여기서 고름 (설정의 "풀 할 때 리베이스" 와 같은 값)
+            sheet.Choice("병합", $"받은 커밋과 내 커밋 {s.Ahead}개를 병합 커밋 하나로 묶음. 기록이 있는 그대로 남음", !rebase, "pull-mode");
+            rebaseChoice = sheet.Choice("리베이스", $"내 커밋 {s.Ahead}개를 받은 커밋 위로 다시 쌓음. 기록이 한 줄로 남음", rebase, "pull-mode");
+        }
+        if (overlap.Count > 0)
+        {
+            var names = string.Join(", ", overlap.Take(3).Select(p => p.Contains('/') ? p[(p.LastIndexOf('/') + 1)..] : p)) + (overlap.Count > 3 ? $" 외 {overlap.Count - 3}개" : "");
+            var warn = sheet.Note($"작업 중인 파일 {overlap.Count}개({names})가 받는 커밋에서도 바뀜. 커밋 안 한 변경은 잠깐 치웠다가 다시 꺼내는데, 같은 곳을 고쳤으면 충돌이 날 수 있음", muted: false);
+            warn.SetResourceReference(TextBlock.ForegroundProperty, "ProgressTextBrush");
+        }
+        else if (s.TotalChanges > 0)
+            sheet.Note("커밋 안 한 변경은 잠깐 치워 뒀다가 받은 뒤 그대로 다시 꺼냄");
+
+        if (!await Main.ShowSheetAsync(sheet)) return;
+        if (rebaseChoice != null)
+        {
+            bool chosen = rebaseChoice.IsChecked == true;
+            if (chosen != AppSettings.Current.PullRebase)
+            {
+                AppSettings.Current.PullRebase = chosen;
+                AppSettings.Save();
+            }
+            rebase = chosen;
+        }
+        else rebase = false;   // 내 커밋이 없으면 빨리 감기 (병합/리베이스 결과가 같음)
+
+        var r = await RunRemoteAsync("풀", p => Repo.IntegrateFetchedAsync(up, rebase, p));
+        await RefreshAsync(full: true);
+        if (r.Ok)
+        {
+            Main.ShowToast("풀 함", diverged ? $"커밋 {total:N0}개를 {(rebase ? "리베이스로" : "병합으로")} 합침" : $"{up} 에서 커밋 {total:N0}개 받음", ToastKind.Success);
+        }
+        else ReportFailure("풀", r);
+    }
+
     // ===================== 시트 안 조각 =====================
 
     // 원격 설명 한 줄: "Bitbucket · ws/repo", 알 수 없는 곳이면 주소
@@ -715,7 +807,10 @@ public partial class RepoView
         var info = Remotes.FirstOrDefault(r => r.Name == remote);
         if (info == null) return "원격";
         var host = RemoteHost.Parse(info.PushUrl);
-        return host != null && host.Kind != HostKind.Other ? $"{host.Name} · {host.Owner}/{host.Repo}" : info.PushUrl;
+        if (host != null && host.Kind != HostKind.Other) return $"{host.Name} · {host.Owner}/{host.Repo}";
+        // 내 PC 폴더나 네트워크 공유가 원격이면 긴 경로 대신 원격 이름 (원래: 경로를 그대로 보여서 잘렸음)
+        bool folder = info.PushUrl.StartsWith("file:", StringComparison.OrdinalIgnoreCase) || (!info.PushUrl.Contains("://") && !info.PushUrl.Contains('@') && System.IO.Path.IsPathRooted(info.PushUrl));
+        return folder ? $"{remote} · 폴더" : info.PushUrl;
     }
 
     // 둥근 칸: 큰 글자(브랜치 이름) + 작은 설명

@@ -362,6 +362,31 @@
             </Setter>
         </Style>
 
+        <!-- 테두리 없는 글 칸 (GitHub 식 글쓰기 칸 안쪽. 테두리는 바깥 MarkdownEditor 가 그림) -->
+        <Style x:Key="BareField" TargetType="TextBox" BasedOn="{StaticResource Field}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="VerticalContentAlignment" Value="Top"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Grid Background="{TemplateBinding Background}">
+                            <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" Margin="{TemplateBinding Padding}" Padding="2,0,0,0"
+                                       Foreground="{DynamicResource WaitingBrush}" IsHitTestVisible="False" VerticalAlignment="Top"
+                                       Visibility="Collapsed" TextWrapping="Wrap"/>
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False"
+                                          HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Text" Value="">
+                                <Setter TargetName="Hint" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- 체크박스: 16x16 둥근 네모, 켜면 강조색 + 체크 -->
         <Style TargetType="CheckBox">
             <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>

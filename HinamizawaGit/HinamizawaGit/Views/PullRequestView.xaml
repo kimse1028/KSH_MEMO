@@ -283,11 +283,10 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="CommentBox" Style="{StaticResource Field}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="34"
-                                 MaxHeight="120" VerticalContentAlignment="Top" Tag="댓글 쓰기 · Ctrl+Enter 로 보내기"
-                                 VerticalScrollBarVisibility="Auto" TextChanged="CommentBox_TextChanged" PreviewKeyDown="CommentBox_PreviewKeyDown"/>
+                        <!-- 원래: 한 줄로 시작해서 120 까지 늘어나는 글 칸 -> GitHub 식 글쓰기 칸 (서식 단추, 미리보기, 높이 손잡이) -->
+                        <v:MarkdownEditor x:Name="CommentBox"/>
                         <Button x:Name="SendButton" Grid.Column="1" Style="{StaticResource PrimaryButton}" Content="보내기" Height="34"
-                                Margin="8,0,0,0" VerticalAlignment="Bottom" IsEnabled="False" Click="Send_Click"/>
+                                Margin="10,0,0,13" VerticalAlignment="Bottom" IsEnabled="False" Click="Send_Click"/>
                     </Grid>
                 </StackPanel>
             </Border>

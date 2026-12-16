@@ -35,6 +35,16 @@ public static class Snapshot
             await Settle();
             Save(w, dir, "01-welcome.png");
 
+            // ---------- 시작 화면 (v0.6): 카드를 그려서 캡처 + 진짜 창(따로 스레드)이 뜨고 닫히는지 ----------
+            SaveSplash(dir, "00-splash.png");
+            ThemeManager.Apply("rika", dark: true);
+            SaveSplash(dir, "00b-splash-rika-dark.png");
+            ThemeManager.Apply(ThemeManager.DefaultKey, dark: false);
+            Splash.Show(null);
+            await WaitUntil(() => Splash.IsOpenForTest, "시작 화면이 안 뜸");
+            Splash.Close();
+            await WaitUntil(() => !Splash.IsOpenForTest, "시작 화면이 안 닫힘");
+
             var root = Path.Combine(Path.GetTempPath(), "HinamizawaGitSnap_" + Guid.NewGuid().ToString("N")[..8]);
             var repoDir = Path.Combine(root, "inspection-app");
             await BuildRepoAsync(root, repoDir);
@@ -59,6 +69,24 @@ public static class Snapshot
             changes.SelectForTest("src/Inspection/Recipe.cs", staged: false);
             await Settle();
             Save(w, dir, "02-changes.png");
+            // 커밋 설명 칸 (v0.6): 처음 120 (창이 낮으면 파일 목록 자리를 남기고 줄어듦)
+            Layout.AppendLine($"[02-changes] size description {changes.DescriptionHeightForTest:0}");
+            if (changes.DescriptionHeightForTest < 64 || changes.DescriptionHeightForTest > 121)
+                throw new InvalidOperationException($"커밋 설명 칸 높이가 이상함: {changes.DescriptionHeightForTest}");
+
+            // 목록 이어쓰기 (커밋 설명·PR 글쓰기 칸 공통): \r\n 이 섞여 있어도 되고, Ctrl+Z 한 번에 되돌아감
+            // 원래: 화면 밖에 만든 TextBox 로 확인 -> 그 상자는 되돌리기 기록이 안 남아서 실제 커밋 설명 칸으로 확인
+            var probe = changes.DescriptionBoxForTest;
+            probe.Text = "고친 것\r\n- 상수로 뺌";
+            probe.Focus();
+            probe.CaretIndex = probe.Text.Length;
+            if (!MarkdownEditor.TryContinueList(probe) || probe.Text != "고친 것\n- 상수로 뺌\n- " || probe.CaretIndex != probe.Text.Length)
+                throw new InvalidOperationException($"목록 이어쓰기가 다름: '{probe.Text.Replace("\n", "\\n").Replace("\r", "\\r")}' 커서 {probe.CaretIndex}");
+            bool canUndo = probe.CanUndo;
+            probe.Undo();
+            if (probe.Text != "고친 것\r\n- 상수로 뺌")
+                throw new InvalidOperationException($"목록 이어쓰기를 Ctrl+Z 한 번에 못 되돌림 (CanUndo {canUndo}): " + probe.Text.Replace("\n", "\\n").Replace("\r", "\\r"));
+            probe.Text = "";
             var diff = changes.DiffViewForTest;
             if (diff.RowCount < 6) throw new InvalidOperationException($"diff 줄이 너무 적음: {diff.RowCount}");
             bool picked = false;
@@ -127,10 +155,20 @@ public static class Snapshot
             ThemeManager.Apply(ThemeManager.DefaultKey, dark: false);
             await Settle();
 
-            // ---------- 풀 / 푸시 ----------
-            await view.PullAsync();
+            // ---------- 풀 미리보기 (v0.6): 먼저 페치 -> 받을 커밋 목록 + 병합/리베이스 고르기 -> 풀 / 푸시 ----------
+            // 원래: await view.PullAsync(); (바로 git pull)
+            int aheadBeforePull = view.Status.Ahead;
+            var pullTask = view.PullAsync();
+            await WaitUntil(() => w.IsSheetOpen, "풀 미리보기 시트가 안 뜸");
+            await Settle();
+            if (!w.SheetTextForTest.Contains("받을 커밋 1개")) throw new InvalidOperationException("풀 미리보기에 받을 커밋 수가 없음: " + w.SheetTextForTest);
+            if (aheadBeforePull > 0 && !w.SheetTextForTest.Contains("리베이스")) throw new InvalidOperationException("갈라졌는데 병합/리베이스 고르기가 없음");
+            Save(w, dir, "09a-pull-preview.png");
+            await w.ConfirmSheetForTest();
+            await pullTask;
             await Settle();
             if (view.Status.Behind != 0) throw new InvalidOperationException($"풀 했는데 뒤처진 커밋이 남음: {view.Status.Behind}");
+            if (view.Status.Unstaged.Count == 0) throw new InvalidOperationException("풀 하고 나서 작업 중인 변경이 사라짐");
             // 푸시 미리보기: 올라갈 커밋 목록 -> 푸시
             int aheadBeforePush = view.Status.Ahead;
             var pushTask = view.PushAsync(preview: true);
@@ -157,7 +195,7 @@ public static class Snapshot
                 throw new InvalidOperationException("새 커밋 알림이 안 뜸: " + string.Join(" / ", w.ToastTitlesForTest));
             if (view.FetchAgeForTest != "방금 확인") throw new InvalidOperationException($"마지막 확인 표시가 다름: '{view.FetchAgeForTest}'");
             Save(w, dir, "09b-auto-fetch.png");
-            await view.PullAsync();
+            await view.PullAsync(preview: false);   // 미리보기 끈 흐름 (바로 git pull)
             await Settle();
             if (view.Status.Behind != 0) throw new InvalidOperationException($"자동 페치 뒤 풀 했는데 뒤처짐이 남음: {view.Status.Behind}");
 
@@ -223,6 +261,23 @@ public static class Snapshot
                 throw new InvalidOperationException("충돌 없는 PR 인데 충돌 없음 표시가 없음: " + string.Join(", ", review.PillsForTest));
             if (review.ReviewForTest.Detail.MergeOptions.Count != 6) throw new InvalidOperationException("병합 방식 6개를 못 읽음");
             Save(w, dir, "10c-pr-talk.png");
+            if (!review.TalkTextForTest.Contains("바꾼 것") || review.TalkTextForTest.Contains("###") || review.TalkTextForTest.Contains("[x]"))
+                throw new InvalidOperationException("PR 설명의 마크다운(제목/할 일)이 그대로 보임");
+            var commentEditor = review.CommentEditorForTest;
+            Layout.AppendLine($"[10c-pr-talk] size comment-tools {commentEditor.VisibleToolCountForTest} of 9, editor {commentEditor.ActualWidth:0}");
+            if (commentEditor.VisibleToolCountForTest < 5) throw new InvalidOperationException($"댓글 칸 서식 단추가 너무 적게 보임: {commentEditor.VisibleToolCountForTest}");
+
+            // GitHub 식 댓글 칸: 서식 단추로 만든 글 -> 미리보기
+            var editor = review.CommentEditorForTest;
+            review.SetCommentForTest("고친 것\n- 타임아웃을 상수 `GrabTimeoutMs` 로 뺌\n- 기본값은 **3초** 그대로");
+            editor.Box.Select(0, 4);
+            if (!editor.HandleKeyForTest(System.Windows.Input.Key.B, System.Windows.Input.ModifierKeys.Control) || !editor.Text.StartsWith("**고친 것**"))
+                throw new InvalidOperationException("댓글 칸 Ctrl+B 가 굵게로 안 감: " + editor.Text);
+            editor.ShowPreviewForTest();
+            await Settle();
+            Save(w, dir, "10c2-pr-comment-preview.png");
+            editor.FocusEditor();
+            review.SetCommentForTest("");
 
             // 줄 댓글에 답글 -> 서버에 parent 로 감 -> 다시 읽으면 하나 늘어남
             review.ReplyToForTest(review.ReviewForTest.Comments.First(c => c.Id == "103"));
@@ -740,11 +795,29 @@ public static class Snapshot
     // 애니메이션과 비동기로 읽는 diff 가 끝날 때까지
     private static Task Settle() => Task.Delay(700);
 
+    // 페치처럼 시간이 걸리는 일 뒤에 뜨는 것을 기다림 (최대 15초)
+    private static async Task WaitUntil(Func<bool> condition, string failure)
+    {
+        for (int i = 0; i < 150 && !condition(); i++) await Task.Delay(100);
+        if (!condition()) throw new InvalidOperationException(failure);
+    }
+
     private static void Save(MainWindow w, string dir, string name)
     {
         w.UpdateLayout();
         CheckLayout(w, Path.GetFileNameWithoutExtension(name));
         SaveElement(w, dir, name);
+    }
+
+    private static void SaveSplash(string dir, string name)
+    {
+        var card = Splash.BuildCard(Splash.FromResources(), animate: false);
+        var host = new Border { Child = card, Padding = new Thickness(30) };
+        host.SetResourceReference(Border.BackgroundProperty, "BgBrush");   // 큰 창 바탕 위에 뜬 모습
+        host.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        host.Arrange(new Rect(host.DesiredSize));
+        host.UpdateLayout();
+        SaveElement(host, dir, name);
     }
 
     private static void SaveElement(FrameworkElement w, string dir, string name)

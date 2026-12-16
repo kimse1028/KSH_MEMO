@@ -863,6 +863,30 @@ public sealed class GitRepo
         return r.Ok ? ParseLog(r.Output) : new List<CommitInfo>();
     }
 
+    // 받을 커밋 (풀 미리보기): 페치해 둔 추적 브랜치에만 있는 커밋
+    public async Task<List<CommitInfo>> GetIncomingAsync(string branch, string upstream, int max = 100)
+    {
+        var r = await Read("log", "--topo-order", "-n", max.ToString(CultureInfo.InvariantCulture), LogFormat, $"refs/heads/{branch}..{upstream}");
+        return r.Ok ? ParseLog(r.Output) : new List<CommitInfo>();
+    }
+
+    // 받으면 바뀌는 파일: 갈라진 곳부터 추적 브랜치까지 (내 커밋은 뺌)
+    public async Task<List<string>> GetIncomingFilesAsync(string branch, string upstream)
+    {
+        var r = await Read("diff", "--name-only", "-z", "--no-renames", $"refs/heads/{branch}...{upstream}");
+        return r.Ok ? r.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToList() : new List<string>();
+    }
+
+    // 미리 본 커밋만 받기 (이미 페치했으니 다시 안 받음): 병합(앞서지 않았으면 빨리 감기) 또는 리베이스.
+    // 원래: 풀은 항상 git pull (페치 + 합치기). 미리보기 뒤에는 보여 준 것과 받는 것이 같도록 페치해 둔 브랜치로 합침
+    public Task<GitResult> IntegrateFetchedAsync(string upstream, bool rebase, Action<string>? progress)
+    {
+        var args = rebase
+            ? new[] { "rebase", "--autostash", upstream }
+            : new[] { "merge", "--no-edit", "--autostash", "--progress", upstream };
+        return Write(new GitRunOptions { Progress = progress }, args);
+    }
+
     // from 에 없고 to 에만 있는 커밋 (PR 에 들어갈 커밋: target..source)
     public async Task<List<CommitInfo>> GetCommitsBetweenAsync(string from, string to, int max = 100)
     {
