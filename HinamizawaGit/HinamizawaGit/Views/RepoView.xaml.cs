@@ -221,7 +221,7 @@ public partial class RepoView : UserControl, IDisposable
         {
             ShowChanges();
             // 원래: 안내만 ("파일마다 정리하고 위의 '이어가기'를 누르면 됨") -> 바로 3단 화면으로 가는 [충돌 풀기]
-            Main.ShowToast($"충돌 {Status.Conflicted.Count}개", "양쪽에서 같은 곳을 고쳤음. 충돌을 풀고 위의 '이어가기'를 누르면 됨",
+            Main.ShowToast($"충돌 {Status.Conflicted.Count}개", "양쪽에서 같은 곳을 고쳤음. 충돌을 다 풀면 위에서 이어가면 됨",   // 원래: "...충돌을 풀고 위의 '이어가기'를 누르면 됨"
                 ToastKind.Error, "충돌 풀기", () => _ = OpenMergeAsync(), fullText: $"$ {r.CommandLine}\n\n{r.Output}\n{r.Message}".Trim());
             return;
         }
@@ -461,6 +461,7 @@ public partial class RepoView : UserControl, IDisposable
             ShowConflict(file);
             return;
         }
+        Main.DismissToasts(t => t.StartsWith("충돌 "));   // 충돌 알림은 3단 화면을 가리기만 함
         await Merge.OpenAsync(file);
     }
 

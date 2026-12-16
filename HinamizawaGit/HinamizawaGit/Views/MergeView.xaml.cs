@@ -413,7 +413,8 @@ public partial class MergeView : UserControl
         {
             p.Hint = new TextBlock
             {
-                Text = $"← {_sides.Ours}  또는  {_sides.Theirs} →  고르기, 아니면 여기에 직접 쓰기",
+                // 원래: $"← {_sides.Ours}  또는  {_sides.Theirs} →  고르기, 아니면 여기에 직접 쓰기" (좁은 창에서 잘림. 이름은 머리글에 있음)
+                Text = "←  한쪽을 고르거나 여기에 직접 쓰기  →",
                 FontSize = 11.5, Margin = new Thickness(8, 2, 8, 0), IsHitTestVisible = false, TextTrimming = TextTrimming.CharacterEllipsis,
             };
             p.Hint.SetResourceReference(TextBlock.ForegroundProperty, "HoldTextBrush");
@@ -957,16 +958,22 @@ public partial class MergeView : UserControl
 
     public Task SaveForTest() => SaveAsync(resolved: true);
 
-    // 결과 칸 글상자 줄 높이가 양옆 글자(20)와 같은지 (줄이 어긋나지 않는지)
+    // 결과 칸 글상자 줄 높이가 양옆 글자(20)와 같은지 (줄이 어긋나지 않는지).
+    // 빈 줄은 글자 칸 위치가 줄 맨 위로 잡혀서 글자가 있는 두 줄 사이 거리로 잼 (원래: 0번 줄과 1번 줄 차이)
     public double ResultLineHeightForTest
     {
         get
         {
-            var p = _pieces.FirstOrDefault(x => x.Box != null && x.Lines.Length >= 2 && !x.Folded);
-            if (p?.Box == null) return LineH;
-            var a = p.Box.GetRectFromCharacterIndex(0);
-            var b = p.Box.GetRectFromCharacterIndex(p.Box.GetCharacterIndexFromLineIndex(1));
-            return b.Y - a.Y;
+            foreach (var p in _pieces.Where(x => x.Box != null && !x.Folded))
+            {
+                var full = Enumerable.Range(0, p.Lines.Length).Where(i => p.Lines[i].Trim().Length > 0).ToList();
+                if (full.Count < 2) continue;
+                int i0 = full[0], i1 = full[^1];
+                var a = p.Box!.GetRectFromCharacterIndex(p.Box.GetCharacterIndexFromLineIndex(i0));
+                var b = p.Box.GetRectFromCharacterIndex(p.Box.GetCharacterIndexFromLineIndex(i1));
+                return (b.Y - a.Y) / (i1 - i0);
+            }
+            return 0;
         }
     }
 }
