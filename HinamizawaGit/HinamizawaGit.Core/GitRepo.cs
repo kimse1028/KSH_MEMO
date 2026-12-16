@@ -77,12 +77,24 @@ public sealed class GitRepo
     private Task<GitResult> Read(GitRunOptions options, params string[] args)
         => Git.RunAsync(Root, args, options);
 
+    // 다른 도구(IntelliJ, SourceTree, 터미널)가 잠깐 잠금 파일을 잡고 있어서 실패하면 조금 기다렸다 다시 함.
+    // git 은 잠금을 못 잡으면 아무것도 안 바꾸고 멈추므로 다시 해도 안전. 합쳐 2초쯤 기다림
+    internal static readonly int[] LockRetryDelaysMs = { 250, 600, 1200 };
+
     private async Task<GitResult> Write(GitRunOptions? options, params string[] args)
     {
         await _writeLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            return await Git.RunAsync(Root, args, options).ConfigureAwait(false);
+            // 원래: 한 번만 실행 -> 잠금 충돌이면 바로 오류
+            var r = await Git.RunAsync(Root, args, options).ConfigureAwait(false);
+            foreach (var delay in LockRetryDelaysMs)
+            {
+                if (r.Ok || !GitRunner.IsLockBusy(r.Message)) break;
+                await Task.Delay(delay).ConfigureAwait(false);
+                r = await Git.RunAsync(Root, args, options).ConfigureAwait(false);
+            }
+            return r;
         }
         finally
         {
@@ -785,8 +797,14 @@ public sealed class GitRepo
     //  - Changed: 원격 브랜치가 하나라도 바뀌었나 (git 이 "a..b  main -> origin/main" 줄을 찍었나)
     public async Task<BackgroundFetchResult> FetchInBackgroundAsync(CancellationToken ct = default)
     {
-        var r = await Git.RunAsync(Root, new[] { "fetch", "--all", "--prune" },
-            new GitRunOptions { Quiet = true, NonInteractive = true }, ct).ConfigureAwait(false);
+        var options = new GitRunOptions { Quiet = true, NonInteractive = true };
+        var r = await Git.RunAsync(Root, new[] { "fetch", "--all", "--prune" }, options, ct).ConfigureAwait(false);
+        if (!r.Ok && GitRunner.IsLockBusy(r.Message) && !ct.IsCancellationRequested)
+        {
+            // 그사이 내가(또는 다른 도구가) 페치/풀 하던 중이면 원격 브랜치 잠금이 겹침 -> 조금 뒤 한 번 더
+            await Task.Delay(1500, ct).ConfigureAwait(false);
+            r = await Git.RunAsync(Root, new[] { "fetch", "--all", "--prune" }, options, ct).ConfigureAwait(false);
+        }
         bool changed = r.Error.Contains(" -> ", StringComparison.Ordinal);
         return new BackgroundFetchResult(r, changed, !r.Ok && GitRunner.IsAuthFailure(r.Error));
     }

@@ -85,6 +85,13 @@ public sealed class GitRunner
            || message.Contains("no such identity", StringComparison.OrdinalIgnoreCase);
 
     // 로그인/키 문제로 실패했나 (자동 페치가 조용히 쉬고 사용자에게 한 번만 알릴 때). 네트워크 끊김은 여기 안 들어감
+    // 다른 git 작업이 잠금 파일(index.lock, HEAD.lock, refs/... .lock)을 잡고 있어서 실패했나
+    public static bool IsLockBusy(string message)
+        => message.Contains(".lock': File exists", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("Another git process seems to be running", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("cannot lock ref", StringComparison.OrdinalIgnoreCase) && message.Contains("but expected", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("Unable to create '", StringComparison.Ordinal) && message.Contains(".lock'", StringComparison.Ordinal);
+
     public static bool IsAuthFailure(string message)
         => IsSshKeyFailure(message)
            || message.Contains("Authentication failed", StringComparison.OrdinalIgnoreCase)

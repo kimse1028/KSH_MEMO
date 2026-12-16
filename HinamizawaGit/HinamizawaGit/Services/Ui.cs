@@ -70,7 +70,9 @@ public static partial class Ui
             return "양쪽에 서로 없는 커밋이 있음. 풀 방식(병합/리베이스)을 골라서 다시 해야 함";
         if (Has("CONFLICT")) return "충돌이 났음. 충돌 파일을 정리하고 이어가기를 눌러야 함";
         if (Has("not fully merged")) return "아직 병합 안 된 커밋이 있는 브랜치";
-        if (Has("index.lock")) return "다른 git 작업이 진행 중 (index.lock). 다른 도구를 닫고 다시 해야 함";
+        // 원래: "다른 git 작업이 진행 중 (index.lock). 다른 도구를 닫고 다시 해야 함"
+        if (Has("index.lock")) return "다른 도구(IntelliJ, SourceTree 등)가 git 을 쓰는 중이라 2초 기다려 봤는데 안 끝남. 끝난 뒤 다시 하면 됨. 계속 그러면 .git/index.lock 이 남은 것";
+        if (GitRunner.IsLockBusy(e)) return "다른 git 작업과 겹쳐서 잠금을 못 잡음. 잠시 뒤 다시 하면 됨";
         if (Has("nothing to commit")) return "커밋할 변경이 없음";
         if (Has("has no upstream branch")) return "원격 추적 브랜치가 없음";
         if (Has("does not appear to be a git repository")) return "원격 저장소 주소가 맞지 않음";
