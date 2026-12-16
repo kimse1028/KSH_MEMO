@@ -27,7 +27,7 @@ public sealed class PrCommitRow
     public string Subject => Commit.Subject;
     public string Meta => $"{Commit.Author} · {Ui.When(Commit.Time)}";
     public string ShortSha => Commit.ShortSha;
-    public string Tip => $"{Commit.Subject}\n{Commit.Author} · {Ui.FullTime(Commit.Time)}\n{Commit.Sha}\n\n두 번 누르면 히스토리에서 봄";
+    public string Tip => $"{Commit.Subject}\n{Commit.Author} · {Ui.FullTime(Commit.Time)}\n{Commit.Sha}\n\n두 번 누르면 History에서 봄";
 }
 
 public sealed class PrFileRow
@@ -294,7 +294,7 @@ public partial class PullRequestView : UserControl
         bool open = d?.IsOpen == true;
         MergeButton.Visibility = d == null || open ? Visibility.Visible : Visibility.Collapsed;
         MergeButton.IsEnabled = open && !_busy;
-        MergeButton.ToolTip = d == null ? null : d.Blocked != null ? $"서버: {d.Blocked}" : $"{pr.Source} 를 {pr.Target} 에 병합 (방식 고르기)";
+        MergeButton.ToolTip = d == null ? null : d.Blocked != null ? $"서버: {d.Blocked}" : $"{pr.Source} 를 {pr.Target} 에 Merge (방식 고르기)";
         bool github = _owner.Host?.Kind == HostKind.GitHub;
         bool approved = d?.ApprovedByMe == true;
         ApproveButton.Visibility = d == null || open ? Visibility.Visible : Visibility.Collapsed;
@@ -308,7 +308,7 @@ public partial class PullRequestView : UserControl
         CommitsCount.Text = _local.Missing ? "" : _local.Commits.Count > 250 ? "250+" : _local.Commits.Count.ToString("N0");
         FilesCount.Text = _local.Missing ? "" : _local.Files.Count.ToString("N0");
 
-        StaleText.Text = $"원격 {pr.Source} 에 내 PC 에 없는 새 커밋이 있음. 페치하면 맞춰짐";
+        StaleText.Text = $"Remote {pr.Source} 에 내 PC 에 없는 새 Commit이 있음. Fetch하면 맞춰짐";
         RenderTalk();
         RenderCommits();
         RenderFiles();
@@ -343,13 +343,13 @@ public partial class PullRequestView : UserControl
         {
             if (_local.Missing)
             {
-                var remote = _owner.HostRemote ?? "원격";
+                var remote = _owner.HostRemote ?? "Remote";
                 string which = _local.HeadSha == null ? pr.Source : pr.Target;
-                note = $"내 PC 에 {remote}/{which} 가 없음. 페치하면 커밋과 바뀐 파일이 보임\n(다른 저장소(포크)에서 온 {Word} 면 브라우저에서 봐야 함)";
-                button = "페치";
+                note = $"내 PC 에 {remote}/{which} 가 없음. Fetch하면 Commit과 바뀐 파일이 보임\n(다른 저장소(포크)에서 온 {Word} 면 브라우저에서 봐야 함)";
+                button = "Fetch";
                 act = () => _ = FetchAsync();
             }
-            else if (tab == "commits" && _local.Commits.Count == 0) note = $"{pr.Target} 에 없는 커밋이 없음 (이미 다 들어감)";
+            else if (tab == "commits" && _local.Commits.Count == 0) note = $"{pr.Target} 에 없는 Commit이 없음 (이미 다 들어감)";
             else if (tab == "files" && _local.Files.Count == 0) note = "바뀐 파일이 없음";
         }
 
@@ -382,7 +382,7 @@ public partial class PullRequestView : UserControl
     {
         Pills.Children.Clear();
         if (d == null) return;
-        if (d.State == "MERGED") Pill("", "병합됨", "AccentBrush", null);
+        if (d.State == "MERGED") Pill("", "Merge됨", "AccentBrush", null);
         else if (!d.IsOpen) Pill("", "닫힘", "MutedBrush", null);
         if (d.Info.Draft) Pill(null, "초안", "MutedBrush", "초안: 아직 리뷰를 받을 준비가 안 됨");
         foreach (var p in d.Participants.Where(p => p.Vote != PrVote.None).Take(4))
@@ -395,7 +395,7 @@ public partial class PullRequestView : UserControl
         if (!d.IsOpen) return;
         if (_local.Check is { } c)
         {
-            if (c.Clean) Pill("", "충돌 없음", "DoneTextBrush", $"내 PC 에서 {d.Info.Target} 에 미리 합쳐 봄 (마지막 페치 기준)");
+            if (c.Clean) Pill("", "충돌 없음", "DoneTextBrush", $"내 PC 에서 {d.Info.Target} 에 미리 합쳐 봄 (마지막 Fetch 기준)");
             else Pill("", $"충돌 {c.Conflicts.Count}", "DangerBrush", "충돌 나는 파일\n" + string.Join("\n", c.Conflicts));
         }
         if (d.Blocked is { } b) Pill("", b.Length > 26 ? b[..26] + "…" : b, "ProgressTextBrush", "서버: " + b);
@@ -768,8 +768,8 @@ public partial class PullRequestView : UserControl
             mi.Click += (_, _) => act();
             menu.Items.Add(mi);
         }
-        Item($"{pr.Source} 브랜치로 바꾸기", () => _ = _owner.CheckoutPullRequestAsync(pr), _owner.Status.Branch != pr.Source);
-        Item("히스토리에서 보기", () => { if (_local.HeadSha != null) _owner.ShowCommitInHistory(_local.HeadSha); }, _local.HeadSha != null);
+        Item($"{pr.Source} Branch로 바꾸기", () => _ = _owner.CheckoutPullRequestAsync(pr), _owner.Status.Branch != pr.Source);
+        Item("History에서 보기", () => { if (_local.HeadSha != null) _owner.ShowCommitInHistory(_local.HeadSha); }, _local.HeadSha != null);
         menu.Items.Add(new Separator());
         Item("링크 복사", () => Copy(pr.Url), pr.Url.Length > 0);
         Item("새로 읽기 (F5)", () => _ = ReloadAllAsync());

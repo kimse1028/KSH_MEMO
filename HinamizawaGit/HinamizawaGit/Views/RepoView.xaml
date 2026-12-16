@@ -137,7 +137,7 @@
 
                 <Border x:Name="BranchCard" Margin="-4,12,0,0" Padding="10,8" CornerRadius="10" Cursor="Hand"
                         Background="{DynamicResource SurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}"
-                        MouseLeftButtonUp="BranchCard_Click" ToolTip="브랜치 바꾸기 (Ctrl+B)">
+                        MouseLeftButtonUp="BranchCard_Click" ToolTip="Branch 바꾸기 (Ctrl+B)">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
@@ -169,11 +169,11 @@
                     <!-- 브랜치 -->
                     <Grid x:Name="LocalHeader" Style="{StaticResource SideHeader}" MouseLeftButtonUp="SectionHeader_Click" Tag="local">
                         <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
-                            <Run Text="브랜치" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                            <Run Text="Branches" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
                                  x:Name="LocalCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
                         </TextBlock>
                         <Button Style="{StaticResource IconButton}" Content="&#xE710;" FontSize="10" Width="24" Height="24"
-                                HorizontalAlignment="Right" ToolTip="새 브랜치 (Ctrl+Shift+N)" Click="NewBranch_Click"/>
+                                HorizontalAlignment="Right" ToolTip="새 Branch (Ctrl+Shift+N)" Click="NewBranch_Click"/>
                     </Grid>
                     <ListBox x:Name="LocalList" Style="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged"
                              MouseDoubleClick="Side_DoubleClick" ContextMenuOpening="Side_ContextMenuOpening" KeyDown="Side_KeyDown">
@@ -200,23 +200,23 @@
                     <!-- 원격 -->
                     <Grid x:Name="RemoteHeader" Style="{StaticResource SideHeader}" MouseLeftButtonUp="SectionHeader_Click" Tag="remote">
                         <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
-                            <Run Text="원격" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                            <Run Text="Remotes" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
                                  x:Name="RemoteCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
                         </TextBlock>
                         <Button Style="{StaticResource IconButton}" Content="&#xE710;" FontSize="10" Width="24" Height="24"
-                                HorizontalAlignment="Right" ToolTip="원격 추가" Click="AddRemote_Click"/>
+                                HorizontalAlignment="Right" ToolTip="Remote 추가" Click="AddRemote_Click"/>
                     </Grid>
                     <ListBox x:Name="RemoteList" Style="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged"
                              MouseDoubleClick="Side_DoubleClick" ContextMenuOpening="Side_ContextMenuOpening" KeyDown="Side_KeyDown">
                         <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
                     </ListBox>
-                    <TextBlock x:Name="NoRemoteText" Text="원격이 없음. + 로 추가하면 푸시할 수 있음" FontSize="11" Margin="26,0,16,0"
+                    <TextBlock x:Name="NoRemoteText" Text="Remote가 없음. + 로 추가하면 Push할 수 있음" FontSize="11" Margin="26,0,16,0"
                                TextWrapping="Wrap" Foreground="{DynamicResource WaitingBrush}" Visibility="Collapsed"/>
 
                     <!-- 태그 -->
                     <Grid x:Name="TagHeader" Style="{StaticResource SideHeader}" MouseLeftButtonUp="SectionHeader_Click" Tag="tag">
                         <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
-                            <Run Text="태그" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                            <Run Text="Tags" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
                                  x:Name="TagCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
                         </TextBlock>
                     </Grid>
@@ -228,11 +228,11 @@
                     <!-- 스태시 -->
                     <Grid x:Name="StashHeader" Style="{StaticResource SideHeader}" MouseLeftButtonUp="SectionHeader_Click" Tag="stash">
                         <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
-                            <Run Text="스태시" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                            <Run Text="Stashes" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
                                  x:Name="StashCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
                         </TextBlock>
                         <Button Style="{StaticResource IconButton}" Content="&#xE710;" FontSize="10" Width="24" Height="24"
-                                HorizontalAlignment="Right" ToolTip="지금 변경을 스태시에 넣기 (Ctrl+Shift+S)" Click="Stash_Click"/>
+                                HorizontalAlignment="Right" ToolTip="지금 변경을 Stash에 넣기 (Ctrl+Shift+S)" Click="Stash_Click"/>
                     </Grid>
                     <ListBox x:Name="StashList" Style="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged"
                              MouseDoubleClick="Side_DoubleClick" ContextMenuOpening="Side_ContextMenuOpening" KeyDown="Side_KeyDown">
@@ -268,17 +268,17 @@
                             <RadioButton x:Name="ChangesTab" Style="{StaticResource Segment}" GroupName="View" IsChecked="True"
                                          Checked="ViewTab_Checked" ToolTip="Ctrl+1">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="변경사항"/>
+                                    <TextBlock Text="Changes"/>
                                     <TextBlock x:Name="ChangesCount" Margin="6,0,0,0" Foreground="{DynamicResource ProgressTextBrush}"
                                                FontWeight="SemiBold"/>
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton x:Name="HistoryTab" Style="{StaticResource Segment}" GroupName="View"
                                          Checked="ViewTab_Checked" ToolTip="Ctrl+2">
-                                <TextBlock Text="히스토리"/>
+                                <TextBlock Text="History"/>
                             </RadioButton>
                             <RadioButton x:Name="PrTab" Style="{StaticResource Segment}" GroupName="View" Visibility="Collapsed"
-                                         Checked="ViewTab_Checked" ToolTip="열린 PR 보기, 댓글, 승인, 병합 · Ctrl+3">
+                                         Checked="ViewTab_Checked" ToolTip="열린 PR 보기, 댓글, 승인, Merge · Ctrl+3">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock x:Name="PrTabText" Text="PR"/>
                                     <TextBlock x:Name="PrTabCount" Margin="6,0,0,0" Foreground="{DynamicResource MutedBrush}"
@@ -294,16 +294,16 @@
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="FetchButton" Style="{StaticResource ToolButton}" Click="Fetch_Click"
-                                ToolTip="원격에서 새 커밋 가져오기 (내 브랜치는 그대로) · Ctrl+Shift+F">
+                                ToolTip="Remote에서 새 Commit 가져오기 (내 Branch는 그대로) · Ctrl+Shift+F">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource ToolIcon}" Text="&#xE895;"/>
-                                <TextBlock Text="페치" VerticalAlignment="Center"/>
+                                <TextBlock Text="Fetch" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button x:Name="PullButton" Style="{StaticResource ToolButton}" Click="Pull_Click" Margin="2,0,0,0">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource ToolIcon}" Text="&#xE896;"/>
-                                <TextBlock Text="풀" VerticalAlignment="Center"/>
+                                <TextBlock Text="Pull" VerticalAlignment="Center"/>
                                 <Border x:Name="BehindBadge" Style="{StaticResource CountBadge}" Visibility="Collapsed">
                                     <TextBlock x:Name="BehindText" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center"
                                                VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
@@ -313,7 +313,7 @@
                         <Button x:Name="PushButton" Style="{StaticResource ToolButton}" Click="Push_Click" Margin="2,0,0,0">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource ToolIcon}" Text="&#xE898;"/>
-                                <TextBlock Text="푸시" VerticalAlignment="Center"/>
+                                <TextBlock Text="Push" VerticalAlignment="Center"/>
                                 <Border x:Name="AheadBadge" Style="{StaticResource CountBadge}" Visibility="Collapsed">
                                     <TextBlock x:Name="AheadText" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center"
                                                VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
@@ -332,18 +332,18 @@
                         <Border Width="1" Height="18" Margin="8,0" Background="{DynamicResource LineBrush}"/>
 
                         <Button x:Name="BranchButton" Style="{StaticResource ToolButton}" Click="BranchButton_Click"
-                                ToolTip="새 브랜치 · 브랜치 바꾸기">
+                                ToolTip="새 Branch · Branch 바꾸기">
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource GlyphPath}" Data="{StaticResource BranchGeo}" Margin="0,0,6,0"
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                                <TextBlock Text="브랜치" VerticalAlignment="Center"/>
+                                <TextBlock Text="Branch" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button x:Name="StashButton" Style="{StaticResource ToolButton}" Click="Stash_Click" Margin="2,0,0,0"
                                 ToolTip="지금 변경을 잠시 치워두기 (Ctrl+Shift+S)">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Style="{StaticResource ToolIcon}" Text="&#xE7B8;"/>
-                                <TextBlock Text="스태시" VerticalAlignment="Center"/>
+                                <TextBlock Text="Stash" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button x:Name="MoreButton" Style="{StaticResource IconButton}" Content="&#xE712;" Margin="4,0,0,0"

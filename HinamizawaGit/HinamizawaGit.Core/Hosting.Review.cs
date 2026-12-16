@@ -63,26 +63,26 @@ public static class MergeStrategies
 
     public static string Name(MergeKind kind, string id) => kind switch
     {
-        MergeKind.MergeCommit => "병합 커밋",
-        MergeKind.FastForwardOrMerge => "패스트포워드 (안 되면 병합 커밋)",
-        MergeKind.FastForwardOnly => "패스트포워드",
-        MergeKind.Rebase => "리베이스",
-        MergeKind.RebaseMerge => "리베이스 + 병합 커밋",
-        MergeKind.Squash => "스쿼시",
-        MergeKind.SquashFastForwardOnly => "스쿼시 (뒤처지면 막음)",
+        MergeKind.MergeCommit => "Merge Commit",
+        MergeKind.FastForwardOrMerge => "Fast-forward (안 되면 Merge Commit)",
+        MergeKind.FastForwardOnly => "Fast-forward",
+        MergeKind.Rebase => "Rebase",
+        MergeKind.RebaseMerge => "Rebase + Merge Commit",
+        MergeKind.Squash => "Squash",
+        MergeKind.SquashFastForwardOnly => "Squash (뒤처지면 막음)",
         _ => id,
     };
 
     // 병합하면 받는 브랜치 기록이 어떻게 남는지 (화면 설명. 원래 "대상 브랜치" -> 화면 말과 맞춰 "받는 브랜치")
     public static string Summary(MergeKind kind) => kind switch
     {
-        MergeKind.MergeCommit => "PR 커밋이 전부 그대로 남고 병합 커밋 1개가 더 생김. 갈라졌다 합쳐진 모양이 기록에 보여서 내역이 다 남음",
-        MergeKind.FastForwardOrMerge => "받는 브랜치가 그사이 안 움직였으면 앞으로 옮기기만 하고, 움직였으면 병합 커밋을 만듦",
-        MergeKind.FastForwardOnly => "받는 브랜치를 PR 끝 커밋으로 옮기기만 함. 새 커밋 없이 해시 그대로. 받는 브랜치가 그사이 움직였으면 안 됨",
-        MergeKind.Rebase => "PR 커밋을 받는 브랜치 끝에 하나씩 다시 붙임 (해시는 새로 생김). 병합 커밋 없이 한 줄로, 커밋은 다 남음",
-        MergeKind.RebaseMerge => "리베이스로 한 줄로 만든 뒤 병합 커밋을 하나 더 붙임. 한 줄 기록과 PR 묶음 표시를 둘 다 가짐",
-        MergeKind.Squash => "PR 커밋을 하나로 합쳐 새 커밋 1개로 올림. 받는 브랜치에는 PR 하나 = 커밋 하나. 중간 커밋은 PR 페이지에만 남음",
-        MergeKind.SquashFastForwardOnly => "스쿼시와 같음. 다만 보내는 브랜치가 뒤처져 있으면 막음",
+        MergeKind.MergeCommit => "PR Commit이 전부 그대로 남고 Merge Commit 1개가 더 생김. 갈라졌다 합쳐진 모양이 기록에 보여서 내역이 다 남음",
+        MergeKind.FastForwardOrMerge => "받는 Branch가 그사이 안 움직였으면 앞으로 옮기기만 하고, 움직였으면 Merge Commit을 만듦",
+        MergeKind.FastForwardOnly => "받는 Branch를 PR 끝 Commit으로 옮기기만 함. 새 Commit 없이 해시 그대로. 받는 Branch가 그사이 움직였으면 안 됨",
+        MergeKind.Rebase => "PR Commit을 받는 Branch 끝에 하나씩 다시 붙임 (해시는 새로 생김). Merge Commit 없이 한 줄로, Commit은 다 남음",
+        MergeKind.RebaseMerge => "Rebase로 한 줄로 만든 뒤 Merge Commit을 하나 더 붙임. 한 줄 기록과 PR 묶음 표시를 둘 다 가짐",
+        MergeKind.Squash => "PR Commit을 하나로 합쳐 새 Commit 1개로 올림. 받는 Branch에는 PR 하나 = Commit 하나. 중간 Commit은 PR 페이지에만 남음",
+        MergeKind.SquashFastForwardOnly => "Squash와 같음. 다만 보내는 Branch가 뒤처져 있으면 막음",
         _ => "서버에 설정된 방식",
     };
 }
@@ -215,7 +215,7 @@ public sealed partial class PullRequestClient
         {
             "dirty" => "충돌이 있음",
             "blocked" => "필수 리뷰나 검사가 아직 안 끝남",
-            "behind" => "받는 브랜치보다 뒤처져 있음 (브랜치 보호 규칙)",
+            "behind" => "받는 Branch보다 뒤처져 있음 (Branch 보호 규칙)",
             "draft" => "초안 PR",
             _ => null,
         };
@@ -468,7 +468,7 @@ public sealed partial class PullRequestClient
                     }
                     catch (HostApiException ex)
                     {
-                        note = $"병합은 됐는데 {pr.Info.Source} 브랜치는 못 지움: {FirstLine(ex.Message)}";
+                        note = $"Merge는 됐는데 {pr.Info.Source} Branch는 못 지움: {FirstLine(ex.Message)}";
                     }
                 }
                 break;
@@ -491,8 +491,8 @@ public sealed partial class PullRequestClient
                             result = status?["merge_result"];
                             break;
                         }
-                        if (task is "FAILED" or "ERROR") throw new HostApiException(0, "병합 실패: " + (Str(status?["error"]?["message"]) is { Length: > 0 } m ? m : task));
-                        if (DateTime.UtcNow > deadline) throw new HostApiException(0, "병합이 아직 진행 중임. 잠시 뒤 PR 을 다시 열어 보면 됨");
+                        if (task is "FAILED" or "ERROR") throw new HostApiException(0, "Merge 실패: " + (Str(status?["error"]?["message"]) is { Length: > 0 } m ? m : task));
+                        if (DateTime.UtcNow > deadline) throw new HostApiException(0, "Merge가 아직 진행 중임. 잠시 뒤 PR 을 다시 열어 보면 됨");
                     }
                 }
                 sha = Str(result?["merge_commit"]?["hash"]);
@@ -511,7 +511,7 @@ public sealed partial class PullRequestClient
                     }
                     catch (HostApiException ex)
                     {
-                        note = $"병합은 됐는데 {pr.Info.Source} 브랜치는 못 지움: {FirstLine(ex.Message)}";
+                        note = $"Merge는 됐는데 {pr.Info.Source} Branch는 못 지움: {FirstLine(ex.Message)}";
                     }
                 }
                 break;

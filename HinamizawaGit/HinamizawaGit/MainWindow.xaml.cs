@@ -403,7 +403,7 @@ public partial class MainWindow : Window
             {
                 Child = content, Height = 28, Padding = new Thickness(12, 0, 8, 0), CornerRadius = new CornerRadius(8),
                 Margin = new Thickness(0, 0, 4, 0), Cursor = Cursors.Hand,
-                ToolTip = view.Repo.Root + (behind > 0 ? $"\n{view.Status.Upstream} 에 받을 커밋 {behind}개" : ""),
+                ToolTip = view.Repo.Root + (behind > 0 ? $"\n{view.Status.Upstream} 에 받을 Commit {behind}개" : ""),
             };
             ToolTipService.SetInitialShowDelay(tab, 700);
             WindowChrome.SetIsHitTestVisibleInChrome(tab, true);
@@ -698,11 +698,13 @@ public partial class MainWindow : Window
         var tcs = new TaskCompletionSource<bool>();
         _sheet = sheet;
         bool done = false;
+        SizeChangedEventHandler? fit = null;
 
         void Close(bool result)
         {
             if (done) return;
             done = true;
+            if (fit != null) SizeChanged -= fit;
             if (_sheet == sheet)
             {
                 _sheet = null;
@@ -745,6 +747,13 @@ public partial class MainWindow : Window
         _sheetConfirm = Confirm;
         _sheetCancel = () => Close(false);
         var card = sheet.Build(Confirm, () => Close(false), Math.Max(240, ActualHeight - 300));
+        if (sheet.Large && card is FrameworkElement big)
+        {
+            // 큰 창 (v0.7 Pull/Push): 창 크기를 따라 커지고 줄어듦. 창 가장자리와 여백을 두고 너무 넓으면 1080 에서 멈춤
+            fit = (_, _) => FitLarge(big);
+            FitLarge(big);
+            SizeChanged += fit;
+        }
         SheetPresenter.Content = card;
         SheetLayer.Visibility = Visibility.Visible;
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
@@ -758,6 +767,15 @@ public partial class MainWindow : Window
     }
 
     private void Scrim_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => _sheetCancel?.Invoke();
+
+    private void FitLarge(FrameworkElement card)
+    {
+        card.Width = Math.Clamp(ActualWidth - 120, 600, 1080);
+        card.Height = Math.Clamp(ActualHeight - 72, 420, 880);
+    }
+
+    // 점검 모드: 지금 떠 있는 시트 (큰 창의 Commit 타임라인을 다룰 때)
+    public Sheet? CurrentSheetForTest => IsSheetOpen ? _sheet : null;
 
     // 점검 모드: 지금 떠 있는 알림 제목들
     public IReadOnlyList<string> ToastTitlesForTest => ToastLayer.Children.OfType<Border>().Select(b => b.Tag as string ?? "").ToList();

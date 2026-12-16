@@ -196,7 +196,7 @@ public class MergeConflictTests
         Assert.Equal(RepoState.Rebasing, s.State);
         var sides = await t.Repo.GetConflictSidesAsync(s);
         Assert.Equal("main", sides.Ours);
-        Assert.StartsWith("내 커밋 ", sides.Theirs);
+        Assert.StartsWith("내 Commit ", sides.Theirs);
         Assert.Equal("side 고침", sides.TheirsRole);
         var cf = await t.Repo.LoadConflictAsync(Assert.Single(s.Conflicted));
         Assert.Equal("    int Timeout = 3000;", cf.Ours!.Lines[4]);   // 리베이스: ours = 이미 반영된 main

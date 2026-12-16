@@ -57,13 +57,13 @@ public static class Snapshot
             await view.FetchAsync(null);
             await Settle();
             var s = view.Status;
-            if (s.Branch != "main") throw new InvalidOperationException($"지금 브랜치가 main 이 아님: {s.Branch}");
-            if (s.Ahead != 1 || s.Behind != 1) throw new InvalidOperationException($"앞/뒤 커밋 수가 다름: ↑{s.Ahead} ↓{s.Behind}");
-            if (view.LocalBranchCountForTest != 3) throw new InvalidOperationException($"사이드바 브랜치 수가 다름: {view.LocalBranchCountForTest}");
-            if (view.StashCountForTest != 1) throw new InvalidOperationException($"스태시 수가 다름: {view.StashCountForTest}");
+            if (s.Branch != "main") throw new InvalidOperationException($"지금 Branch가 main 이 아님: {s.Branch}");
+            if (s.Ahead != 1 || s.Behind != 1) throw new InvalidOperationException($"앞/뒤 Commit 수가 다름: ↑{s.Ahead} ↓{s.Behind}");
+            if (view.LocalBranchCountForTest != 3) throw new InvalidOperationException($"사이드바 Branch 수가 다름: {view.LocalBranchCountForTest}");
+            if (view.StashCountForTest != 1) throw new InvalidOperationException($"Stash 수가 다름: {view.StashCountForTest}");
             if (!s.Unstaged.Any(f => f.Path == "src/Inspection/Calibration.cs" && f.Kind == ChangeKind.Untracked))
                 throw new InvalidOperationException("새 파일이 변경 목록에 없음");
-            if (!s.Staged.Any(f => f.Path == "docs/사용법.md")) throw new InvalidOperationException("한글 파일 이름이 스테이지 목록에 없음");
+            if (!s.Staged.Any(f => f.Path == "docs/사용법.md")) throw new InvalidOperationException("한글 파일 이름이 Stage 목록에 없음");
 
             // ---------- 변경사항: 줄 하나만 올리기 ----------
             var changes = view.ChangesForTest;
@@ -74,7 +74,7 @@ public static class Snapshot
             // 커밋 설명 칸 (v0.6): 처음 120 (창이 낮으면 파일 목록 자리를 남기고 줄어듦)
             Layout.AppendLine($"[02-changes] size description {changes.DescriptionHeightForTest:0}");
             if (changes.DescriptionHeightForTest < 64 || changes.DescriptionHeightForTest > 121)
-                throw new InvalidOperationException($"커밋 설명 칸 높이가 이상함: {changes.DescriptionHeightForTest}");
+                throw new InvalidOperationException($"Commit 설명 칸 높이가 이상함: {changes.DescriptionHeightForTest}");
 
             // 목록 이어쓰기 (커밋 설명·PR 글쓰기 칸 공통): \r\n 이 섞여 있어도 되고, Ctrl+Z 한 번에 되돌아감
             // 원래: 화면 밖에 만든 TextBox 로 확인 -> 그 상자는 되돌리기 기록이 안 남아서 실제 커밋 설명 칸으로 확인
@@ -104,33 +104,33 @@ public static class Snapshot
             await Settle();
             s = view.Status;
             if (!s.Staged.Any(f => f.Path == "src/Inspection/Recipe.cs") || !s.Unstaged.Any(f => f.Path == "src/Inspection/Recipe.cs"))
-                throw new InvalidOperationException("줄 하나만 올렸는데 파일이 스테이지/변경 양쪽에 없음");
+                throw new InvalidOperationException("줄 하나만 올렸는데 파일이 Stage/변경 양쪽에 없음");
             changes.SelectForTest("src/Inspection/Recipe.cs", staged: true);
             await Settle();
             Save(w, dir, "03-staged-line.png");
             var stagedText = (await view.Repo.Git.RunAsync(repoDir, "diff", "--cached", "--numstat", "--", "src/Inspection/Recipe.cs")).Output.Trim();
-            if (!stagedText.StartsWith("1\t0")) throw new InvalidOperationException($"스테이지된 줄 수가 다름: {stagedText}");
+            if (!stagedText.StartsWith("1\t0")) throw new InvalidOperationException($"Stage된 줄 수가 다름: {stagedText}");
 
             // ---------- 커밋 ----------
             var before = view.Status.HeadSha;
-            changes.SetMessageForTest("레시피 기본값 수정", "줄 단위로 고른 것만 커밋");
-            if (!changes.CommitButtonTextForTest.StartsWith("커밋")) throw new InvalidOperationException($"커밋 버튼 글자: {changes.CommitButtonTextForTest}");
-            if (!await changes.CommitAsync()) throw new InvalidOperationException("커밋 실패");
+            changes.SetMessageForTest("레시피 기본값 수정", "줄 단위로 고른 것만 Commit");
+            if (!changes.CommitButtonTextForTest.StartsWith("Commit")) throw new InvalidOperationException($"Commit 버튼 글자: {changes.CommitButtonTextForTest}");
+            if (!await changes.CommitAsync()) throw new InvalidOperationException("Commit 실패");
             await Settle();
-            if (view.Status.HeadSha == before) throw new InvalidOperationException("커밋했는데 HEAD 가 그대로");
+            if (view.Status.HeadSha == before) throw new InvalidOperationException("Commit했는데 HEAD 가 그대로");
             var last = (await view.Repo.GetLogAsync(1, allBranches: false))[0];
-            if (last.Subject != "레시피 기본값 수정") throw new InvalidOperationException($"마지막 커밋 제목이 다름: {last.Subject}");
-            if (view.Status.Ahead != 2) throw new InvalidOperationException($"커밋 뒤 앞선 커밋 수가 다름: {view.Status.Ahead}");
+            if (last.Subject != "레시피 기본값 수정") throw new InvalidOperationException($"마지막 Commit 제목이 다름: {last.Subject}");
+            if (view.Status.Ahead != 2) throw new InvalidOperationException($"Commit 뒤 앞선 Commit 수가 다름: {view.Status.Ahead}");
 
             // ---------- 히스토리 ----------
             view.ShowHistory();
             await Settle();
             var history = view.HistoryForTest;
-            if (history.RowCountForTest < 12) throw new InvalidOperationException($"히스토리 줄 수가 적음: {history.RowCountForTest}");
+            if (history.RowCountForTest < 12) throw new InvalidOperationException($"History 줄 수가 적음: {history.RowCountForTest}");
             var mergeSha = (await view.Repo.Git.RunAsync(repoDir, "log", "--merges", "-1", "--format=%H", "main")).Output.Trim();
-            if (!history.SelectCommit(mergeSha)) throw new InvalidOperationException("병합 커밋을 목록에서 못 찾음");
+            if (!history.SelectCommit(mergeSha)) throw new InvalidOperationException("Merge Commit을 목록에서 못 찾음");
             await Settle();
-            if (history.FileCountForTest == 0) throw new InvalidOperationException("병합 커밋의 파일 목록이 비어 있음");
+            if (history.FileCountForTest == 0) throw new InvalidOperationException("Merge Commit의 파일 목록이 비어 있음");
             Save(w, dir, "04-history.png");
 
             history.SearchForTest("재시도");
@@ -157,31 +157,73 @@ public static class Snapshot
             ThemeManager.Apply(ThemeManager.DefaultKey, dark: false);
             await Settle();
 
-            // ---------- 풀 미리보기 (v0.6): 먼저 페치 -> 받을 커밋 목록 + 병합/리베이스 고르기 -> 풀 / 푸시 ----------
-            // 원래: await view.PullAsync(); (바로 git pull)
+            // ---------- Pull (v0.7 큰 창): 먼저 Fetch -> Commit 타임라인(누르면 펼침) + 파일 탭 + Merge/Rebase -> Pull / Push ----------
+            // 원래(v0.6): 560 너비 시트에 받을 Commit 한 줄씩. 그 전엔 바로 git pull
+            // 원격에 다른 사람 Commit 2개 더 (본문 있는 것, 파일 여러 개) -> 받을 Commit 3개
+            var peer = Path.Combine(root, "other");
+            await Git(peer, "config", "user.name", "Dev Park");
+            await Git(peer, "config", "user.email", "park@example.com");
+            Write(peer, "src/Inspection/Export.cs", "namespace Inspection;\n\npublic static class Export\n{\n    public static string ToJson(Result r) => System.Text.Json.JsonSerializer.Serialize(Format.Round(r));\n}\n");
+            Write(peer, "src/Inspection/Format.cs", "namespace Inspection;\n\npublic static class Format\n{\n    public const int Digits = 3;\n\n    public static Result Round(Result r) => r with { Value = System.Math.Round(r.Value, Digits) };\n}\n");
+            await CommitAt(peer, "검사 결과 소수 3자리로 통일\n\n- JSON 으로 쓸 때 반올림 (Format.Round)\n- 화면 값과 파일 값이 달랐던 문제 (CAS-14)", DateTime.Now.AddMinutes(-52));
+            await Git(peer, "config", "user.name", "Dev Lee");
+            await Git(peer, "config", "user.email", "lee@example.com");
+            Write(peer, "src/Inspection/Ros.cs", "namespace Inspection;\n\npublic static class Ros\n{\n    public static bool WaitConfirmed(int timeoutMs = 3000) => true;\n}\n");
+            Write(peer, "src/Inspection/Log.cs", "namespace Inspection;\n\npublic static class Log\n{\n    public static void Write(string text) => System.Console.WriteLine($\"{System.DateTime.Now:HH:mm:ss.fff} {text}\");\n}\n");
+            Write(peer, "docs/설치.md", "# 설치\n\n설치 파일을 실행\nSPC+ 전송은 ROS 확정 뒤에 됨\n");
+            await CommitAt(peer, "SPC+ 를 ROS 확정 뒤에 전송\n\nROS 확정 신호를 받은 다음에만 SPC+ 로 올림.\n확정 전에 올리면 재검사 결과가 덮어써지던 문제를 막음.\n\n- Ros.cs: 확정 신호 기다리기 (최대 3초)\n- Log.cs: 보낸 시각을 밀리초까지 남김", DateTime.Now.AddMinutes(-18));
+            await Git(peer, "push", "-q", "origin", "main");
+
             int aheadBeforePull = view.Status.Ahead;
             var pullTask = view.PullAsync();
-            await WaitUntil(() => w.IsSheetOpen, "풀 미리보기 시트가 안 뜸");
+            await WaitUntil(() => w.IsSheetOpen, "Pull 창이 안 뜸");
             await Settle();
-            if (!w.SheetTextForTest.Contains("받을 커밋 1개")) throw new InvalidOperationException("풀 미리보기에 받을 커밋 수가 없음: " + w.SheetTextForTest);
-            if (aheadBeforePull > 0 && !w.SheetTextForTest.Contains("리베이스")) throw new InvalidOperationException("갈라졌는데 병합/리베이스 고르기가 없음");
+            if (w.CurrentSheetForTest is not { Large: true, Fill: CommitTimeline incomingView })
+                throw new InvalidOperationException("Pull 창이 큰 창(Commit 타임라인)이 아님: " + w.SheetTextForTest);
+            if (incomingView.ItemCountForTest != 3) throw new InvalidOperationException($"받을 Commit 수가 다름: {incomingView.ItemCountForTest}");
+            if (incomingView.OpenIndexForTest != -1) throw new InvalidOperationException("Commit 이 여러 개인데 처음부터 펼쳐져 있음");
+            if (aheadBeforePull > 0 && !w.SheetTextForTest.Contains("Rebase")) throw new InvalidOperationException("갈라졌는데 Merge/Rebase 고르기가 없음");
             Save(w, dir, "09a-pull-preview.png");
+            await incomingView.OpenForTestAsync(0);
+            await Settle();
+            var opened = incomingView.OpenDetailTextForTest;
+            if (!opened.Contains("ROS 확정 신호를 받은 다음에만")) throw new InvalidOperationException("펼친 Commit 에 메시지 본문이 없음: " + opened);
+            if (!opened.Contains("Dev Lee")) throw new InvalidOperationException("펼친 Commit 에 작성자가 없음: " + opened);
+            if (incomingView.OpenDetailRowCountForTest < 7) throw new InvalidOperationException($"펼친 Commit 에 바뀐 파일 3개가 다 안 보임: 줄 {incomingView.OpenDetailRowCountForTest}");
+            Save(w, dir, "09a2-pull-commit-open.png");
+            await incomingView.OpenForTestAsync(1);   // 다른 Commit 을 누르면 먼저 것은 접힘
+            await Settle();
+            if (incomingView.OpenIndexForTest != 1) throw new InvalidOperationException($"다른 Commit 을 눌렀는데 펼친 곳이 다름: {incomingView.OpenIndexForTest}");
+            incomingView.ShowFilesForTest();
+            await Settle();
+            Save(w, dir, "09a3-pull-files.png");
+            incomingView.ShowCommitsForTest();
+            ThemeManager.Apply("rika", dark: true);
+            await Settle();
+            Save(w, dir, "09a4-pull-dark.png");
+            ThemeManager.Apply(ThemeManager.DefaultKey, dark: false);
+            await Settle();
             await w.ConfirmSheetForTest();
             await pullTask;
             await Settle();
-            if (view.Status.Behind != 0) throw new InvalidOperationException($"풀 했는데 뒤처진 커밋이 남음: {view.Status.Behind}");
-            if (view.Status.Unstaged.Count == 0) throw new InvalidOperationException("풀 하고 나서 작업 중인 변경이 사라짐");
-            // 푸시 미리보기: 올라갈 커밋 목록 -> 푸시
+            if (view.Status.Behind != 0) throw new InvalidOperationException($"Pull 했는데 뒤처진 Commit이 남음: {view.Status.Behind}");
+            if (view.Status.Unstaged.Count == 0) throw new InvalidOperationException("Pull 하고 나서 작업 중인 변경이 사라짐");
+            // Push 도 같은 큰 창: 올라갈 Commit 을 펼쳐 봄 -> Push
             int aheadBeforePush = view.Status.Ahead;
             var pushTask = view.PushAsync(preview: true);
             await Settle();
-            if (!w.IsSheetOpen) throw new InvalidOperationException("푸시 미리보기 시트가 안 뜸");
+            if (w.CurrentSheetForTest is not { Large: true, Fill: CommitTimeline outgoingView })
+                throw new InvalidOperationException("Push 창이 큰 창(Commit 타임라인)이 아님");
+            int recipeRow = Enumerable.Range(0, outgoingView.ItemCountForTest).FirstOrDefault(i => outgoingView.SubjectForTest(i) == "레시피 기본값 수정", -1);
+            if (recipeRow < 0) throw new InvalidOperationException("Push 창에 올라갈 Commit '레시피 기본값 수정' 이 없음");
+            await outgoingView.OpenForTestAsync(recipeRow);
+            await Settle();
             Save(w, dir, "09-push-preview.png");
             await w.ConfirmSheetForTest();
             await pushTask;
             await Settle();
-            if (aheadBeforePush < 1) throw new InvalidOperationException("푸시 전에 앞선 커밋이 없음");
-            if (view.Status.Ahead != 0) throw new InvalidOperationException($"푸시 했는데 앞선 커밋이 남음: {view.Status.Ahead}");
+            if (aheadBeforePush < 1) throw new InvalidOperationException("Push 전에 앞선 Commit이 없음");
+            if (view.Status.Ahead != 0) throw new InvalidOperationException($"Push 했는데 앞선 Commit이 남음: {view.Status.Ahead}");
 
             // ---------- 자동 페치: 다른 사람이 원격에 올림 -> 뒤에서 페치 -> ↓1 + 새 커밋 알림 -> 풀 ----------
             var other = Path.Combine(root, "other");
@@ -191,15 +233,15 @@ public static class Snapshot
             await Git(other, "push", "-q", "origin", "main");
             await view.AutoFetchNowForTestAsync();
             await Settle();
-            if (view.Status.Behind != 1) throw new InvalidOperationException($"자동 페치 뒤 받을 커밋 수가 다름: ↓{view.Status.Behind}");
-            if (view.Status.Unstaged.Count == 0) throw new InvalidOperationException("자동 페치가 작업 중인 변경을 건드림");
-            if (!w.ToastTitlesForTest.Any(t => t.Contains("새 커밋 1개")))
-                throw new InvalidOperationException("새 커밋 알림이 안 뜸: " + string.Join(" / ", w.ToastTitlesForTest));
+            if (view.Status.Behind != 1) throw new InvalidOperationException($"자동 Fetch 뒤 받을 Commit 수가 다름: ↓{view.Status.Behind}");
+            if (view.Status.Unstaged.Count == 0) throw new InvalidOperationException("자동 Fetch가 작업 중인 변경을 건드림");
+            if (!w.ToastTitlesForTest.Any(t => t.Contains("새 Commit 1개")))
+                throw new InvalidOperationException("새 Commit 알림이 안 뜸: " + string.Join(" / ", w.ToastTitlesForTest));
             if (view.FetchAgeForTest != "방금 확인") throw new InvalidOperationException($"마지막 확인 표시가 다름: '{view.FetchAgeForTest}'");
             Save(w, dir, "09b-auto-fetch.png");
             await view.PullAsync(preview: false);   // 미리보기 끈 흐름 (바로 git pull)
             await Settle();
-            if (view.Status.Behind != 0) throw new InvalidOperationException($"자동 페치 뒤 풀 했는데 뒤처짐이 남음: {view.Status.Behind}");
+            if (view.Status.Behind != 0) throw new InvalidOperationException($"자동 Fetch 뒤 Pull 했는데 뒤처짐이 남음: {view.Status.Behind}");
 
             // ---------- PR (Bitbucket 주소를 흉내 낸 원격. 인터넷은 안 씀) ----------
             await Git(repoDir, "remote", "add", "bitbucket", "https://bitbucket.org/hinamizawa/inspection-app.git");
@@ -224,7 +266,7 @@ public static class Snapshot
             Save(w, dir, "10b-pr-sheet-login.png");
             w.CancelSheetForTest();
             await prTask;
-            if (RepoView.TitleFromBranch("feature/CAS-12-spc-upload") != "CAS-12 spc upload") throw new InvalidOperationException("브랜치 이름으로 만든 PR 제목이 다름");
+            if (RepoView.TitleFromBranch("feature/CAS-12-spc-upload") != "CAS-12 spc upload") throw new InvalidOperationException("Branch 이름으로 만든 PR 제목이 다름");
 
             // ---------- PR 화면: 대화 / 답글 / 승인 / 파일 / 병합 시트 (가짜 Bitbucket 서버, 인터넷 안 씀) ----------
             // 다른 사람 PC 에서 PR 브랜치 둘을 만들어 bitbucket/* 로 가져옴: #14 는 깨끗, #13 은 main 과 충돌
@@ -258,10 +300,10 @@ public static class Snapshot
             if (review.ReviewForTest == null) throw new InvalidOperationException("PR 상세를 못 읽음: " + string.Join(" / ", fake.Calls.Select(c => c.Method + " " + c.Url)));
             if (review.CommentCountForTest != 4) throw new InvalidOperationException($"댓글 수가 다름: {review.CommentCountForTest}");
             if (review.CommitCountForTest != 2 || review.FileCountForTest != 2)
-                throw new InvalidOperationException($"PR 커밋/파일 수가 다름: {review.CommitCountForTest}/{review.FileCountForTest}");
+                throw new InvalidOperationException($"PR Commit/파일 수가 다름: {review.CommitCountForTest}/{review.FileCountForTest}");
             if (review.MergeCheckForTest?.Clean != true || !review.PillsForTest.Contains("충돌 없음"))
                 throw new InvalidOperationException("충돌 없는 PR 인데 충돌 없음 표시가 없음: " + string.Join(", ", review.PillsForTest));
-            if (review.ReviewForTest.Detail.MergeOptions.Count != 6) throw new InvalidOperationException("병합 방식 6개를 못 읽음");
+            if (review.ReviewForTest.Detail.MergeOptions.Count != 6) throw new InvalidOperationException("Merge 방식 6개를 못 읽음");
             Save(w, dir, "10c-pr-talk.png");
             if (!review.TalkTextForTest.Contains("바꾼 것") || review.TalkTextForTest.Contains("###") || review.TalkTextForTest.Contains("[x]"))
                 throw new InvalidOperationException("PR 설명의 마크다운(제목/할 일)이 그대로 보임");
@@ -309,7 +351,7 @@ public static class Snapshot
             // 병합 시트: 서버에서 켠 방식 6개 + 설명 + 그림 -> 스쿼시 고르고 병합
             var mergeTask = review.MergeAsync();
             await Settle();
-            if (!view.IsMergeSheetOpenForTest) throw new InvalidOperationException("병합 시트가 안 뜸");
+            if (!view.IsMergeSheetOpenForTest) throw new InvalidOperationException("Merge 시트가 안 뜸");
             Save(w, dir, "10f-pr-merge.png");
             view.ToggleMergeGuideForTest();
             await Settle();
@@ -323,10 +365,10 @@ public static class Snapshot
             await mergeTask;
             await Settle();
             var merged = fake.Calls.LastOrDefault(c => c.Method == "POST" && c.Url.EndsWith("/pullrequests/14/merge"));
-            if (merged.Body == null || !merged.Body.Contains("\"merge_strategy\":\"squash\"")) throw new InvalidOperationException($"스쿼시로 병합 요청을 안 보냄: {merged.Body}");
-            if (review.ListCountForTest != 1) throw new InvalidOperationException("병합한 PR 이 목록에 남음");
-            if (!review.PillsForTest.Contains("병합됨")) throw new InvalidOperationException("병합한 PR 에 병합됨 표시가 없음: " + string.Join(", ", review.PillsForTest));
-            if (!w.ToastTitlesForTest.Any(t => t.Contains("#14 병합함"))) throw new InvalidOperationException("병합 알림이 안 뜸");
+            if (merged.Body == null || !merged.Body.Contains("\"merge_strategy\":\"squash\"")) throw new InvalidOperationException($"Squash로 Merge 요청을 안 보냄: {merged.Body}");
+            if (review.ListCountForTest != 1) throw new InvalidOperationException("Merge한 PR 이 목록에 남음");
+            if (!review.PillsForTest.Contains("Merge됨")) throw new InvalidOperationException("Merge한 PR 에 Merge됨 표시가 없음: " + string.Join(", ", review.PillsForTest));
+            if (!w.ToastTitlesForTest.Any(t => t.Contains("#14 Merge 완료"))) throw new InvalidOperationException("Merge 알림이 안 뜸");
 
             // 충돌 나는 PR: 내 PC 에서 미리 합쳐 보고 충돌 파일을 알려줌
             await review.SelectForTest(13);
@@ -349,7 +391,7 @@ public static class Snapshot
             var mv = view.MergeViewForTest;
             for (int i = 0; i < 60 && !mv.IsLoadedForTest; i++) await Task.Delay(50);
             await Settle();
-            if (view.Status.Branch != "fix/plc-time") throw new InvalidOperationException($"PR 보내는 브랜치로 안 바뀜: {view.Status.Branch}");
+            if (view.Status.Branch != "fix/plc-time") throw new InvalidOperationException($"PR 보내는 Branch로 안 바뀜: {view.Status.Branch}");
             if (!mv.IsOpen || !mv.IsLoadedForTest) throw new InvalidOperationException("PR 충돌 풀기에서 3단 화면이 안 열림");
             if (mv.SidesForTest != "fix/plc-time|bitbucket/main") throw new InvalidOperationException($"충돌 양쪽 이름이 다름: {mv.SidesForTest}");
             if (mv.ConflictCountForTest != 1) throw new InvalidOperationException($"PR 충돌 수가 다름: {mv.ConflictCountForTest}");
@@ -362,17 +404,17 @@ public static class Snapshot
             await Git(repoDir, "branch", "-D", "fix/plc-time");
             await view.RefreshAsync(full: true);
             if (view.Status.Unstaged.Count != prev.Changes || view.Status.Staged.Count != prev.Staged || view.StashCountForTest != prev.Stashes)
-                throw new InvalidOperationException($"PR 충돌 풀기 정리 뒤 작업 상태가 다름: 변경 {view.Status.Unstaged.Count}, 스태시 {view.StashCountForTest}");
+                throw new InvalidOperationException($"PR 충돌 풀기 정리 뒤 작업 상태가 다름: 변경 {view.Status.Unstaged.Count}, Stash {view.StashCountForTest}");
             RepoView.HttpForTest = null;
             await Git(repoDir, "remote", "remove", "bitbucket");
             await Git(repoDir, "branch", "-D", "feature/CAS-12-spc-upload");
             await view.RefreshAsync(full: true);
-            if (view.Host != null) throw new InvalidOperationException("원격을 지웠는데 PR 서비스가 남음");
+            if (view.Host != null) throw new InvalidOperationException("Remote를 지웠는데 PR 서비스가 남음");
 
             // ---------- 시트 ----------
             var sheetTask = view.NewBranchAsync(null, null);
             await Settle();
-            if (!w.IsSheetOpen) throw new InvalidOperationException("새 브랜치 시트가 안 뜸");
+            if (!w.IsSheetOpen) throw new InvalidOperationException("새 Branch 시트가 안 뜸");
             Save(w, dir, "11-sheet-new-branch.png");
             w.CancelSheetForTest();
             await sheetTask;
@@ -387,17 +429,17 @@ public static class Snapshot
             await Git(repoDir, "commit", "-q", "-m", "README 제목 바꿈 (main)", "--", "README.md");
             await view.RefreshAsync(full: true);
             int changesBefore = view.Status.Unstaged.Count;
-            if (await view.MergeForTest("side")) throw new InvalidOperationException("충돌이 나야 하는데 병합이 됨");
+            if (await view.MergeForTest("side")) throw new InvalidOperationException("충돌이 나야 하는데 Merge가 됨");
             await Settle();
             s = view.Status;
             if (s.State != RepoState.Merging || s.Conflicted.Count != 1) throw new InvalidOperationException($"충돌 상태가 다름: {s.State}, 충돌 {s.Conflicted.Count}");
-            if (!view.IsBannerShownForTest || view.BannerTitleForTest != "병합 중") throw new InvalidOperationException("병합 중 띠가 안 보임");
-            if (s.Staged.Count != 0) throw new InvalidOperationException($"README 말고 다른 파일이 병합에 끼어듦: {string.Join(", ", s.Staged.Select(f => f.Path))}");
+            if (!view.IsBannerShownForTest || view.BannerTitleForTest != "Merge 중") throw new InvalidOperationException("Merge 중 띠가 안 보임");
+            if (s.Staged.Count != 0) throw new InvalidOperationException($"README 말고 다른 파일이 Merge에 끼어듦: {string.Join(", ", s.Staged.Select(f => f.Path))}");
             Save(w, dir, "12-conflict.png");
             await view.AbortForTest();
             await Settle();
-            if (view.Status.State != RepoState.Clean || view.IsBannerShownForTest) throw new InvalidOperationException("병합 그만두기 뒤에도 병합 중");
-            if (view.Status.Unstaged.Count != changesBefore) throw new InvalidOperationException("병합을 그만뒀는데 작업 중이던 변경이 달라짐");
+            if (view.Status.State != RepoState.Clean || view.IsBannerShownForTest) throw new InvalidOperationException("Merge 그만두기 뒤에도 Merge 중");
+            if (view.Status.Unstaged.Count != changesBefore) throw new InvalidOperationException("Merge를 그만뒀는데 작업 중이던 변경이 달라짐");
 
             // ---------- 충돌 풀기 (3단): 자동으로 합칠 곳 2 + 충돌 2 -> 고르고 저장 -> 이어가기 ----------
             static string PlcClient(string port, string timeout, string name, string extra) =>
@@ -421,7 +463,7 @@ public static class Snapshot
             Write(repoDir, plc, PlcClient("5021", "3000", "PLC-A", ""));
             await Git(repoDir, "commit", "-q", "-m", "PLC 포트, 타임아웃 (main)", "--", plc);
             await view.RefreshAsync(full: true);
-            if (await view.MergeForTest("feature/plc-retry")) throw new InvalidOperationException("충돌이 나야 하는데 병합이 됨 (3단)");
+            if (await view.MergeForTest("feature/plc-retry")) throw new InvalidOperationException("충돌이 나야 하는데 Merge가 됨 (3단)");
             await Settle();
             var plcFile = view.Status.Conflicted.SingleOrDefault() ?? throw new InvalidOperationException("PlcClient.cs 충돌이 없음");
             if (view.BannerPrimaryForTest != "충돌 풀기") throw new InvalidOperationException($"띠 주 버튼이 충돌 풀기가 아님: {view.BannerPrimaryForTest}");
@@ -461,10 +503,10 @@ public static class Snapshot
             if (view.Status.Conflicted.Count != 0) throw new InvalidOperationException("저장했는데 해결됨으로 안 됨");
             if (File.ReadAllText(Path.Combine(repoDir, plc)).Replace("\r\n", "\n") != expected) throw new InvalidOperationException("저장한 파일 내용이 다름");
             if (!w.ToastTitlesForTest.Any(t => t.Contains("충돌을 다 풀었음"))) throw new InvalidOperationException("다 풀었다는 알림이 안 뜸");
-            if (view.BannerPrimaryForTest != "이어가기 (병합 커밋)") throw new InvalidOperationException($"다 풀었는데 띠 주 버튼이 이어가기가 아님: {view.BannerPrimaryForTest}");
+            if (view.BannerPrimaryForTest != "이어가기 (Merge Commit)") throw new InvalidOperationException($"다 풀었는데 띠 주 버튼이 이어가기가 아님: {view.BannerPrimaryForTest}");
             await view.ContinueOperationAsync();
             await Settle();
-            if (view.Status.State != RepoState.Clean) throw new InvalidOperationException("이어가기 뒤에도 병합 중");
+            if (view.Status.State != RepoState.Clean) throw new InvalidOperationException("이어가기 뒤에도 Merge 중");
             if (view.Status.Unstaged.Count != changesBefore) throw new InvalidOperationException("충돌 풀기 뒤 작업 중이던 변경이 달라짐");
 
             // ---------- 저장소를 모아 둔 폴더 열기 -> 안의 저장소 고르기 ----------

@@ -28,7 +28,7 @@ internal sealed class SnapshotFakeBitbucket : HttpMessageHandler
         _comments14.Add(Comment(102, "Dev Lee", "응, Recipe 에 같이 저장되게 했음. 없으면 기본 3초", now.AddMinutes(-104), parent: 101));
         _comments14.Add(Comment(103, "Dev Park", "```csharp\npublic int TimeoutMs { get; set; } = 3000;\n```\n3000 은 상수로 빼면 좋겠음",
             now.AddMinutes(-95), path: "src/Inspection/Grabber.cs", line: 6));
-        _comments14.Add(Comment(104, "Dev Lee", "좋음. 다음 커밋에서 정리하겠음", now.AddMinutes(-80), parent: 103));
+        _comments14.Add(Comment(104, "Dev Lee", "좋음. 다음 Commit에서 정리하겠음", now.AddMinutes(-80), parent: 103));
     }
 
     private static JsonObject Comment(long id, string who, string text, DateTimeOffset when, long? parent = null, string? path = null, int? line = null)

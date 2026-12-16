@@ -298,7 +298,7 @@ public sealed class GitRepo
     {
         var r = Ensure(await Read("show", "-s", "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%B", sha));
         var f = r.Output.Split('\x1f', 9);
-        if (f.Length < 9) throw new InvalidOperationException("커밋 정보를 읽을 수 없음: " + sha);
+        if (f.Length < 9) throw new InvalidOperationException("Commit 정보를 읽을 수 없음: " + sha);
         static DateTimeOffset T(string s) => long.TryParse(s, out var u) ? DateTimeOffset.FromUnixTimeSeconds(u) : DateTimeOffset.MinValue;
         var parents = f[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var detail = new CommitDetail
@@ -690,7 +690,7 @@ public sealed class GitRepo
             {
                 var theirs = MergeSourceName(ReadMergeMessage());
                 if (theirs == null && await Commit("MERGE_HEAD").ConfigureAwait(false) is { } mc) theirs = mc.Short;
-                return new ConflictSides(here, "지금 브랜치", theirs ?? "병합해 오는 쪽", "병합해 오는 브랜치");
+                return new ConflictSides(here, "지금 Branch", theirs ?? "Merge해 오는 쪽", "Merge해 오는 Branch");
             }
             case RepoState.Rebasing:
             {
@@ -704,20 +704,20 @@ public sealed class GitRepo
                     break;
                 }
                 var c = await Commit("REBASE_HEAD").ConfigureAwait(false);
-                return new ConflictSides(onto, "옮겨 가는 곳 (이미 반영된 쪽)", c is { } rc ? $"내 커밋 {rc.Short}" : "내 커밋", c?.Subject ?? "옮기는 중인 커밋");
+                return new ConflictSides(onto, "옮겨 가는 곳 (이미 반영된 쪽)", c is { } rc ? $"내 Commit {rc.Short}" : "내 Commit", c?.Subject ?? "옮기는 중인 Commit");
             }
             case RepoState.CherryPicking:
             {
                 var c = await Commit("CHERRY_PICK_HEAD").ConfigureAwait(false);
-                return new ConflictSides(here, "지금 브랜치", c is { } cc ? $"커밋 {cc.Short}" : "가져오는 커밋", c?.Subject ?? "체리픽하는 커밋");
+                return new ConflictSides(here, "지금 Branch", c is { } cc ? $"Commit {cc.Short}" : "가져오는 Commit", c?.Subject ?? "Cherry-pick하는 Commit");
             }
             case RepoState.Reverting:
             {
                 var c = await Commit("REVERT_HEAD").ConfigureAwait(false);
-                return new ConflictSides(here, "지금 브랜치", c is { } vc ? $"{vc.Short} 되돌림" : "되돌리는 내용", c?.Subject ?? "되돌리는 커밋");
+                return new ConflictSides(here, "지금 Branch", c is { } vc ? $"{vc.Short} 되돌림" : "되돌리는 내용", c?.Subject ?? "되돌리는 Commit");
             }
             default:
-                return new ConflictSides(here, "지금 작업 폴더", "스태시", "꺼내는 변경");
+                return new ConflictSides(here, "지금 작업 폴더", "Stash", "꺼내는 변경");
         }
     }
 
@@ -875,6 +875,60 @@ public sealed class GitRepo
     {
         var r = await Read("diff", "--name-only", "-z", "--no-renames", $"refs/heads/{branch}...{upstream}");
         return r.Ok ? r.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToList() : new List<string>();
+    }
+
+    // 받으면 바뀌는 파일과 종류 (v0.7 Pull 창의 '파일' 탭): 갈라진 곳부터 추적 브랜치까지 (내 Commit 은 뺌)
+    public Task<List<FileChange>> GetIncomingChangesAsync(string branch, string upstream) => GetRangeChangesAsync($"refs/heads/{branch}", upstream);
+    public Task<Dictionary<string, LineStat>> GetIncomingLineStatsAsync(string branch, string upstream) => GetRangeLineStatsAsync($"refs/heads/{branch}", upstream);
+
+    // 올리면 바뀌는 파일 (v0.7 Push 창): 추적 브랜치와 갈라진 곳부터 내 브랜치까지
+    public Task<List<FileChange>> GetOutgoingChangesAsync(string branch, string upstream) => GetRangeChangesAsync(upstream, $"refs/heads/{branch}");
+    public Task<Dictionary<string, LineStat>> GetOutgoingLineStatsAsync(string branch, string upstream) => GetRangeLineStatsAsync(upstream, $"refs/heads/{branch}");
+
+    // from...to: 둘이 갈라진 곳부터 to 까지 바뀐 파일
+    private async Task<List<FileChange>> GetRangeChangesAsync(string from, string to)
+    {
+        var r = await Read("diff", "--name-status", "-z", "-M", "--no-ext-diff", $"{from}...{to}");
+        return r.Ok ? ParseNameStatus(r.OutputBytes) : new List<FileChange>();
+    }
+
+    // from...to 의 줄 수 (파일 경로 -> 더한 줄/뺀 줄)
+    private async Task<Dictionary<string, LineStat>> GetRangeLineStatsAsync(string from, string to)
+    {
+        var r = await Read("diff", "--numstat", "-z", "-M", "--no-ext-diff", $"{from}...{to}");
+        return r.Ok ? ParseNumStat(r.OutputBytes) : new Dictionary<string, LineStat>();
+    }
+
+    // 커밋 하나에서 바뀐 줄 수 (병합 커밋은 첫 번째 부모와 비교, 첫 커밋은 빈 곳과 비교)
+    public async Task<Dictionary<string, LineStat>> GetCommitLineStatsAsync(string sha, string? parent)
+    {
+        var r = parent == null
+            ? await Read("diff-tree", "--root", "-r", "-M", "--numstat", "-z", "--no-commit-id", sha)
+            : await Read("diff", "--numstat", "-z", "-M", "--no-ext-diff", parent, sha);
+        return r.Ok ? ParseNumStat(r.OutputBytes) : new Dictionary<string, LineStat>();
+    }
+
+    // git diff --numstat -z: "더함\t뺌\t경로\0", 이름 바뀜은 "더함\t뺌\t\0옛 경로\0새 경로\0". 바이너리는 "-\t-"
+    public static Dictionary<string, LineStat> ParseNumStat(byte[] output)
+    {
+        var tokens = GitText.SplitNul(output);
+        var map = new Dictionary<string, LineStat>(StringComparer.Ordinal);
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            var parts = tokens[i].Split('\t', 3);
+            if (parts.Length < 3) continue;
+            string path = parts[2];
+            if (path.Length == 0)
+            {
+                if (i + 2 >= tokens.Count) break;
+                i++;
+                path = tokens[++i];
+            }
+            map[path] = new LineStat(Count(parts[0]), Count(parts[1]));
+        }
+        return map;
+
+        static int? Count(string s) => int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
     }
 
     // 미리 본 커밋만 받기 (이미 페치했으니 다시 안 받음): 병합(앞서지 않았으면 빨리 감기) 또는 리베이스.

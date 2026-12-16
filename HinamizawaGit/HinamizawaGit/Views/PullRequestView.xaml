@@ -177,7 +177,7 @@
                             <StackPanel Orientation="Horizontal">
                                 <Path Style="{StaticResource GlyphPath}" Data="{StaticResource MergeGeo}" Margin="0,0,6,0"
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                                <TextBlock Text="병합" VerticalAlignment="Center"/>
+                                <TextBlock Text="Merge" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -197,7 +197,7 @@
                         </RadioButton>
                         <RadioButton x:Name="CommitsTab" Style="{StaticResource Segment}" GroupName="PrView" Checked="Tab_Checked">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="커밋"/>
+                                <TextBlock Text="Commit"/>
                                 <TextBlock x:Name="CommitsCount" Margin="6,0,0,0" Foreground="{DynamicResource MutedBrush}"/>
                             </StackPanel>
                         </RadioButton>
@@ -217,7 +217,7 @@
             <Border x:Name="StaleBar" Grid.Row="2" Margin="16,8,16,0" Padding="12,7,8,7" CornerRadius="8" Visibility="Collapsed"
                     Background="{DynamicResource HunkBgBrush}">
                 <DockPanel>
-                    <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Content="페치" Click="Fetch_Click"/>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Content="Fetch" Click="Fetch_Click"/>
                     <TextBlock x:Name="StaleText" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
                                Foreground="{DynamicResource SecondaryBrush}"/>
                 </DockPanel>
