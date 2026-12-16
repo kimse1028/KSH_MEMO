@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Git 다루는 부분만 모은 라이브러리 (화면 없음). WPF 앱이 이걸 씀.
+       화면과 떨어져 있어서 리눅스/CI 에서도 실제 git 으로 테스트함 (HinamizawaGit.Tests) -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>HinamizawaGit.Core</RootNamespace>
+  </PropertyGroup>
+
+</Project>

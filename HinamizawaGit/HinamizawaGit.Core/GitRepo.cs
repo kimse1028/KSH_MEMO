@@ -1,0 +1,717 @@
+using System.Globalization;
+using System.Text;
+
+namespace HinamizawaGit.Core;
+
+public enum ResetMode { Soft, Mixed, Hard }
+public enum MergeMode { Default, NoFastForward, FastForwardOnly, Squash }
+public enum ConflictSide { Ours, Theirs }
+
+public sealed record PushOptions(string Remote, string LocalBranch, string? RemoteBranch, bool SetUpstream,
+    bool ForceWithLease = false, bool Tags = false);
+
+public sealed record PullOptions(string? Remote, string? Branch, bool Rebase, bool AutoStash);
+
+// 저장소 하나. 읽기(상태, 로그, diff)와 쓰기(스테이지, 커밋, 브랜치, 원격) 전부 여기서 git 을 부름
+public sealed class GitRepo
+{
+    public GitRunner Git { get; }
+    public string Root { get; }
+    public string GitDir { get; }
+    public string Name => Path.GetFileName(Root.TrimEnd('/', '\\'));
+
+    // 추적 안 하는 파일 버리기에 쓰는 삭제 함수. 앱은 휴지통으로 보내는 함수로 바꿔 끼움
+    public Func<string, Task> DeleteFile { get; set; } = path =>
+    {
+        File.Delete(path);
+        return Task.CompletedTask;
+    };
+
+    // 쓰기 명령은 한 번에 하나씩 (index.lock 충돌 방지)
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
+
+    private GitRepo(GitRunner git, string root, string gitDir)
+    {
+        Git = git;
+        Root = root;
+        GitDir = gitDir;
+    }
+
+    public static async Task<GitRepo?> OpenAsync(GitRunner git, string path)
+    {
+        if (!Directory.Exists(path)) return null;
+        var r = await git.RunAsync(path, new[] { "rev-parse", "--show-toplevel", "--absolute-git-dir" }, new GitRunOptions { Quiet = true });
+        if (!r.Ok) return null;
+        var lines = r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length < 2) return null;
+        return new GitRepo(git, Normalize(lines[0]), Normalize(lines[1]));
+    }
+
+    private static string Normalize(string path)
+    {
+        try { return Path.GetFullPath(path); }
+        catch { return path; }
+    }
+
+    // ===================== 실행 도우미 =====================
+
+    private Task<GitResult> Read(params string[] args)
+        => Git.RunAsync(Root, args, new GitRunOptions { Quiet = true });
+
+    // 파일 경로를 넘기는 읽기 (diff -- 경로)
+    private Task<GitResult> ReadPaths(params string[] args)
+        => Git.RunAsync(Root, args, new GitRunOptions { Quiet = true, LiteralPaths = true });
+
+    private Task<GitResult> Read(GitRunOptions options, params string[] args)
+        => Git.RunAsync(Root, args, options);
+
+    private async Task<GitResult> Write(GitRunOptions? options, params string[] args)
+    {
+        await _writeLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            return await Git.RunAsync(Root, args, options).ConfigureAwait(false);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    private Task<GitResult> Write(params string[] args) => Write(null, args);
+
+    // 파일 여러 개: 명령줄 길이 제한(Windows 32K)을 피하려고 표준 입력으로 경로를 넘김
+    private Task<GitResult> WritePaths(IEnumerable<string> paths, params string[] args)
+    {
+        var input = Encoding.UTF8.GetBytes(string.Join('\0', paths) + "\0");
+        return Write(new GitRunOptions { Input = input, LiteralPaths = true }, args.Concat(new[] { "--pathspec-from-file=-", "--pathspec-file-nul" }).ToArray());
+    }
+
+    private static GitResult Ensure(GitResult r) => r.Ok ? r : throw new GitException(r);
+
+    // ===================== 상태 =====================
+
+    public async Task<RepoStatus> GetStatusAsync()
+    {
+        var r = Ensure(await Read("status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all"));
+        var status = StatusParser.Parse(r.OutputBytes);
+        ReadState(status);
+        return status;
+    }
+
+    private void ReadState(RepoStatus status)
+    {
+        string P(string name) => Path.Combine(GitDir, name);
+        if (Directory.Exists(P("rebase-merge")) || (Directory.Exists(P("rebase-apply")) && !File.Exists(P("rebase-apply/applying"))))
+        {
+            status.State = RepoState.Rebasing;
+            foreach (var dir in new[] { "rebase-merge", "rebase-apply" })
+            {
+                var head = P(Path.Combine(dir, "head-name"));
+                if (File.Exists(head))
+                {
+                    var name = File.ReadAllText(head).Trim();
+                    status.RebaseBranch = name.StartsWith("refs/heads/") ? name[11..] : name;
+                    break;
+                }
+            }
+        }
+        else if (File.Exists(P("MERGE_HEAD"))) status.State = RepoState.Merging;
+        else if (File.Exists(P("CHERRY_PICK_HEAD"))) status.State = RepoState.CherryPicking;
+        else if (File.Exists(P("REVERT_HEAD"))) status.State = RepoState.Reverting;
+        else status.State = RepoState.Clean;
+    }
+
+    // 병합 중이면 git 이 만들어 둔 병합 메시지 (주석 줄 뺌). 커밋 창에 미리 채움
+    public string? ReadMergeMessage()
+    {
+        var path = Path.Combine(GitDir, "MERGE_MSG");
+        if (!File.Exists(path)) return null;
+        var lines = File.ReadAllLines(path).Where(l => !l.StartsWith('#'));
+        return string.Join('\n', lines).Trim();
+    }
+
+    // ===================== 브랜치, 태그 =====================
+
+    public async Task<List<GitRef>> GetRefsAsync()
+    {
+        const string format = "%(refname)%00%(objectname)%00%(*objectname)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(HEAD)%00%(symref)%00%(creatordate:unix)%00%(contents:subject)";
+        var r = Ensure(await Read("for-each-ref", "--format=" + format, "refs/heads", "refs/remotes", "refs/tags"));
+        var list = new List<GitRef>();
+        foreach (var line in r.Output.Split('\n'))
+        {
+            var f = line.Split('\0');
+            if (f.Length < 9) continue;
+            if (f[6].Length > 0) continue;   // origin/HEAD 같은 별명은 뺌
+            string full = f[0];
+            RefKind kind;
+            string name;
+            if (full.StartsWith("refs/heads/")) { kind = RefKind.LocalBranch; name = full[11..]; }
+            else if (full.StartsWith("refs/remotes/")) { kind = RefKind.RemoteBranch; name = full[13..]; }
+            else if (full.StartsWith("refs/tags/")) { kind = RefKind.Tag; name = full[10..]; }
+            else continue;
+
+            string target = f[2].Length > 0 ? f[2] : f[1];
+            int ahead = 0, behind = 0;
+            bool gone = false;
+            foreach (var part in f[4].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (part == "gone") gone = true;
+                else if (part.StartsWith("ahead ")) int.TryParse(part[6..], out ahead);
+                else if (part.StartsWith("behind ")) int.TryParse(part[7..], out behind);
+            }
+            DateTimeOffset? date = long.TryParse(f[7], out var unix) ? DateTimeOffset.FromUnixTimeSeconds(unix) : null;
+            list.Add(new GitRef(full, name, kind, target, f[3].Length > 0 ? f[3] : null, ahead, behind, gone,
+                f[5] == "*", date, f[8]));
+        }
+        return list;
+    }
+
+    public async Task<List<RemoteInfo>> GetRemotesAsync()
+    {
+        var r = await Read("remote", "-v");
+        var map = new Dictionary<string, (string Fetch, string Push)>();
+        var order = new List<string>();
+        foreach (var line in r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            // origin	https://github.com/x/y.git (fetch)
+            var tab = line.IndexOf('\t');
+            if (tab < 0) continue;
+            var name = line[..tab];
+            var rest = line[(tab + 1)..];
+            var sp = rest.LastIndexOf(' ');
+            if (sp < 0) continue;
+            var url = rest[..sp];
+            if (!map.TryGetValue(name, out var v)) { v = ("", ""); order.Add(name); }
+            if (rest.EndsWith("(fetch)")) v.Fetch = url; else v.Push = url;
+            map[name] = v;
+        }
+        return order.Select(n => new RemoteInfo(n, map[n].Fetch, map[n].Push.Length > 0 ? map[n].Push : map[n].Fetch)).ToList();
+    }
+
+    public async Task<List<StashInfo>> GetStashesAsync()
+    {
+        var r = await Read("stash", "list", "--format=%gd%x1f%H%x1f%ct%x1f%gs");
+        var list = new List<StashInfo>();
+        foreach (var line in r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var f = line.Split('\x1f');
+            if (f.Length < 4) continue;
+            // stash@{3}
+            int open = f[0].IndexOf('{'), close = f[0].IndexOf('}');
+            if (open < 0 || close < open || !int.TryParse(f[0][(open + 1)..close], out var index)) continue;
+            var time = long.TryParse(f[2], out var unix) ? DateTimeOffset.FromUnixTimeSeconds(unix) : DateTimeOffset.MinValue;
+            // "WIP on main: 1a2b3c4 메시지" / "On main: 메시지"
+            string subject = f[3], message = subject;
+            string? branch = null;
+            foreach (var prefix in new[] { "WIP on ", "On " })
+            {
+                if (!subject.StartsWith(prefix)) continue;
+                int colon = subject.IndexOf(": ", prefix.Length, StringComparison.Ordinal);
+                if (colon < 0) break;
+                branch = subject[prefix.Length..colon];
+                message = subject[(colon + 2)..];
+                if (prefix == "WIP on ")
+                {
+                    // 해시 앞부분은 떼고 메시지만
+                    int sp = message.IndexOf(' ');
+                    message = sp > 0 ? "WIP · " + message[(sp + 1)..] : "WIP";
+                }
+                break;
+            }
+            list.Add(new StashInfo(index, f[1], message, time, branch));
+        }
+        return list;
+    }
+
+    // ===================== 히스토리 =====================
+
+    private const string LogFormat = "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%s%x1e";
+
+    public async Task<List<CommitInfo>> GetLogAsync(int max, bool allBranches = true, string? path = null)
+    {
+        var args = new List<string> { "log", "--topo-order", "-n", max.ToString(CultureInfo.InvariantCulture), LogFormat };
+        if (allBranches) args.AddRange(new[] { "--branches", "--remotes", "--tags", "HEAD" });
+        if (path != null) args.AddRange(new[] { "--follow", "--", path });
+        var r = await Read(args.ToArray());
+        if (!r.Ok && allBranches && r.Error.Contains("HEAD", StringComparison.Ordinal))
+        {
+            // 아직 커밋이 없는 브랜치 (HEAD 를 못 읽음): HEAD 빼고 다시
+            args.Remove("HEAD");
+            r = await Read(args.ToArray());
+        }
+        if (!r.Ok)
+        {
+            if (r.Error.Contains("does not have any commits", StringComparison.Ordinal)) return new List<CommitInfo>();
+            throw new GitException(r);
+        }
+        return ParseLog(r.Output);
+    }
+
+    public static List<CommitInfo> ParseLog(string output)
+    {
+        var list = new List<CommitInfo>();
+        foreach (var record in output.Split('\x1e'))
+        {
+            var rec = record.TrimStart('\n', '\r');
+            if (rec.Length == 0) continue;
+            var f = rec.Split('\x1f');
+            if (f.Length < 6) continue;
+            list.Add(new CommitInfo
+            {
+                Sha = f[0],
+                Parents = f[1].Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                Author = f[2],
+                Email = f[3],
+                Time = long.TryParse(f[4], out var unix) ? DateTimeOffset.FromUnixTimeSeconds(unix) : DateTimeOffset.MinValue,
+                Subject = f[5],
+            });
+        }
+        return list;
+    }
+
+    public async Task<CommitDetail> GetCommitDetailAsync(string sha)
+    {
+        var r = Ensure(await Read("show", "-s", "--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ce%x1f%ct%x1f%B", sha));
+        var f = r.Output.Split('\x1f', 9);
+        if (f.Length < 9) throw new InvalidOperationException("커밋 정보를 읽을 수 없음: " + sha);
+        static DateTimeOffset T(string s) => long.TryParse(s, out var u) ? DateTimeOffset.FromUnixTimeSeconds(u) : DateTimeOffset.MinValue;
+        var parents = f[1].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var detail = new CommitDetail
+        {
+            Sha = f[0],
+            Parents = parents,
+            Author = f[2],
+            AuthorEmail = f[3],
+            AuthorTime = T(f[4]),
+            Committer = f[5],
+            CommitterEmail = f[6],
+            CommitTime = T(f[7]),
+            Message = f[8].TrimEnd('\n', '\r'),
+        };
+        detail.Files.AddRange(await GetCommitFilesAsync(sha, parents.FirstOrDefault()));
+        return detail;
+    }
+
+    // 커밋에서 바뀐 파일 (병합 커밋은 첫 번째 부모와 비교)
+    public async Task<List<FileChange>> GetCommitFilesAsync(string sha, string? parent)
+    {
+        var r = parent == null
+            ? await Read("diff-tree", "--root", "-r", "-M", "--name-status", "-z", "--no-commit-id", sha)
+            : await Read("diff", "--name-status", "-z", "-M", "--no-ext-diff", parent, sha);
+        Ensure(r);
+        return ParseNameStatus(r.OutputBytes);
+    }
+
+    public static List<FileChange> ParseNameStatus(byte[] output)
+    {
+        var tokens = GitText.SplitNul(output);
+        var list = new List<FileChange>();
+        for (int i = 0; i < tokens.Count; i++)
+        {
+            var code = tokens[i];
+            if (code.Length == 0) continue;
+            char c = code[0];
+            if (c is 'R' or 'C')
+            {
+                if (i + 2 >= tokens.Count) break;
+                var old = tokens[++i];
+                var path = tokens[++i];
+                list.Add(new FileChange(path, c == 'R' ? ChangeKind.Renamed : ChangeKind.Copied, true, old));
+            }
+            else
+            {
+                if (i + 1 >= tokens.Count) break;
+                var path = tokens[++i];
+                var kind = c switch
+                {
+                    'A' => ChangeKind.Added,
+                    'D' => ChangeKind.Deleted,
+                    'T' => ChangeKind.TypeChanged,
+                    'U' => ChangeKind.Conflicted,
+                    _ => ChangeKind.Modified,
+                };
+                list.Add(new FileChange(path, kind, true));
+            }
+        }
+        return list;
+    }
+
+    // ===================== diff =====================
+
+    private static readonly string[] DiffFlags = { "--no-color", "--no-ext-diff", "-M" };
+
+    // 작업 중인 파일 diff (스테이지됨/안 됨/새 파일/충돌)
+    public async Task<FileDiff?> GetWorkingDiffAsync(FileChange file)
+    {
+        if (file.Kind == ChangeKind.Untracked) return await ReadUntrackedAsync(file.Path);
+        if (file.Kind == ChangeKind.Conflicted) return await ReadPlainAsync(file.Path);
+
+        var args = new List<string> { "diff" };
+        args.AddRange(DiffFlags);
+        if (file.Staged) args.Add("--cached");
+        args.Add("--");
+        if (file.OldPath != null) args.Add(file.OldPath);
+        args.Add(file.Path);
+        var r = Ensure(await ReadPaths(args.ToArray()));
+        return DiffParser.Parse(r.OutputBytes).FirstOrDefault() ?? Empty(file);
+    }
+
+    public async Task<FileDiff?> GetCommitFileDiffAsync(string sha, string? parent, FileChange file)
+    {
+        var args = new List<string>();
+        if (parent == null) args.AddRange(new[] { "diff-tree", "--root", "-p", "--no-commit-id", "--no-color", "-M", sha });
+        else { args.Add("diff"); args.AddRange(DiffFlags); args.Add(parent); args.Add(sha); }
+        args.Add("--");
+        if (file.OldPath != null) args.Add(file.OldPath);
+        args.Add(file.Path);
+        var r = Ensure(await ReadPaths(args.ToArray()));
+        return DiffParser.Parse(r.OutputBytes).FirstOrDefault() ?? Empty(file);
+    }
+
+    private static FileDiff Empty(FileChange file) => new() { Path = file.Path, OldPath = file.OldPath };
+
+    private const int MaxReadBytes = 4 * 1024 * 1024;
+
+    private async Task<FileDiff> ReadUntrackedAsync(string path)
+    {
+        var full = Path.Combine(Root, path);
+        if (Directory.Exists(full)) return new FileDiff { Path = path, IsNewFile = true, IsUntracked = true };
+        var bytes = await ReadHeadAsync(full);
+        var diff = DiffParser.ForUntrackedFile(path, bytes);
+        if (new FileInfo(full).Length > MaxReadBytes) diff.Truncated = true;
+        return diff;
+    }
+
+    // 충돌 파일: 작업 폴더 파일 내용 그대로 (<<<<<<< ======= >>>>>>> 표시 포함)
+    private async Task<FileDiff> ReadPlainAsync(string path)
+    {
+        var full = Path.Combine(Root, path);
+        var file = new FileDiff { Path = path };
+        if (!File.Exists(full)) return file;
+        var bytes = await ReadHeadAsync(full);
+        var asNew = DiffParser.ForUntrackedFile(path, bytes);
+        file.IsBinary = asNew.IsBinary;
+        file.EncodingName = asNew.EncodingName;
+        file.Truncated = asNew.Truncated;
+        if (asNew.Hunks.Count > 0)
+        {
+            var hunk = new DiffHunk { OldStart = 1, NewStart = 1 };
+            foreach (var l in asNew.Hunks[0].Lines)
+                hunk.Lines.Add(new DiffLine { Kind = l.Kind == DiffLineKind.NoNewline ? l.Kind : DiffLineKind.Context, Text = l.Text, Raw = l.Raw, OldNo = l.NewNo, NewNo = l.NewNo });
+            file.Hunks.Add(hunk);
+        }
+        return file;
+    }
+
+    private static async Task<byte[]> ReadHeadAsync(string full)
+    {
+        await using var fs = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var len = (int)Math.Min(fs.Length, MaxReadBytes);
+        var buffer = new byte[len];
+        int read = 0;
+        while (read < len)
+        {
+            int n = await fs.ReadAsync(buffer.AsMemory(read, len - read));
+            if (n == 0) break;
+            read += n;
+        }
+        return read == len ? buffer : buffer[..read];
+    }
+
+    // ===================== 스테이지 =====================
+
+    public Task<GitResult> StageAsync(IEnumerable<string> paths) => WritePaths(paths, "add", "-A");
+
+    public Task<GitResult> StageAllAsync() => Write("add", "-A");
+
+    public async Task<GitResult> UnstageAsync(IEnumerable<FileChange> files, bool unborn)
+    {
+        var paths = files.SelectMany(f => f.OldPath != null ? new[] { f.OldPath, f.Path } : new[] { f.Path }).Distinct().ToList();
+        if (unborn) return await WritePaths(paths, "rm", "--cached", "-r", "-q", "--ignore-unmatch");
+        return await WritePaths(paths, "reset", "-q", "HEAD");
+    }
+
+    public async Task<GitResult> UnstageAllAsync(bool unborn)
+        => unborn ? await Write("rm", "--cached", "-r", "-q", "--ignore-unmatch", ".") : await Write("reset", "-q", "HEAD");
+
+    // 작업 폴더 변경 버리기 (스테이지된 내용은 그대로). 새 파일은 지움(앱은 휴지통으로)
+    public async Task<GitResult?> DiscardAsync(IEnumerable<FileChange> files)
+    {
+        var list = files.ToList();
+        foreach (var f in list.Where(f => f.Kind == ChangeKind.Untracked))
+        {
+            var full = Path.Combine(Root, f.Path);
+            if (File.Exists(full)) await DeleteFile(full);
+        }
+        var tracked = list.Where(f => f.Kind != ChangeKind.Untracked).Select(f => f.Path).Distinct().ToList();
+        if (tracked.Count == 0) return null;
+        return Ensure(await WritePaths(tracked, "checkout"));
+    }
+
+    // 덩어리/줄 단위: 패치를 index(스테이지) 또는 작업 폴더에 넣음
+    public async Task<GitResult> ApplyPatchAsync(byte[] patch, bool cached, bool reverse)
+    {
+        var args = new List<string> { "apply", "--recount", "--whitespace=nowarn" };
+        if (cached) args.Add("--cached");
+        if (reverse) args.Add("-R");
+        args.Add("-");
+        return Ensure(await Write(new GitRunOptions { Input = patch }, args.ToArray()));
+    }
+
+    // ===================== 커밋 =====================
+
+    public async Task<GitResult> CommitAsync(string message, bool amend, bool noVerify = false)
+    {
+        var args = new List<string> { "commit", "-F", "-" };
+        if (amend) args.Add("--amend");
+        if (noVerify) args.Add("--no-verify");
+        return await Write(new GitRunOptions { Input = GitText.Utf8.GetBytes(message) }, args.ToArray());
+    }
+
+    public async Task<string> GetLastCommitMessageAsync()
+    {
+        var r = await Read("log", "-1", "--format=%B");
+        return r.Ok ? r.Output.TrimEnd('\n', '\r') : "";
+    }
+
+    public async Task<(string? Name, string? Email)> GetIdentityAsync()
+    {
+        var n = await Read("config", "user.name");
+        var e = await Read("config", "user.email");
+        return (n.Ok ? n.Output.Trim() : null, e.Ok ? e.Output.Trim() : null);
+    }
+
+    public async Task SetIdentityAsync(string name, string email, bool global)
+    {
+        var scope = global ? "--global" : "--local";
+        Ensure(await Write("config", scope, "user.name", name));
+        Ensure(await Write("config", scope, "user.email", email));
+    }
+
+    // ===================== 브랜치 작업 =====================
+
+    public async Task<bool> IsValidBranchNameAsync(string name)
+        => !string.IsNullOrWhiteSpace(name) && (await Read("check-ref-format", "--branch", name)).Ok;
+
+    public Task<GitResult> CheckoutAsync(string branch) => Write("checkout", branch);
+
+    public Task<GitResult> CheckoutDetachedAsync(string sha) => Write("checkout", "--detach", sha);
+
+    // 원격 브랜치를 내 브랜치로 만들어 체크아웃 (origin/feature -> feature)
+    public Task<GitResult> CheckoutTrackingAsync(string remoteBranch, string localName)
+        => Write("checkout", "-b", localName, "--track", remoteBranch);
+
+    public Task<GitResult> CreateBranchAsync(string name, string? startPoint, bool checkout)
+    {
+        var args = new List<string>();
+        if (checkout) args.AddRange(new[] { "checkout", "-b", name });
+        else args.AddRange(new[] { "branch", name });
+        if (startPoint != null) args.Add(startPoint);
+        return Write(args.ToArray());
+    }
+
+    public Task<GitResult> DeleteBranchAsync(string name, bool force) => Write("branch", force ? "-D" : "-d", name);
+
+    public Task<GitResult> RenameBranchAsync(string oldName, string newName) => Write("branch", "-m", oldName, newName);
+
+    public Task<GitResult> SetUpstreamAsync(string local, string remoteBranch)
+        => Write("branch", "--set-upstream-to=" + remoteBranch, local);
+
+    public Task<GitResult> MergeAsync(string reference, MergeMode mode)
+    {
+        var args = new List<string> { "merge", "--no-edit" };
+        if (mode == MergeMode.NoFastForward) args.Add("--no-ff");
+        else if (mode == MergeMode.FastForwardOnly) args.Add("--ff-only");
+        else if (mode == MergeMode.Squash) args.Add("--squash");
+        args.Add(reference);
+        return Write(args.ToArray());
+    }
+
+    public Task<GitResult> RebaseAsync(string onto) => Write("rebase", onto);
+
+    public Task<GitResult> CherryPickAsync(string sha, bool isMerge)
+        => isMerge ? Write("cherry-pick", "-m", "1", sha) : Write("cherry-pick", sha);
+
+    public Task<GitResult> RevertAsync(string sha, bool isMerge)
+        => isMerge ? Write("revert", "--no-edit", "-m", "1", sha) : Write("revert", "--no-edit", sha);
+
+    public Task<GitResult> ResetAsync(string sha, ResetMode mode)
+        => Write("reset", mode switch { ResetMode.Soft => "--soft", ResetMode.Hard => "--hard", _ => "--mixed" }, sha);
+
+    // 병합/리베이스/체리픽 이어가기, 그만두기
+    public Task<GitResult> ContinueAsync(RepoState state) => state switch
+    {
+        RepoState.Merging => Write("commit", "--no-edit"),
+        RepoState.Rebasing => Write("rebase", "--continue"),
+        RepoState.CherryPicking => Write("cherry-pick", "--continue"),
+        RepoState.Reverting => Write("revert", "--continue"),
+        _ => throw new InvalidOperationException("진행 중인 작업이 없음"),
+    };
+
+    public Task<GitResult> AbortAsync(RepoState state) => state switch
+    {
+        RepoState.Merging => Write("merge", "--abort"),
+        RepoState.Rebasing => Write("rebase", "--abort"),
+        RepoState.CherryPicking => Write("cherry-pick", "--abort"),
+        RepoState.Reverting => Write("revert", "--abort"),
+        _ => throw new InvalidOperationException("진행 중인 작업이 없음"),
+    };
+
+    public Task<GitResult> SkipRebaseCommitAsync() => Write("rebase", "--skip");
+
+    // 충돌: 한쪽 내용으로 정하고 해결됨 표시
+    public async Task<GitResult> ResolveWithAsync(FileChange file, ConflictSide side)
+    {
+        bool deletedOnChosenSide = side == ConflictSide.Ours
+            ? file.Conflict is ConflictKind.DeletedByUs or ConflictKind.BothDeleted or ConflictKind.AddedByThem
+            : file.Conflict is ConflictKind.DeletedByThem or ConflictKind.BothDeleted or ConflictKind.AddedByUs;
+        if (deletedOnChosenSide) return Ensure(await Write("rm", "-q", "--", file.Path));
+        Ensure(await Write("checkout", side == ConflictSide.Ours ? "--ours" : "--theirs", "--", file.Path));
+        return Ensure(await Write("add", "--", file.Path));
+    }
+
+    public async Task<GitResult> MarkResolvedAsync(FileChange file)
+    {
+        bool exists = File.Exists(Path.Combine(Root, file.Path));
+        return Ensure(exists ? await Write("add", "--", file.Path) : await Write("rm", "-q", "--", file.Path));
+    }
+
+    // ===================== 태그 =====================
+
+    public Task<GitResult> CreateTagAsync(string name, string sha, string? message)
+        => string.IsNullOrWhiteSpace(message) ? Write("tag", name, sha) : Write("tag", "-a", name, "-m", message, sha);
+
+    public Task<GitResult> DeleteTagAsync(string name) => Write("tag", "-d", name);
+
+    public Task<GitResult> PushTagAsync(string remote, string name, Action<string>? progress = null)
+        => Write(new GitRunOptions { Progress = progress }, "push", "--progress", remote, "refs/tags/" + name);
+
+    public Task<GitResult> DeleteRemoteTagAsync(string remote, string name, Action<string>? progress = null)
+        => Write(new GitRunOptions { Progress = progress }, "push", "--progress", remote, "--delete", "refs/tags/" + name);
+
+    // ===================== 스태시 =====================
+
+    public Task<GitResult> StashPushAsync(string? message, bool includeUntracked, bool keepIndex = false)
+    {
+        var args = new List<string> { "stash", "push" };
+        if (includeUntracked) args.Add("--include-untracked");
+        if (keepIndex) args.Add("--keep-index");
+        if (!string.IsNullOrWhiteSpace(message)) { args.Add("-m"); args.Add(message); }
+        return Write(args.ToArray());
+    }
+
+    public Task<GitResult> StashApplyAsync(int index, bool pop) => Write("stash", pop ? "pop" : "apply", "--index", $"stash@{{{index}}}");
+
+    public Task<GitResult> StashDropAsync(int index) => Write("stash", "drop", $"stash@{{{index}}}");
+
+    // 스태시에 든 파일 (추적하던 파일 + 같이 넣은 새 파일)
+    public async Task<List<FileChange>> GetStashFilesAsync(StashInfo stash)
+    {
+        var files = await GetCommitFilesAsync(stash.Sha, stash.Sha + "^1");
+        var untracked = await Read("ls-tree", "-r", "-z", "--name-only", stash.Sha + "^3");
+        if (untracked.Ok)
+            files.AddRange(GitText.SplitNul(untracked.OutputBytes).Where(p => p.Length > 0).Select(p => new FileChange(p, ChangeKind.Untracked, true)));
+        return files;
+    }
+
+    public async Task<FileDiff?> GetStashFileDiffAsync(StashInfo stash, FileChange file)
+    {
+        if (file.Kind != ChangeKind.Untracked) return await GetCommitFileDiffAsync(stash.Sha, stash.Sha + "^1", file);
+        var r = await Read("show", stash.Sha + "^3:" + file.Path);
+        return r.Ok ? DiffParser.ForUntrackedFile(file.Path, r.OutputBytes) : Empty(file);
+    }
+
+    // ===================== 원격 =====================
+
+    public Task<GitResult> FetchAsync(string? remote, Action<string>? progress)
+    {
+        var args = new List<string> { "fetch", "--prune", "--progress" };
+        args.Add(remote ?? "--all");
+        return Write(new GitRunOptions { Progress = progress }, args.ToArray());
+    }
+
+    public Task<GitResult> PullAsync(PullOptions options, Action<string>? progress)
+    {
+        var args = new List<string> { "pull", "--progress", options.Rebase ? "--rebase" : "--no-rebase" };
+        if (options.AutoStash) args.Add("--autostash");
+        if (options.Remote != null)
+        {
+            args.Add(options.Remote);
+            if (options.Branch != null) args.Add(options.Branch);
+        }
+        return Write(new GitRunOptions { Progress = progress }, args.ToArray());
+    }
+
+    public Task<GitResult> PushAsync(PushOptions options, Action<string>? progress)
+    {
+        var args = new List<string> { "push", "--progress" };
+        if (options.SetUpstream) args.Add("--set-upstream");
+        if (options.ForceWithLease) args.Add("--force-with-lease");
+        if (options.Tags) args.Add("--tags");
+        args.Add(options.Remote);
+        var dst = options.RemoteBranch ?? options.LocalBranch;
+        args.Add(dst == options.LocalBranch ? options.LocalBranch : $"{options.LocalBranch}:refs/heads/{dst}");
+        return Write(new GitRunOptions { Progress = progress }, args.ToArray());
+    }
+
+    public Task<GitResult> DeleteRemoteBranchAsync(string remote, string branch, Action<string>? progress)
+        => Write(new GitRunOptions { Progress = progress }, "push", "--progress", remote, "--delete", branch);
+
+    public Task<GitResult> AddRemoteAsync(string name, string url) => Write("remote", "add", name, url);
+
+    public Task<GitResult> RemoveRemoteAsync(string name) => Write("remote", "remove", name);
+
+    // ===================== 새 저장소 =====================
+
+    public static Task<GitResult> CloneAsync(GitRunner git, string url, string targetDir, Action<string>? progress, CancellationToken ct = default)
+    {
+        var parent = Path.GetDirectoryName(Path.GetFullPath(targetDir)) ?? targetDir;
+        Directory.CreateDirectory(parent);
+        return git.RunAsync(parent, new[] { "clone", "--progress", url, targetDir }, new GitRunOptions { Progress = progress }, ct);
+    }
+
+    public static async Task<GitResult> InitAsync(GitRunner git, string dir)
+    {
+        Directory.CreateDirectory(dir);
+        var configured = await git.RunAsync(dir, new[] { "config", "--global", "init.defaultBranch" }, new GitRunOptions { Quiet = true });
+        return configured.Ok && configured.Output.Trim().Length > 0
+            ? await git.RunAsync(dir, "init")
+            : await git.RunAsync(dir, "init", "--initial-branch=main");
+    }
+
+    // 원격 주소 -> 브라우저 주소 (git@github.com:a/b.git -> https://github.com/a/b)
+    public static string? WebUrl(string remoteUrl)
+    {
+        var url = remoteUrl.Trim();
+        if (url.EndsWith(".git")) url = url[..^4];
+        if (url.StartsWith("git@"))
+        {
+            var colon = url.IndexOf(':');
+            if (colon < 0) return null;
+            return "https://" + url[4..colon] + "/" + url[(colon + 1)..];
+        }
+        if (url.StartsWith("ssh://"))
+        {
+            var u = url[6..];
+            var at = u.IndexOf('@');
+            if (at >= 0) u = u[(at + 1)..];
+            var slash = u.IndexOf('/');
+            if (slash < 0) return null;
+            var host = u[..slash];
+            var colon = host.IndexOf(':');
+            if (colon >= 0) host = host[..colon];
+            return "https://" + host + u[slash..];
+        }
+        if (url.StartsWith("https://") || url.StartsWith("http://"))
+        {
+            // https://user@github.com/a/b -> 로그인 이름 떼기
+            var scheme = url.IndexOf("://", StringComparison.Ordinal) + 3;
+            var at = url.IndexOf('@', scheme);
+            var slash = url.IndexOf('/', scheme);
+            if (at >= 0 && (slash < 0 || at < slash)) url = url[..scheme] + url[(at + 1)..];
+            return url;
+        }
+        return null;
+    }
+}
