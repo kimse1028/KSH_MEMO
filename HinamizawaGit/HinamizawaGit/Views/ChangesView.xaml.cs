@@ -703,6 +703,7 @@ public partial class ChangesView : UserControl
     }
 
     public double DescriptionHeightForTest => DescriptionBox.ActualHeight;
+    public TextBox DescriptionBoxForTest => DescriptionBox;
 
     private async void Amend_Click(object sender, RoutedEventArgs e)
     {

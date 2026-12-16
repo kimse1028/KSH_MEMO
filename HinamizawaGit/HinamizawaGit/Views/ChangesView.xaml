@@ -150,7 +150,7 @@
                                    FontSize="11" Foreground="{DynamicResource WaitingBrush}" IsHitTestVisible="False"/>
                     </Grid>
                     <!-- 원래: MinHeight="64" MaxHeight="160" (글이 늘면 160 까지만 커짐) -> 처음 120, 위 경계를 끌어서 키움 (기억) -->
-                    <TextBox x:Name="DescriptionBox" Style="{StaticResource Field}" Tag="자세한 설명 (선택) · - 로 시작하면 Enter 에 목록 이어짐" Margin="0,8,0,0"
+                    <TextBox x:Name="DescriptionBox" Style="{StaticResource Field}" Tag="자세한 설명 (선택)" Margin="0,8,0,0"
                              AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" Height="120" VerticalScrollBarVisibility="Auto"
                              VerticalContentAlignment="Top" PreviewKeyDown="CommitBox_PreviewKeyDown"/>
                     <WrapPanel Margin="0,10,0,0">

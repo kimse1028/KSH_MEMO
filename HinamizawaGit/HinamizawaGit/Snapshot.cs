@@ -75,12 +75,18 @@ public static class Snapshot
                 throw new InvalidOperationException($"커밋 설명 칸 높이가 이상함: {changes.DescriptionHeightForTest}");
 
             // 목록 이어쓰기 (커밋 설명·PR 글쓰기 칸 공통): \r\n 이 섞여 있어도 되고, Ctrl+Z 한 번에 되돌아감
-            var probe = new TextBox { AcceptsReturn = true, Text = "고친 것\r\n- 상수로 뺌" };
+            // 원래: 화면 밖에 만든 TextBox 로 확인 -> 그 상자는 되돌리기 기록이 안 남아서 실제 커밋 설명 칸으로 확인
+            var probe = changes.DescriptionBoxForTest;
+            probe.Text = "고친 것\r\n- 상수로 뺌";
+            probe.Focus();
             probe.CaretIndex = probe.Text.Length;
             if (!MarkdownEditor.TryContinueList(probe) || probe.Text != "고친 것\n- 상수로 뺌\n- " || probe.CaretIndex != probe.Text.Length)
                 throw new InvalidOperationException($"목록 이어쓰기가 다름: '{probe.Text.Replace("\n", "\\n").Replace("\r", "\\r")}' 커서 {probe.CaretIndex}");
+            bool canUndo = probe.CanUndo;
             probe.Undo();
-            if (probe.Text != "고친 것\r\n- 상수로 뺌") throw new InvalidOperationException("목록 이어쓰기를 Ctrl+Z 한 번에 못 되돌림: " + probe.Text);
+            if (probe.Text != "고친 것\r\n- 상수로 뺌")
+                throw new InvalidOperationException($"목록 이어쓰기를 Ctrl+Z 한 번에 못 되돌림 (CanUndo {canUndo}): " + probe.Text.Replace("\n", "\\n").Replace("\r", "\\r"));
+            probe.Text = "";
             var diff = changes.DiffViewForTest;
             if (diff.RowCount < 6) throw new InvalidOperationException($"diff 줄이 너무 적음: {diff.RowCount}");
             bool picked = false;
