@@ -1,0 +1,102 @@
+<UserControl x:Class="HinamizawaGit.Views.WelcomeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 첫 화면 (열린 저장소가 없을 때, + 탭): 저장소 열기/클론/새로 만들기 + 최근 저장소 -->
+    <UserControl.Resources>
+        <!-- 큰 동작 카드 3개 -->
+        <Style x:Key="ActionCard" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                                BorderThickness="1" CornerRadius="12" Padding="16,14">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentLineBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.85"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{DynamicResource BgBrush}">
+        <!-- 캐릭터 전신 (노트 앱 달력 뒤와 같은 옅기). 클릭은 통과 -->
+        <Image Source="{DynamicResource MascotFullImage}" Opacity="{DynamicResource BackdropOpacity}"
+               HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="40,0,0,0" MaxHeight="760"
+               IsHitTestVisible="False" RenderOptions.BitmapScalingMode="HighQuality" Stretch="Uniform"/>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Width="560" Margin="0,64,0,40" HorizontalAlignment="Center">
+                <!-- 머리: 얼굴 + 이름 -->
+                <StackPanel Orientation="Horizontal">
+                    <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                        <Image Source="{DynamicResource MascotProfileImage}" Width="48" Height="48"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                    </Border>
+                    <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Hinamizawa Git" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock x:Name="Subtitle" Text="저장소를 열어서 시작" FontSize="13" Margin="1,2,0,0"
+                                   Foreground="{DynamicResource MutedBrush}"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- git 이 없을 때 -->
+                <Border x:Name="NoGitCard" Margin="0,28,0,0" CornerRadius="12" Padding="16,14" Visibility="Collapsed"
+                        Background="{DynamicResource ConflictBgBrush}">
+                    <StackPanel>
+                        <TextBlock Text="git 을 찾지 못함" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock Text="Hinamizawa Git 은 PC 에 설치된 git 을 불러서 씀 (로그인, SSH 키, 설정을 그대로 쓰려고). Git for Windows 를 설치하고 다시 켜야 함."
+                                   FontSize="12" Margin="0,4,0,10" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryBrush}"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Git for Windows 받기" Style="{StaticResource PrimaryButton}" Click="GetGit_Click"/>
+                            <Button Content="git.exe 직접 고르기" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="PickGit_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- 동작 3개 -->
+                <UniformGrid x:Name="Actions" Columns="3" Margin="-6,28,-6,0">
+                    <Button Style="{StaticResource ActionCard}" Margin="6,0" Click="Open_Click">
+                        <StackPanel>
+                            <TextBlock Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="18" Foreground="{DynamicResource AccentBrush}"/>
+                            <TextBlock Text="저장소 열기" FontSize="13" FontWeight="SemiBold" Margin="0,10,0,0"/>
+                            <TextBlock Text="PC 에 있는 폴더 · Ctrl+O" FontSize="11" Margin="0,2,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource ActionCard}" Margin="6,0" Click="Clone_Click">
+                        <StackPanel>
+                            <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="18" Foreground="{DynamicResource AccentBrush}"/>
+                            <TextBlock Text="클론" FontSize="13" FontWeight="SemiBold" Margin="0,10,0,0"/>
+                            <TextBlock Text="GitHub 주소로 받아오기" FontSize="11" Margin="0,2,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource ActionCard}" Margin="6,0" Click="New_Click">
+                        <StackPanel>
+                            <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="18" Foreground="{DynamicResource AccentBrush}"/>
+                            <TextBlock Text="새 저장소" FontSize="13" FontWeight="SemiBold" Margin="0,10,0,0"/>
+                            <TextBlock Text="빈 폴더에서 시작" FontSize="11" Margin="0,2,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                        </StackPanel>
+                    </Button>
+                </UniformGrid>
+
+                <!-- 최근 저장소 -->
+                <TextBlock x:Name="RecentHeader" Text="최근 저장소" Style="{StaticResource SectionHeader}" Margin="2,32,0,8"/>
+                <StackPanel x:Name="RecentList"/>
+                <TextBlock x:Name="RecentEmpty" Text="아직 연 저장소가 없음. 폴더를 창에 끌어다 놓아도 열림" FontSize="12" Margin="2,4,0,0"
+                           Foreground="{DynamicResource WaitingBrush}" Visibility="Collapsed"/>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -9,3 +9,5 @@ publish/
 out/
 *.zip
 installer-out/
+publish-git/
+snapshots-git/

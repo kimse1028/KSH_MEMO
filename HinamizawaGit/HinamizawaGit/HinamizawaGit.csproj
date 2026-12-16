@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>HinamizawaGit</RootNamespace>
+    <AssemblyName>HinamizawaGit</AssemblyName>
+    <!-- exe 아이콘 (탐색기, 바로가기). 실행 중엔 창/작업표시줄 아이콘이 테마 따라 바뀌고, exe 는 기본 캐릭터 리카 -->
+    <ApplicationIcon>..\..\StickyTodo\Assets\Themes\rika\icon.ico</ApplicationIcon>
+    <!-- 새 버전 낼 때 같이 올림. 태그(git-v0.1.0)로 배포할 땐 Actions 가 태그 번호로 덮어씀 -->
+    <Version>0.1.0</Version>
+    <Product>Hinamizawa Git</Product>
+    <AssemblyTitle>Hinamizawa Git</AssemblyTitle>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 빌드 시각 (UTC). 버전 툴팁에 내 PC 시간으로 보여줌 -->
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildTime</_Parameter1>
+      <_Parameter2>$([System.DateTime]::UtcNow.ToString("yyyy-MM-dd HH:mm:ss"))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HinamizawaGit.Core\HinamizawaGit.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 캐릭터 테마 그림은 노트 앱(Hinamizawa Note)과 같은 파일을 그대로 씀 (복사본 없음).
+         앱 안에서는 pack://application:,,,/Assets/Themes/<캐릭터>/<파일> 로 읽음 -->
+    <Resource Include="..\..\StickyTodo\Assets\Themes\**\*.png" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Resource Include="..\..\StickyTodo\Assets\Themes\**\*.ico" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

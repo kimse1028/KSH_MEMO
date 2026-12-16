@@ -4,7 +4,14 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+    # Git 클라이언트(HinamizawaGit/)만 바뀐 커밋은 git-client.yml 이 빌드함 (태그 push 는 경로와 상관없이 돎)
+    paths-ignore:
+      - 'HinamizawaGit/**'
+      - '.github/workflows/git-client.yml'
   pull_request:
+    paths-ignore:
+      - 'HinamizawaGit/**'
+      - '.github/workflows/git-client.yml'
   workflow_dispatch:
 
 permissions:
