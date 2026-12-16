@@ -458,6 +458,20 @@ public static class Snapshot
             await Settle();
             Save(w, dir, "15-welcome-recent.png");
 
+            // ---------- 최대화: 작업 표시줄을 덮지 않고 작업 영역에 딱 맞는지 ----------
+            var normalSize = (w.ActualWidth, w.ActualHeight);
+            w.WindowState = WindowState.Maximized;
+            await Settle();
+            var (winRect, workRect, monRect) = w.WindowAndWorkAreaForTest;
+            Layout.AppendLine($"[16-maximized] size window {winRect} (work {workRect}, monitor {monRect})");
+            if (winRect.Left != workRect.Left || winRect.Top != workRect.Top || winRect.Right != workRect.Right || winRect.Bottom != workRect.Bottom)
+                throw new InvalidOperationException($"최대화한 창이 작업 영역과 다름: 창 {winRect}, 작업 영역 {workRect}, 모니터 {monRect}");
+            if (w.Root.Margin != new Thickness(0)) throw new InvalidOperationException($"최대화했는데 안쪽 여백이 남음: {w.Root.Margin}");
+            w.WindowState = WindowState.Normal;
+            await Settle();
+            if (Math.Abs(w.ActualWidth - normalSize.ActualWidth) > 1 || Math.Abs(w.ActualHeight - normalSize.ActualHeight) > 1)
+                throw new InvalidOperationException($"최대화를 풀었는데 크기가 안 돌아옴: {w.ActualWidth}x{w.ActualHeight}");
+
             // ---------- 설정 옮기기: v0.2 에서 리카로 저장된 설정 -> 기본(하뉴). 그 뒤에 고른 리카는 그대로 ----------
             var keepFolder = AppSettings.FolderPath;
             AppSettings.FolderPath = Path.Combine(root, "old-settings");

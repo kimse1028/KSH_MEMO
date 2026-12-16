@@ -12,7 +12,7 @@
          (v0.3. 노트 앱 = 미온, Git 앱 = 하뉴). 원래 값: ..\..\StickyTodo\Assets\Themes\rika\icon.ico -->
     <ApplicationIcon>..\..\StickyTodo\Assets\Themes\hanyu\icon.ico</ApplicationIcon>
     <!-- 새 버전 낼 때 같이 올림. 태그(git-v0.1.0)로 배포할 땐 Actions 가 태그 번호로 덮어씀 -->
-    <Version>0.5.0</Version>
+    <Version>0.5.1</Version>
     <Product>Hinamizawa Git</Product>
     <AssemblyTitle>Hinamizawa Git</AssemblyTitle>
   </PropertyGroup>
