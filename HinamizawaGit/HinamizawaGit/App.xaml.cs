@@ -51,7 +51,7 @@ public partial class App : Application
         AppSettings.Load();
         ThemeManager.Apply(AppSettings.Current.Theme, AppSettings.Current.DarkMode);
         var gitPath = GitLocator.Find(AppSettings.Current.GitPath);
-        if (gitPath != null) Git = new GitRunner(gitPath);
+        if (gitPath != null) Git = Configure(new GitRunner(gitPath));
 
         var window = new MainWindow();
         MainWindow = window;
@@ -100,9 +100,30 @@ public partial class App : Application
         thread.Start();
     }
 
+    // SSH: 설정(자동/OpenSSH/PuTTY) + plink 위치. 자동에서 PuTTY 로 성공하면 기억함
+    private static GitRunner Configure(GitRunner git)
+    {
+        git.PlinkPath = GitLocator.FindPlink();
+        git.Ssh = AppSettings.Current.SshClient switch { "openssh" => SshClient.OpenSsh, "putty" => SshClient.Putty, _ => SshClient.Auto };
+        git.SwitchedToPutty += () => Current.Dispatcher.BeginInvoke(() =>
+        {
+            AppSettings.Current.SshClient = "putty";
+            AppSettings.Save();
+            (Current.MainWindow as MainWindow)?.ShowToast("PuTTY 키로 연결함", "~/.ssh 키가 거절돼서 SourceTree 처럼 Pageant 키로 다시 함. 다음부터 바로 이렇게 씀 (설정에서 바꿀 수 있음)", ToastKind.Success);
+        });
+        return git;
+    }
+
+    public static void ApplySsh(SshClient client)
+    {
+        AppSettings.Current.SshClient = client switch { SshClient.OpenSsh => "openssh", SshClient.Putty => "putty", _ => "auto" };
+        AppSettings.Save();
+        if (Git != null) Git.Ssh = client;
+    }
+
     public static void UseGit(string path)
     {
-        Git = new GitRunner(path);
+        Git = Configure(new GitRunner(path));
         AppSettings.Current.GitPath = path;
         AppSettings.Save();
     }

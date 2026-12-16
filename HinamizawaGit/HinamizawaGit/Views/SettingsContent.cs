@@ -40,6 +40,38 @@ public sealed class SettingsContent : StackPanel
         rebase.Click += (_, _) => SetRebase(rebase.IsChecked == true);
         Children.Add(Row("풀 할 때 리베이스", "끄면 병합(merge). 켜면 내 커밋을 받아온 커밋 위로 다시 올림 (기록이 한 줄로)", rebase, () => SetRebase(!AppSettings.Current.PullRebase)));
 
+        var preview = new ToggleButton { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, IsChecked = AppSettings.Current.PushPreview };
+        preview.SetResourceReference(StyleProperty, "Switch");
+        void SetPreview(bool on)
+        {
+            AppSettings.Current.PushPreview = on;
+            preview.IsChecked = on;
+            AppSettings.Save();
+        }
+        preview.Click += (_, _) => SetPreview(preview.IsChecked == true);
+        var previewRow = Row("푸시 전에 올라갈 커밋 보기", "IntelliJ 처럼 푸시를 누르면 목록을 먼저 보여줌. Ctrl+Shift+K 는 이 설정과 상관없이 항상 보여줌", preview, () => SetPreview(!AppSettings.Current.PushPreview));
+        previewRow.Margin = new Thickness(0, 8, 0, 0);
+        Children.Add(previewRow);
+
+        // SSH: 자동 / OpenSSH / PuTTY
+        var plink = App.Git?.PlinkPath;
+        var segments = new StackPanel { Orientation = Orientation.Horizontal };
+        var current = App.Git?.Ssh ?? Core.SshClient.Auto;
+        foreach (var (label, value) in new[] { ("자동", Core.SshClient.Auto), ("OpenSSH", Core.SshClient.OpenSsh), ("PuTTY", Core.SshClient.Putty) })
+        {
+            var rb = new RadioButton { Content = new TextBlock { Text = label }, GroupName = "ssh", IsChecked = value == current, IsEnabled = value != Core.SshClient.Putty || plink != null };
+            rb.SetResourceReference(StyleProperty, "Segment");
+            rb.Checked += (_, _) => App.ApplySsh(value);
+            segments.Children.Add(rb);
+        }
+        var segmentFrame = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = segments, VerticalAlignment = VerticalAlignment.Center };
+        segmentFrame.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
+        var sshText = "자동: 보통은 OpenSSH(~/.ssh 키). 키가 거절되면 SourceTree 처럼 PuTTY(Pageant 키)로 다시 해봄. "
+                      + (plink != null ? $"plink: {plink}" : "plink 를 못 찾음 (SourceTree 나 PuTTY 를 깔면 생김)");
+        var sshRow = Row("SSH 연결", sshText, segmentFrame, null);
+        sshRow.Margin = new Thickness(0, 8, 0, 0);
+        Children.Add(sshRow);
+
         var gitPath = App.Git?.GitPath ?? "찾지 못함 · Git for Windows 를 설치해야 함";
         var gitRow = Row("git 위치", gitPath, null, null);
         gitRow.Margin = new Thickness(0, 8, 0, 0);

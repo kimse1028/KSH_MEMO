@@ -175,6 +175,23 @@
                         <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
                     </ListBox>
 
+                    <!-- PR (원격이 GitHub / Bitbucket / GitLab 일 때만) -->
+                    <Grid x:Name="PrHeader" Style="{StaticResource SideHeader}" MouseLeftButtonUp="SectionHeader_Click" Tag="pr"
+                          Visibility="Collapsed">
+                        <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
+                            <Run x:Name="PrTitle" Text="PR" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                                 x:Name="PrCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                        </TextBlock>
+                        <Button Style="{StaticResource IconButton}" Content="&#xE710;" FontSize="10" Width="24" Height="24"
+                                HorizontalAlignment="Right" ToolTip="새로 만들기 (Ctrl+Alt+P)" Click="NewPr_Click"/>
+                    </Grid>
+                    <ListBox x:Name="PrList" Style="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged" Visibility="Collapsed"
+                             MouseDoubleClick="Side_DoubleClick" ContextMenuOpening="Side_ContextMenuOpening" KeyDown="Side_KeyDown">
+                        <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
+                    </ListBox>
+                    <TextBlock x:Name="PrHint" FontSize="11" Margin="26,0,16,0" TextWrapping="Wrap" Cursor="Hand"
+                               Foreground="{DynamicResource WaitingBrush}" Visibility="Collapsed" MouseLeftButtonUp="PrHint_Click"/>
+
                     <!-- 원격 -->
                     <Grid x:Name="RemoteHeader" Style="{StaticResource SideHeader}" MouseLeftButtonUp="SectionHeader_Click" Tag="remote">
                         <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
@@ -288,6 +305,14 @@
                                     <TextBlock x:Name="AheadText" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center"
                                                VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
                                 </Border>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="PrButton" Style="{StaticResource ToolButton}" Click="Pr_Click" Margin="2,0,0,0" Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource GlyphPath}" Data="{StaticResource MergeGeo}" Margin="0,0,6,0"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                <TextBlock x:Name="PrButtonText" Text="PR" VerticalAlignment="Center"/>
                             </StackPanel>
                         </Button>
 

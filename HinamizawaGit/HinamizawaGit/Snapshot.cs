@@ -24,6 +24,7 @@ public static class Snapshot
         try
         {
             if (App.Git == null) throw new InvalidOperationException("git 을 찾지 못함");
+            RepoView.Offline = true;   // PR 목록/로그인 조회 같은 인터넷 접속은 안 함
             await Settle();
             if (w.Title != $"{AppInfo.Name} {AppInfo.Version}") throw new InvalidOperationException($"창 제목이 다름: {w.Title}");
             var shownTitle = string.Concat(w.AppTitle.Inlines.OfType<Run>().Select(r => r.Text));
@@ -128,15 +129,49 @@ public static class Snapshot
             await view.PullAsync();
             await Settle();
             if (view.Status.Behind != 0) throw new InvalidOperationException($"풀 했는데 뒤처진 커밋이 남음: {view.Status.Behind}");
-            await view.PushAsync();
+            // 푸시 미리보기: 올라갈 커밋 목록 -> 푸시
+            int aheadBeforePush = view.Status.Ahead;
+            var pushTask = view.PushAsync(preview: true);
             await Settle();
+            if (!w.IsSheetOpen) throw new InvalidOperationException("푸시 미리보기 시트가 안 뜸");
+            Save(w, dir, "09-push-preview.png");
+            await w.ConfirmSheetForTest();
+            await pushTask;
+            await Settle();
+            if (aheadBeforePush < 1) throw new InvalidOperationException("푸시 전에 앞선 커밋이 없음");
             if (view.Status.Ahead != 0) throw new InvalidOperationException($"푸시 했는데 앞선 커밋이 남음: {view.Status.Ahead}");
+
+            // ---------- PR (Bitbucket 주소를 흉내 낸 원격. 인터넷은 안 씀) ----------
+            await Git(repoDir, "remote", "add", "bitbucket", "https://bitbucket.org/hinamizawa/inspection-app.git");
+            await Git(repoDir, "update-ref", "refs/remotes/bitbucket/main", "refs/heads/main");
+            await Git(repoDir, "update-ref", "refs/remotes/bitbucket/develop", "refs/heads/main");
+            await Git(repoDir, "branch", "feature/CAS-12-spc-upload", "feature/spc-upload");
+            await view.RefreshAsync(full: true);
+            if (view.Host?.Kind != HostKind.BitbucketCloud || view.HostRemote != "bitbucket")
+                throw new InvalidOperationException($"PR 서비스를 못 알아봄: {view.Host?.Kind} {view.HostRemote}");
+            view.SetPullRequestsForTest(new List<PullRequestInfo>
+            {
+                new(14, "CAS-11 그랩 타임아웃 설정", "feature/CAS-11-grab-timeout", "develop", "Dev Lee", "", DateTimeOffset.Now.AddHours(-3), false),
+                new(13, "PLC 시간 표시 수정", "fix/plc-time", "main", "Dev Kim", "", DateTimeOffset.Now.AddDays(-1), true),
+            });
+            if (view.PullRequestCountForTest != 2) throw new InvalidOperationException($"사이드바 PR 수가 다름: {view.PullRequestCountForTest}");
+            var prTask = view.CreatePullRequestAsync("feature/CAS-12-spc-upload");
+            await Settle();
+            if (!view.IsPrSheetOpenForTest) throw new InvalidOperationException("PR 시트가 안 뜸");
+            Save(w, dir, "10-pr-sheet.png");
+            w.CancelSheetForTest();
+            await prTask;
+            if (RepoView.TitleFromBranch("feature/CAS-12-spc-upload") != "CAS-12 spc upload") throw new InvalidOperationException("브랜치 이름으로 만든 PR 제목이 다름");
+            await Git(repoDir, "remote", "remove", "bitbucket");
+            await Git(repoDir, "branch", "-D", "feature/CAS-12-spc-upload");
+            await view.RefreshAsync(full: true);
+            if (view.Host != null) throw new InvalidOperationException("원격을 지웠는데 PR 서비스가 남음");
 
             // ---------- 시트 ----------
             var sheetTask = view.NewBranchAsync(null, null);
             await Settle();
             if (!w.IsSheetOpen) throw new InvalidOperationException("새 브랜치 시트가 안 뜸");
-            Save(w, dir, "09-sheet-new-branch.png");
+            Save(w, dir, "11-sheet-new-branch.png");
             w.CancelSheetForTest();
             await sheetTask;
 
@@ -156,21 +191,46 @@ public static class Snapshot
             if (s.State != RepoState.Merging || s.Conflicted.Count != 1) throw new InvalidOperationException($"충돌 상태가 다름: {s.State}, 충돌 {s.Conflicted.Count}");
             if (!view.IsBannerShownForTest || view.BannerTitleForTest != "병합 중") throw new InvalidOperationException("병합 중 띠가 안 보임");
             if (s.Staged.Count != 0) throw new InvalidOperationException($"README 말고 다른 파일이 병합에 끼어듦: {string.Join(", ", s.Staged.Select(f => f.Path))}");
-            Save(w, dir, "10-conflict.png");
+            Save(w, dir, "12-conflict.png");
             await view.AbortForTest();
             await Settle();
             if (view.Status.State != RepoState.Clean || view.IsBannerShownForTest) throw new InvalidOperationException("병합 그만두기 뒤에도 병합 중");
             if (view.Status.Unstaged.Count != changesBefore) throw new InvalidOperationException("병합을 그만뒀는데 작업 중이던 변경이 달라짐");
 
+            // ---------- 저장소를 모아 둔 폴더 열기 -> 안의 저장소 고르기 ----------
+            var projects = Path.Combine(root, "Project");
+            foreach (var name in new[] { "CAS.Vision", "CAS.Ui", "tools/Deploy" })
+            {
+                var d = Path.Combine(projects, name.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(d);
+                await Git(d, "init", "-q", "--initial-branch=main");
+                await Git(d, "config", "user.name", "Dev Kim");
+                await Git(d, "config", "user.email", "kim@example.com");
+                Write(d, "README.md", $"# {Path.GetFileName(d)}\n");
+                await CommitAt(d, "시작", DateTime.Today.AddDays(-2));
+            }
+            int tabsBefore = w.Tabs.Count;
+            var scanTask = w.OpenRepoAsync(projects);
+            await Settle();
+            if (!w.IsScanSheetOpenForTest) throw new InvalidOperationException("폴더 안 저장소 고르기 시트가 안 뜸");
+            Save(w, dir, "13-open-folder.png");
+            await w.ConfirmSheetForTest();
+            await scanTask;
+            await Settle();
+            if (w.Tabs.Count != tabsBefore + 3) throw new InvalidOperationException($"폴더 안 저장소가 탭으로 안 열림: {w.Tabs.Count - tabsBefore}개");
+            foreach (var t in w.Tabs.Where(t => t.Repo.Root.StartsWith(projects, StringComparison.OrdinalIgnoreCase)).ToList()) w.CloseTab(t);
+            w.Activate(view);
+            await Settle();
+
             // ---------- 설정, 첫 화면(최근 목록) ----------
             w.ShowSettings();
             await Settle();
-            Save(w, dir, "11-settings.png");
+            Save(w, dir, "14-settings.png");
             w.CancelSheetForTest();
             await Settle();
             w.ShowWelcome();
             await Settle();
-            Save(w, dir, "12-welcome-recent.png");
+            Save(w, dir, "15-welcome-recent.png");
 
             File.WriteAllText(Path.Combine(dir, "layout.txt"), Layout.ToString());
             File.WriteAllText(Path.Combine(dir, "version.txt"), AppInfo.OneLine + " | git " + App.Git.GitPath);

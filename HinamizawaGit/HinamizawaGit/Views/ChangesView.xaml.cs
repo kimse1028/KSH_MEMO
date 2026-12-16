@@ -482,7 +482,7 @@ public partial class ChangesView : UserControl
             await _owner.RefreshAsync(full: true);
             var head = Status.HeadSha is { } sha ? sha[..Math.Min(7, sha.Length)] : "";
             MainWindow.Current.ShowToast(amend ? "커밋 고침" : "커밋함", $"{head}  {message.Split('\n')[0]}", ToastKind.Success);
-            if (PushCheck.IsChecked == true) await _owner.PushAsync();
+            if (PushCheck.IsChecked == true) await _owner.PushAsync(preview: false);   // 커밋하면서 이미 골랐으니 미리보기 없이
             return true;
         }
         finally

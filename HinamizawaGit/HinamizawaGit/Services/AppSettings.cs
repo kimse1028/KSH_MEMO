@@ -29,6 +29,9 @@ public sealed class AppSettings
     public bool PushAfterCommit { get; set; }   // 커밋 후 바로 푸시 (체크 상태 기억)
     public string? GitPath { get; set; }        // 직접 고른 git.exe (없으면 자동으로 찾음)
     public string? CloneFolder { get; set; }    // 클론할 때 기본 상위 폴더
+    public bool PushPreview { get; set; } = true;   // 푸시 버튼: 올라갈 커밋 목록을 먼저 보여줌 (IntelliJ 식)
+    public string SshClient { get; set; } = "auto"; // auto / openssh / putty
+    public bool PrCloseSourceBranch { get; set; }   // Bitbucket PR: 병합하면 보낸 브랜치 지우기 (마지막 선택 기억)
 
     // ---------- 읽기/쓰기 ----------
 

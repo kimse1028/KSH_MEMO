@@ -121,7 +121,7 @@ public partial class MainWindow : Window
         var repo = await GitRepo.OpenAsync(App.Git, full);
         if (repo == null)
         {
-            if (remember) await OfferInitAsync(full);
+            if (remember && !await OfferInsideReposAsync(full)) await OfferInitAsync(full);
             return null;
         }
         repo.DeleteFile = Ui.SendToRecycleBin;
@@ -142,6 +142,93 @@ public partial class MainWindow : Window
         if (activate) Activate(view);
         return view;
     }
+
+    // 저장소가 아닌 폴더 (C:\Project\CAS 처럼 저장소를 모아 둔 폴더): 안의 저장소를 찾아 탭으로 열기
+    // 하나면 바로 열고, 여럿이면 골라서 한꺼번에. 하나도 없으면 false (-> 새 저장소 만들기 제안)
+    private async Task<bool> OfferInsideReposAsync(string folder)
+    {
+        if (!Directory.Exists(folder)) return false;
+        List<string> found;
+        try
+        {
+            found = await Task.Run(() => RepoScanner.Find(folder));
+        }
+        catch
+        {
+            return false;
+        }
+        if (found.Count == 0) return false;
+        if (found.Count == 1)
+        {
+            var only = await OpenRepoAsync(found[0]);
+            if (only != null) ShowToast("안쪽 저장소를 열었음", $"{folder} 는 저장소가 아니라서 안에 있는 {Path.GetFileName(found[0])} 를 엶");
+            return true;
+        }
+
+        var opened = _tabs.Select(t => t.Repo.Root).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var sheet = new Sheet($"저장소 {found.Count}개를 찾음")
+        {
+            Message = $"{folder} 는 Git 저장소가 아니고, 안에 저장소가 {found.Count}개 있음. 고른 것을 탭으로 한꺼번에 엶",
+            PrimaryText = "열기", Width = 520,
+        };
+        var list = new StackPanel();
+        var checks = new List<(CheckBox Box, string Path)>();
+        foreach (var path in found)
+        {
+            var rel = Path.GetRelativePath(folder, path);
+            var name = new TextBlock { Text = Path.GetFileName(path), FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
+            name.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            var stack = new StackPanel();
+            stack.Children.Add(name);
+            var parent = Path.GetDirectoryName(rel);
+            if (!string.IsNullOrEmpty(parent))
+            {
+                var sub = new TextBlock { Text = parent, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis };
+                sub.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
+                stack.Children.Add(sub);
+            }
+            bool already = opened.Contains(path);
+            var box = new CheckBox { Content = stack, IsChecked = true, Margin = new Thickness(0, 0, 0, 8), ToolTip = path };
+            if (already)
+            {
+                var tag = new TextBlock { Text = "열려 있음", FontSize = 11, Margin = new Thickness(0, 1, 0, 0) };
+                tag.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                stack.Children.Add(tag);
+            }
+            checks.Add((box, path));
+            list.Children.Add(box);
+        }
+        var scroll = new ScrollViewer { Content = list, MaxHeight = 300, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        sheet.Add(scroll, 4);
+        var all = new Button { Content = "모두 끄기", HorizontalAlignment = HorizontalAlignment.Left };
+        all.SetResourceReference(StyleProperty, "TextButton");
+        all.Click += (_, _) =>
+        {
+            bool anyOn = checks.Any(c => c.Box.IsChecked == true);
+            foreach (var c in checks) c.Box.IsChecked = !anyOn;
+            all.Content = anyOn ? "모두 켜기" : "모두 끄기";
+        };
+        sheet.Add(all, 0);
+        List<string> chosen = new();
+        sheet.OnConfirm = () =>
+        {
+            chosen = checks.Where(c => c.Box.IsChecked == true).Select(c => c.Path).ToList();
+            return Task.FromResult<string?>(chosen.Count == 0 ? "하나 이상 골라야 함" : null);
+        };
+        _lastScanSheet = sheet;
+        if (!await ShowSheetAsync(sheet)) return true;
+        RepoView? first = null;
+        foreach (var path in chosen)
+        {
+            var view = await OpenRepoAsync(path, activate: false);
+            first ??= view;
+        }
+        if (first != null) Activate(first);
+        return true;
+    }
+
+    private Sheet? _lastScanSheet;
+    public bool IsScanSheetOpenForTest => _lastScanSheet != null && _sheet == _lastScanSheet;
 
     private async Task OfferInitAsync(string path)
     {
@@ -557,7 +644,7 @@ public partial class MainWindow : Window
 
         _sheetConfirm = Confirm;
         _sheetCancel = () => Close(false);
-        var card = sheet.Build(Confirm, () => Close(false));
+        var card = sheet.Build(Confirm, () => Close(false), Math.Max(240, ActualHeight - 300));
         SheetPresenter.Content = card;
         SheetLayer.Visibility = Visibility.Visible;
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
@@ -574,6 +661,7 @@ public partial class MainWindow : Window
 
     public bool IsSheetOpen => SheetLayer.Visibility == Visibility.Visible && _sheet != null;
     public void CancelSheetForTest() => _sheetCancel?.Invoke();
+    public Task ConfirmSheetForTest() => _sheetConfirm?.Invoke() ?? Task.CompletedTask;
 
     // ===================== 설정 =====================
 
@@ -582,7 +670,7 @@ public partial class MainWindow : Window
     public void ShowSettings()
     {
         var sheet = new Sheet("설정") { Message = "고르면 바로 바뀜", PrimaryText = "닫기", CancelText = null, Width = 560 };
-        sheet.Add(new SettingsContent(), 0);
+        sheet.Add(new SettingsContent(), 0);   // 창이 낮으면 시트 본문이 스크롤됨
         _ = ShowSheetAsync(sheet);
     }
 }

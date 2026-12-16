@@ -1,0 +1,785 @@
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using HinamizawaGit.Core;
+using HinamizawaGit.Services;
+
+namespace HinamizawaGit.Views;
+
+// 저장소 탭의 원격 쪽: 푸시 미리보기, PR 만들기, 열린 PR 목록, PR 서비스 로그인
+public partial class RepoView
+{
+    // 점검 모드: 인터넷(PR 목록, 로그인 조회)을 안 씀
+    public static bool Offline { get; set; }
+
+    // ===================== 원격 서비스 =====================
+
+    private RemoteHost? _host;
+    private string? _hostRemote;
+
+    // PR 을 만들 서비스 (origin 이 GitHub/Bitbucket/GitLab 이면 그것, 아니면 그런 원격 중 첫째)
+    public RemoteHost? Host => _host;
+    public string? HostRemote => _hostRemote;
+
+    public string? WebUrl
+    {
+        get
+        {
+            if (_host != null) return _host.WebUrl;
+            var remote = Remotes.FirstOrDefault(r => r.Name == "origin") ?? Remotes.FirstOrDefault();
+            return remote == null ? null : GitRepo.WebUrl(remote.FetchUrl);
+        }
+    }
+
+    private void UpdateHost()
+    {
+        RemoteHost? best = null;
+        string? bestRemote = null;
+        foreach (var r in Remotes.OrderByDescending(r => r.Name == "origin"))
+        {
+            var h = RemoteHost.Parse(r.FetchUrl);
+            if (h == null) continue;
+            if (best == null || (!best.SupportsPullRequests && h.SupportsPullRequests))
+            {
+                best = h;
+                bestRemote = r.Name;
+            }
+        }
+        if (best == _host && bestRemote == _hostRemote) return;
+        _host = best;
+        _hostRemote = bestRemote;
+        _prs = new();
+        _prState = PrState.None;
+        _prLoadedAt = DateTime.MinValue;
+        PrButton.Visibility = best?.SupportsPullRequests == true ? Visibility.Visible : Visibility.Collapsed;
+        PrButtonText.Text = best?.PullRequestWord ?? "PR";
+        PrButton.ToolTip = best == null ? null : $"{best.Name} 에 {best.PullRequestWord} 만들기 · Ctrl+Alt+P";
+    }
+
+    // 로그인 정보: 앱에 저장한 토큰 -> git 이 기억하는 로그인(Git Credential Manager, SourceTree). 창은 안 띄움
+    private async Task<HostCredential?> FindCredentialAsync(RemoteHost host)
+    {
+        if (Offline) return null;
+        var saved = CredentialStore.Read(host.CredentialKey);
+        if (saved != null) return saved;
+        try
+        {
+            return await Repo.GetCredentialAsync(host, interactive: false);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // ===================== 열린 PR 목록 (사이드바) =====================
+
+    private enum PrState { None, NeedsLogin, Loaded, Error }
+
+    private List<PullRequestInfo> _prs = new();
+    private PrState _prState = PrState.None;
+    private DateTime _prLoadedAt = DateTime.MinValue;
+    private bool _prLoading;
+    private string? _prError;
+
+    public async Task LoadPullRequestsAsync(bool force = false)
+    {
+        var host = _host;
+        if (host == null || !host.HasApi || Offline)
+        {
+            FillPullRequests();
+            return;
+        }
+        if (_prLoading || (!force && DateTime.UtcNow - _prLoadedAt < TimeSpan.FromSeconds(60))) return;
+        _prLoading = true;
+        try
+        {
+            var cred = await FindCredentialAsync(host);
+            if (cred == null && host.Kind != HostKind.GitHub)
+            {
+                _prState = PrState.NeedsLogin;
+                return;
+            }
+            var list = await new PullRequestClient(host, cred).ListOpenAsync();
+            if (!ReferenceEquals(host, _host)) return;
+            _prs = list.OrderByDescending(p => p.Updated ?? DateTimeOffset.MinValue).ToList();
+            _prState = PrState.Loaded;
+            _prLoadedAt = DateTime.UtcNow;
+        }
+        catch (HostApiException ex) when (ex.IsAuth || ex.IsNotFound)
+        {
+            // 비공개 저장소는 로그인 없이 404 가 옴
+            _prState = PrState.NeedsLogin;
+        }
+        catch (Exception ex)
+        {
+            _prState = PrState.Error;
+            _prError = ex.Message;
+        }
+        finally
+        {
+            _prLoading = false;
+            if (!_disposed) FillPullRequests();
+        }
+    }
+
+    private void FillPullRequests()
+    {
+        var host = _host;
+        bool show = host?.SupportsPullRequests == true;
+        PrHeader.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show)
+        {
+            PrList.Visibility = Visibility.Collapsed;
+            PrHint.Visibility = Visibility.Collapsed;
+            return;
+        }
+        PrTitle.Text = host!.PullRequestWord;
+        bool closed = _collapsed.Contains("pr");
+        var branchNames = Refs.Where(r => r.Kind == RefKind.LocalBranch).Select(r => r.Name).ToHashSet();
+        var items = _prState == PrState.Loaded
+            ? _prs.Select(p => new SideItem
+            {
+                Kind = SideKind.PullRequest, Text = p.Title, Glyph = "", Pr = p, Dim = p.Draft,
+                Badge = $"#{p.Number}",
+                Tip = $"#{p.Number} {p.Title}\n{p.Source} → {p.Target}" + (p.Author.Length > 0 ? $"\n{p.Author}" : "")
+                      + (p.Updated is { } u ? $" · {Ui.When(u)}" : "") + (p.Draft ? "\n초안" : "")
+                      + (branchNames.Contains(p.Source) ? "\n\n내 PC 에도 있는 브랜치" : "") + "\n\n두 번 누르면 브라우저에서 엶",
+            }).ToList()
+            : new List<SideItem>();
+        _fillingSide = true;
+        try { Fill(PrList, items); }
+        finally { _fillingSide = false; }
+        PrCount.Text = items.Count > 0 ? $"  {items.Count}" : "";
+
+        string? hint = !host.HasApi ? "브라우저에서 보기"
+            : _prState switch
+            {
+                PrState.NeedsLogin => "로그인하면 열린 PR 이 보임",
+                PrState.Error => "목록을 못 읽음 · 다시 시도",
+                PrState.Loaded when items.Count == 0 => "열린 PR 없음",
+                _ => null,
+            };
+        PrHint.Text = hint ?? "";
+        PrHint.ToolTip = _prState == PrState.Error ? _prError : null;
+        PrHint.Cursor = _prState == PrState.Loaded && host.HasApi ? Cursors.Arrow : Cursors.Hand;
+        PrHint.Visibility = !closed && hint != null ? Visibility.Visible : Visibility.Collapsed;
+        PrList.Visibility = closed || items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        PrHeader.Opacity = closed ? 0.7 : 1;
+    }
+
+    private void PrHint_Click(object sender, MouseButtonEventArgs e)
+    {
+        var host = _host;
+        if (host == null) return;
+        if (!host.HasApi) Ui.OpenUrl(host.PullRequestsUrl);
+        else if (_prState == PrState.NeedsLogin) _ = SignInAsync();
+        else if (_prState == PrState.Error) _ = LoadPullRequestsAsync(force: true);
+    }
+
+    private void NewPr_Click(object sender, RoutedEventArgs e) => _ = CreatePullRequestAsync();
+
+    private void Pr_Click(object sender, RoutedEventArgs e) => _ = CreatePullRequestAsync();
+
+    private void OpenPullRequest(PullRequestInfo pr)
+    {
+        if (pr.Url.Length > 0) Ui.OpenUrl(pr.Url);
+        else if (_host != null) Ui.OpenUrl(_host.PullRequestsUrl);
+    }
+
+    // PR 의 보내는 브랜치를 내 PC 로 (있으면 바꾸기, 없으면 원격에서 만들어 바꾸기)
+    private async Task CheckoutPullRequestAsync(PullRequestInfo pr)
+    {
+        if (Refs.Any(r => r.Kind == RefKind.LocalBranch && r.Name == pr.Source))
+        {
+            await CheckoutAsync(pr.Source);
+            return;
+        }
+        var remote = Refs.FirstOrDefault(r => r.Kind == RefKind.RemoteBranch && r.Remote == _hostRemote && r.ShortName == pr.Source);
+        if (remote == null && _hostRemote != null)
+        {
+            await FetchAsync(_hostRemote);
+            remote = Refs.FirstOrDefault(r => r.Kind == RefKind.RemoteBranch && r.Remote == _hostRemote && r.ShortName == pr.Source);
+        }
+        if (remote != null) await CheckoutRemoteAsync(remote);
+        else Main.ShowToast("브랜치를 못 찾음", $"{pr.Source} 가 원격에 없음 (다른 저장소에서 온 PR 일 수 있음)");
+    }
+
+    // ===================== 로그인 =====================
+
+    private sealed record AuthFields(StackPanel Group, TextBox? User, PasswordBox Token)
+    {
+        public HostCredential? Read() => Token.Password.Trim().Length == 0 ? null : new HostCredential(User?.Text.Trim() ?? "", Token.Password.Trim());
+    }
+
+    private static AuthFields BuildAuth(Sheet sheet, RemoteHost host, bool visible)
+    {
+        var group = sheet.Group(visible);
+        sheet.Into = group;
+        try
+        {
+            var explain = host.Kind switch
+            {
+                HostKind.GitHub => "GitHub 토큰이 필요함. 'repo' 권한으로 만든 토큰을 넣으면 됨.",
+                HostKind.BitbucketCloud => "Bitbucket API 토큰이 필요함 (앱 비밀번호는 2026년 6월에 끝남). Atlassian 계정 > 보안 > API 토큰에서 Bitbucket 권한(pull request 읽기·쓰기, repository 읽기)으로 만들면 됨.",
+                _ => "Bitbucket 의 HTTP 액세스 토큰이 필요함. 프로필 > 계정 관리 > HTTP 액세스 토큰에서 '저장소 쓰기' 권한으로 만들면 됨.",
+            };
+            var box = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 12, 14, 12) };
+            box.SetResourceReference(Border.BackgroundProperty, "HunkBgBrush");
+            var inner = new StackPanel();
+            var t = new TextBlock { Text = explain + " 한 번 넣으면 Windows 자격 증명 관리자에 저장해 둠", FontSize = 12, TextWrapping = TextWrapping.Wrap, LineHeight = 18 };
+            t.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
+            inner.Children.Add(t);
+            if (host.TokenPageUrl is { } page)
+            {
+                var link = new Button { Content = "토큰 만드는 곳 열기", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8, 4, 0, -6) };
+                link.SetResourceReference(FrameworkElement.StyleProperty, "TextButton");
+                link.Click += (_, _) => Ui.OpenUrl(page);
+                inner.Children.Add(link);
+            }
+            box.Child = inner;
+            sheet.Add(box, 12);
+            TextBox? user = host.Kind switch
+            {
+                HostKind.BitbucketCloud => sheet.Field("Atlassian 계정 이메일", "", "me@company.com"),
+                HostKind.BitbucketServer => sheet.Field("사용자 이름 (토큰만 써도 됨)", host.UserName ?? "", "비워도 됨"),
+                _ => null,
+            };
+            var token = sheet.Secret(host.Kind == HostKind.BitbucketCloud ? "API 토큰" : "토큰", "붙여 넣기");
+            return new AuthFields(group, user, token);
+        }
+        finally
+        {
+            sheet.Into = null;
+        }
+    }
+
+    public async Task<bool> SignInAsync()
+    {
+        var host = _host;
+        if (host == null || !host.HasApi) return false;
+        var sheet = new Sheet($"{host.Name} 로그인")
+        {
+            Message = $"{host.Host} 의 열린 PR 을 보고, 앱에서 PR 을 만들 때 씀", PrimaryText = "로그인", Width = 500,
+        };
+        var auth = BuildAuth(sheet, host, visible: true);
+        sheet.Focus(auth.User != null && host.Kind == HostKind.BitbucketCloud ? auth.User : auth.Token);
+        sheet.OnConfirm = async () =>
+        {
+            var cred = auth.Read();
+            if (cred == null) return "토큰을 넣어야 함";
+            if (host.Kind == HostKind.BitbucketCloud && cred.User.Length == 0) return "Atlassian 계정 이메일도 넣어야 함";
+            try
+            {
+                var list = await new PullRequestClient(host, cred).ListOpenAsync();
+                CredentialStore.Save(host.CredentialKey, cred);
+                _prs = list.OrderByDescending(p => p.Updated ?? DateTimeOffset.MinValue).ToList();
+                _prState = PrState.Loaded;
+                _prLoadedAt = DateTime.UtcNow;
+                FillPullRequests();
+                return null;
+            }
+            catch (HostApiException ex)
+            {
+                return ex.Message;
+            }
+        };
+        bool ok = await Main.ShowSheetAsync(sheet);
+        if (ok) Main.ShowToast($"{host.Name} 로그인함", _prs.Count > 0 ? $"열린 PR {_prs.Count}개" : "열린 PR 없음", ToastKind.Success);
+        return ok;
+    }
+
+    // ===================== PR 만들기 =====================
+
+    private static readonly Regex IssueKey = new(@"^([A-Z][A-Z0-9]+-\d+)[-_ ]*(.*)$");
+
+    // feature/CAS-123-grab-retry -> "CAS-123 grab retry"
+    public static string TitleFromBranch(string branch)
+    {
+        var last = branch.Contains('/') ? branch[(branch.LastIndexOf('/') + 1)..] : branch;
+        var m = IssueKey.Match(last);
+        string key = m.Success ? m.Groups[1].Value : "";
+        string rest = (m.Success ? m.Groups[2].Value : last).Replace('-', ' ').Replace('_', ' ').Trim();
+        if (rest.Length > 0 && key.Length == 0) rest = char.ToUpperInvariant(rest[0]) + rest[1..];
+        return (key + " " + rest).Trim();
+    }
+
+    // 받는 브랜치 기본값: feature/·bugfix/ 는 develop 이 있으면 develop (git-flow), 아니면 원격 기본 브랜치, main, master, develop
+    private static string PickTarget(string source, List<string> targets, string? remoteDefault)
+    {
+        bool flow = source.StartsWith("feature/") || source.StartsWith("bugfix/");
+        if (flow && targets.Contains("develop")) return "develop";
+        if (remoteDefault != null && targets.Contains(remoteDefault)) return remoteDefault;
+        foreach (var name in new[] { "main", "master", "develop" })
+            if (targets.Contains(name)) return name;
+        return targets[0];
+    }
+
+    public async Task CreatePullRequestAsync(string? branchName = null)
+    {
+        var host = _host;
+        var remote = _hostRemote;
+        if (host == null || remote == null || !host.SupportsPullRequests)
+        {
+            Main.ShowToast("PR 을 만들 곳이 없음", Remotes.Count == 0 ? "원격을 먼저 추가해야 함" : "원격 주소가 GitHub · Bitbucket · GitLab 이 아님");
+            return;
+        }
+        var branch = branchName ?? Status.Branch;
+        if (branch == null)
+        {
+            Main.ShowToast("브랜치 밖에서는 PR 을 만들 수 없음", "브랜치로 돌아간 뒤 해야 함");
+            return;
+        }
+        var found = Refs.FirstOrDefault(r => r.Kind == RefKind.LocalBranch && r.Name == branch);
+        if (found == null) return;
+        GitRef local = found;
+
+        // 원격에서의 이름: 같은 원격을 추적하면 그 이름, 아니면 같은 이름으로 올림
+        string remoteBranch = branch;
+        bool tracksHost = local.Upstream is { } up && !local.UpstreamGone && up.StartsWith(remote + "/");
+        if (tracksHost) remoteBranch = local.Upstream![(remote.Length + 1)..];
+        bool onRemote = Refs.Any(r => r.Kind == RefKind.RemoteBranch && r.Remote == remote && r.ShortName == remoteBranch);
+        var unpushed = await Repo.GetOutgoingAsync(branch, onRemote ? $"{remote}/{remoteBranch}" : null, 101);
+        bool needPush = !onRemote || unpushed.Count > 0;
+
+        var targets = Refs.Where(r => r.Kind == RefKind.RemoteBranch && r.Remote == remote && r.ShortName != remoteBranch)
+            .Select(r => r.ShortName).ToList();
+        if (targets.Count == 0)
+        {
+            Main.ShowToast("받을 브랜치가 없음", $"{remote} 에 다른 브랜치가 없음. 페치한 뒤 다시 해보면 됨", ToastKind.Info, "페치", () => _ = FetchAsync(remote));
+            return;
+        }
+        var remoteDefault = await Repo.GetRemoteDefaultBranchAsync(remote);
+        string target = PickTarget(branch, targets, remoteDefault);
+        targets = targets.OrderByDescending(t => t == remoteDefault).ThenByDescending(t => t is "main" or "master" or "develop")
+            .ThenBy(t => t, StringComparer.OrdinalIgnoreCase).ToList();
+
+        var commits = await Repo.GetCommitsBetweenAsync($"{remote}/{target}", "refs/heads/" + branch, 101);
+        string title = commits.Count == 1 ? commits[0].Subject : TitleFromBranch(branch);
+        string body = commits.Count == 1 ? await Repo.GetCommitBodyAsync(commits[0].Sha)
+            : string.Join("\n", commits.AsEnumerable().Reverse().Take(30).Select(c => "- " + c.Subject));
+
+        var cred = host.HasApi ? await FindCredentialAsync(host) : null;
+        string word = host.PullRequestWord;
+        string MakeText() => !host.HasApi ? (needPush ? "푸시하고 브라우저에서 만들기" : "브라우저에서 만들기") : needPush ? $"푸시하고 {word} 만들기" : $"{word} 만들기";
+
+        var sheet = new Sheet($"{word} 만들기")
+        {
+            Message = $"{host.Name} · {host.Owner}/{host.Repo}",
+            PrimaryText = MakeText(), Width = 580,
+            ExtraText = host.HasApi ? "브라우저에서 열기" : null,
+        };
+
+        // 보내는 브랜치 -> 받는 브랜치 (받는 쪽은 눌러서 바꿈)
+        var targetName = new TextBlock { Text = target, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        targetName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        var targetChip = Chip(targetName, "받는 브랜치", chevron: true);
+        var menu = new ContextMenu { PlacementTarget = targetChip, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        targetChip.ContextMenu = menu;
+        var sourceName = new TextBlock { Text = branch, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        sourceName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        sheet.Add(Route(Chip(sourceName, branch == remoteBranch ? "보내는 브랜치" : $"보내는 브랜치 · {remote}/{remoteBranch}"), targetChip), 8);
+
+        var pushNote = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap };
+        pushNote.SetResourceReference(TextBlock.ForegroundProperty, "ProgressTextBrush");
+        void UpdatePushNote()
+        {
+            pushNote.Text = !onRemote ? $"아직 {remote} 에 없는 브랜치. 만들 때 같이 푸시함"
+                : unpushed.Count > 0 ? $"올리지 않은 커밋 {unpushed.Count}개를 먼저 푸시함" : "";
+            pushNote.Visibility = pushNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        UpdatePushNote();
+        sheet.Add(pushNote, 14);
+
+        var titleBox = sheet.Field("제목", title);
+        bool titleEdited = false;
+        titleBox.TextChanged += (_, _) => titleEdited = true;
+        var bodyBox = sheet.Field("설명", body, "무엇을 왜 바꿨는지", multiline: true);
+
+        CheckBox? closeSource = null, draft = null;
+        if (host.Kind == HostKind.BitbucketCloud) closeSource = sheet.Check($"병합하면 {remoteBranch} 브랜치 지우기", AppSettings.Current.PrCloseSourceBranch);
+        if (host.Kind == HostKind.GitHub) draft = sheet.Check("초안(Draft)으로 만들기");
+
+        // 리뷰어 (Bitbucket: 저장소 기본 리뷰어를 웹에서 만들 때처럼 넣음)
+        var reviewersNote = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        reviewersNote.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
+        sheet.Add(reviewersNote, 12);
+        List<Reviewer> reviewers = new();
+
+        // 들어갈 커밋
+        var commitsHost = new StackPanel();
+        sheet.Add(commitsHost, 4);
+        void ShowCommits()
+        {
+            commitsHost.Children.Clear();
+            var caption = Caption(commits.Count == 0 ? $"{target} 에 없는 커밋이 없음 (보낼 내용이 없음)"
+                : commits.Count > 100 ? $"들어갈 커밋 100개 넘음" : $"들어갈 커밋 {commits.Count}개");
+            caption.Margin = new Thickness(0, 0, 0, 6);
+            commitsHost.Children.Add(caption);
+            if (commits.Count > 0) commitsHost.Children.Add(CommitList(commits.Take(100).ToList(), commits.Count, 150));
+        }
+        ShowCommits();
+
+        var auth = host.HasApi ? BuildAuth(sheet, host, visible: cred == null) : null;
+
+        async Task LoadReviewersAsync()
+        {
+            reviewers = new();
+            reviewersNote.Visibility = Visibility.Collapsed;
+            if (!host.IsBitbucket || Offline) return;
+            var c = cred ?? auth?.Read();
+            if (c == null) return;
+            try
+            {
+                var found = await new PullRequestClient(host, c).GetDefaultReviewersAsync(remoteBranch, target);
+                reviewers = found;
+                if (found.Count > 0)
+                {
+                    reviewersNote.Text = $"리뷰어 (저장소 기본값): {string.Join(", ", found.Select(r => r.DisplayName))}";
+                    reviewersNote.Visibility = Visibility.Visible;
+                }
+            }
+            catch
+            {
+                // 기본 리뷰어를 못 읽어도 PR 은 만들 수 있음 (서버가 기본 리뷰어 기능이 없는 버전 등)
+            }
+        }
+
+        async Task ChangeTargetAsync(string t)
+        {
+            target = t;
+            targetName.Text = t;
+            commits = await Repo.GetCommitsBetweenAsync($"{remote}/{target}", "refs/heads/" + branch, 101);
+            if (!titleEdited)
+            {
+                titleBox.Text = commits.Count == 1 ? commits[0].Subject : TitleFromBranch(branch);
+                titleEdited = false;
+            }
+            ShowCommits();
+            await LoadReviewersAsync();
+        }
+
+        targetChip.MouseLeftButtonUp += (_, _) =>
+        {
+            menu.Items.Clear();
+            foreach (var t in targets.Take(40))
+            {
+                var mi = new MenuItem { Header = t, IsCheckable = true, IsChecked = t == target };
+                var chosen = t;
+                mi.Click += async (_, _) => await ChangeTargetAsync(chosen);
+                menu.Items.Add(mi);
+            }
+            menu.IsOpen = true;
+        };
+
+        // 푸시가 필요하면 먼저 (추적 연결도 같이)
+        async Task<string?> EnsurePushedAsync()
+        {
+            if (!needPush) return null;
+            sheet.Progress($"{remote} 에 푸시 중…");
+            bool setUpstream = local.Upstream == null || local.UpstreamGone;
+            var r = await RunRemoteAsync("푸시", p => Repo.PushAsync(new PushOptions(remote, branch, remoteBranch, setUpstream), p));
+            await RefreshAsync(full: true);
+            if (!r.Ok)
+            {
+                return r.Message.Contains("[rejected]") || r.Message.Contains("non-fast-forward") || r.Message.Contains("fetch first")
+                    ? $"푸시가 거절됨: {remote}/{remoteBranch} 에 내 PC 에 없는 커밋이 있음. 풀 한 뒤 다시 해야 함"
+                    : "푸시 실패: " + Ui.Explain(r.Message);
+            }
+            needPush = false;
+            onRemote = true;
+            unpushed = new();
+            UpdatePushNote();
+            sheet.SetPrimaryText(MakeText());
+            return null;
+        }
+
+        string Body() => bodyBox.Text.Replace("\r\n", "\n").Trim();
+
+        PullRequestInfo? created = null;
+        sheet.OnExtra = async () =>
+        {
+            var error = await EnsurePushedAsync();
+            if (error != null) return error;
+            Ui.OpenUrl(host.NewPullRequestUrl(remoteBranch, target, titleBox.Text.Trim(), Body()));
+            return null;
+        };
+        sheet.OnConfirm = async () =>
+        {
+            var t = titleBox.Text.Trim();
+            if (t.Length == 0) return "제목을 써야 함";
+            if (target == remoteBranch) return "보내는 브랜치와 받는 브랜치가 같음";
+            if (commits.Count == 0) return $"{branch} 에 {target} 에 없는 커밋이 없음. 보낼 내용이 없음";
+
+            HostCredential? useCred = cred;
+            bool typed = auth != null && auth.Group.Visibility == Visibility.Visible;
+            if (typed)
+            {
+                useCred = auth!.Read();
+                if (useCred == null) return "토큰을 넣어야 함";
+                if (host.Kind == HostKind.BitbucketCloud && useCred.User.Length == 0) return "Atlassian 계정 이메일도 넣어야 함";
+            }
+
+            var pushError = await EnsurePushedAsync();
+            if (pushError != null) return pushError;
+
+            if (!host.HasApi)
+            {
+                Ui.OpenUrl(host.NewPullRequestUrl(remoteBranch, target, t, Body()));
+                return null;
+            }
+
+            sheet.Progress($"{word} 만드는 중…");
+            if (typed && reviewers.Count == 0 && host.IsBitbucket)
+            {
+                cred = useCred;
+                await LoadReviewersAsync();
+            }
+            try
+            {
+                created = await new PullRequestClient(host, useCred).CreateAsync(
+                    new NewPullRequest(t, Body(), remoteBranch, target, closeSource?.IsChecked == true, draft?.IsChecked == true, reviewers));
+                if (typed) CredentialStore.Save(host.CredentialKey, useCred!);
+                if (closeSource != null)
+                {
+                    AppSettings.Current.PrCloseSourceBranch = closeSource.IsChecked == true;
+                    AppSettings.Save();
+                }
+                return null;
+            }
+            catch (HostApiException ex) when (ex.IsAuth && auth != null)
+            {
+                auth.Group.Visibility = Visibility.Visible;
+                return ex.Message + (typed ? "" : "\n아래에 토큰을 넣고 다시 누르면 됨");
+            }
+            catch (HostApiException ex)
+            {
+                return ex.Message;
+            }
+        };
+
+        _prSheet = sheet;
+        var shown = Main.ShowSheetAsync(sheet);
+        _ = LoadReviewersAsync();
+        bool ok = await shown;
+        _prSheet = null;
+        if (!ok) return;
+        if (created != null)
+        {
+            Main.ShowToast($"{word} #{created.Number} 만듦", created.Title, ToastKind.Success, "열기", () => OpenPullRequest(created));
+            _ = LoadPullRequestsAsync(force: true);
+        }
+        else if (!host.HasApi) Main.ShowToast("브라우저에서 이어서 만들면 됨", $"{remoteBranch} → {target}", ToastKind.Info);
+    }
+
+    private Sheet? _prSheet;
+
+    // ===================== 푸시 (미리보기) =====================
+
+    // preview: 올라갈 커밋을 먼저 보여줌 (null = 설정값). 커밋 후 바로 푸시, 강제 푸시는 안 보여줌
+    public async Task PushAsync(bool force = false, bool? preview = null)
+    {
+        if (_remoteBusy > 0) return;
+        var s = Status;
+        if (s.Branch == null)
+        {
+            Main.ShowError("브랜치 밖에서는 푸시할 수 없음", "새 브랜치를 만든 뒤 푸시해야 함");
+            return;
+        }
+        if (s.IsUnborn)
+        {
+            Main.ShowToast("아직 커밋이 없음", "첫 커밋을 만든 뒤 푸시할 수 있음");
+            return;
+        }
+        if (Remotes.Count == 0)
+        {
+            if (!await AddRemoteAsync()) return;
+        }
+
+        string branch = Status.Branch!;
+        var options = await PreparePushAsync(branch, force, !force && (preview ?? AppSettings.Current.PushPreview));
+        if (options == null) return;
+
+        var r = await RunRemoteAsync(force ? "강제 푸시" : "푸시", p => Repo.PushAsync(options, p));
+        await RefreshAsync(full: true);
+        if (r.Ok)
+        {
+            bool nothing = r.Message.Contains("Everything up-to-date");
+            Main.ShowToast(nothing ? "올릴 커밋이 없음" : force ? "강제 푸시함" : "푸시함", nothing ? null : $"{options.Remote}/{options.RemoteBranch ?? options.LocalBranch}", ToastKind.Success);
+        }
+        else if (r.Message.Contains("[rejected]") || r.Message.Contains("non-fast-forward") || r.Message.Contains("fetch first"))
+            Main.ShowGitError("푸시 거절됨", r, "풀 하기", () => _ = PullAsync());
+        else Main.ShowGitError("푸시 실패", r);
+    }
+
+    private async Task<PushOptions?> PreparePushAsync(string branch, bool force, bool preview)
+    {
+        var local = Refs.FirstOrDefault(r => r.Kind == RefKind.LocalBranch && r.Name == branch);
+        if (local?.Upstream is { } up && !local.UpstreamGone)
+        {
+            var remote = Remotes.Select(r => r.Name).OrderByDescending(n => n.Length).FirstOrDefault(n => up.StartsWith(n + "/")) ?? DefaultRemote;
+            var options = new PushOptions(remote, branch, up.Length > remote.Length ? up[(remote.Length + 1)..] : branch, SetUpstream: false, ForceWithLease: force);
+            if (!preview) return options;
+
+            var commits = await Repo.GetOutgoingAsync(branch, up, 101);
+            if (commits.Count == 0)
+            {
+                Main.ShowToast("올릴 커밋이 없음", $"{up} 와 같음");
+                return null;
+            }
+            var sheet = new Sheet("푸시") { PrimaryText = "푸시", Width = 560 };
+            var upName = new TextBlock { Text = up, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+            upName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            var branchName = new TextBlock { Text = branch, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+            branchName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            sheet.Add(Route(Chip(branchName, "내 브랜치"), Chip(upName, Remotes.FirstOrDefault(r => r.Name == remote)?.PushUrl ?? "원격")), 16);
+            var caption = Caption(commits.Count > 100 ? "올라갈 커밋 100개 넘음" : $"올라갈 커밋 {commits.Count}개");
+            sheet.Add(caption, 6);
+            sheet.Add(CommitList(commits.Take(100).ToList(), commits.Count, 260), local.Behind > 0 ? 12 : 0);
+            if (local.Behind > 0)
+            {
+                var warn = sheet.Note($"{up} 에 아직 안 받은 커밋 {local.Behind}개가 있음. 푸시가 거절되면 먼저 풀 하면 됨", muted: false);
+                warn.SetResourceReference(TextBlock.ForegroundProperty, "ProgressTextBrush");
+            }
+            return await Main.ShowSheetAsync(sheet) ? options : null;
+        }
+
+        // 처음 올리기: 원격과 이름을 고르고 추적 연결 (올라갈 커밋도 같이 보여줌)
+        var first = new Sheet("처음 푸시")
+        {
+            Message = $"{branch} 브랜치를 원격에 올리고 연결함. 다음부터는 푸시만 누르면 됨",
+            PrimaryText = "푸시", Width = 560,
+        };
+        var choices = new List<(RadioButton Button, string Name)>();
+        if (Remotes.Count > 1)
+            foreach (var rm in Remotes)
+                choices.Add((first.Choice(rm.Name, rm.PushUrl, rm.Name == DefaultRemote, "remote"), rm.Name));
+        var name = first.Field("원격 브랜치 이름", branch);
+        var fresh = await Repo.GetOutgoingAsync(branch, null, 101);
+        if (fresh.Count > 0)
+        {
+            var caption = Caption(fresh.Count > 100 ? "원격에 없는 커밋 100개 넘음" : $"원격에 없는 커밋 {fresh.Count}개");
+            first.Add(caption, 6);
+            first.Add(CommitList(fresh.Take(100).ToList(), fresh.Count, 200), 0);
+        }
+        string? chosenRemote = null, chosenName = null;
+        first.OnConfirm = () =>
+        {
+            var n = name.Text.Trim();
+            if (n.Length == 0) return Task.FromResult<string?>("이름을 써야 함");
+            chosenRemote = choices.FirstOrDefault(c => c.Button.IsChecked == true).Name ?? DefaultRemote;
+            chosenName = n;
+            return Task.FromResult<string?>(null);
+        };
+        if (!await Main.ShowSheetAsync(first)) return null;
+        return new PushOptions(chosenRemote!, branch, chosenName, SetUpstream: true, ForceWithLease: force);
+    }
+
+    // ===================== 시트 안 조각 =====================
+
+    // 둥근 칸: 큰 글자(브랜치 이름) + 작은 설명
+    private static Border Chip(TextBlock name, string sub, bool chevron = false)
+    {
+        var subText = new TextBlock { Text = sub, FontSize = 11, Margin = new Thickness(0, 0, 0, 2), TextTrimming = TextTrimming.CharacterEllipsis };
+        subText.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var stack = new StackPanel();
+        stack.Children.Add(subText);
+        stack.Children.Add(name);
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(stack);
+        var chip = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 8, 12, 9), BorderThickness = new Thickness(1), Child = grid };
+        chip.SetResourceReference(Border.BackgroundProperty, "BgBrush");
+        chip.SetResourceReference(Border.BorderBrushProperty, "BgBrush");
+        if (chevron)
+        {
+            var arrow = new TextBlock { Text = "", FontSize = 10, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 3) };
+            arrow.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
+            arrow.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            Grid.SetColumn(arrow, 1);
+            grid.Children.Add(arrow);
+            chip.Cursor = Cursors.Hand;
+            chip.ToolTip = "눌러서 받는 브랜치 바꾸기";
+            chip.MouseEnter += (_, _) => chip.SetResourceReference(Border.BorderBrushProperty, "AccentLineBrush");
+            chip.MouseLeave += (_, _) => chip.SetResourceReference(Border.BorderBrushProperty, "BgBrush");
+        }
+        return chip;
+    }
+
+    // [보내는 쪽] → [받는 쪽]
+    private static Grid Route(FrameworkElement from, FrameworkElement to)
+    {
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.Children.Add(from);
+        var arrow = new TextBlock { Text = "", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 10, 0) };
+        arrow.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
+        arrow.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+        Grid.SetColumn(arrow, 1);
+        grid.Children.Add(arrow);
+        Grid.SetColumn(to, 2);
+        grid.Children.Add(to);
+        return grid;
+    }
+
+    private static TextBlock Caption(string text)
+    {
+        var t = new TextBlock { Text = text, FontSize = 12 };
+        t.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
+        return t;
+    }
+
+    // 커밋 목록 (해시 · 제목 · 누가/언제)
+    private static Border CommitList(IReadOnlyList<CommitInfo> commits, int total, double maxHeight)
+    {
+        var stack = new StackPanel();
+        foreach (var c in commits)
+        {
+            var row = new Grid { Height = 26, Background = Brushes.Transparent, ToolTip = $"{c.Subject}\n{c.Author} · {Ui.FullTime(c.Time)}\n{c.Sha}" };
+            ToolTipService.SetInitialShowDelay(row, 700);
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(64) });
+            row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var sha = new TextBlock { Text = c.ShortSha, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center };
+            sha.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont");
+            sha.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
+            var subject = new TextBlock { Text = c.Subject, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            subject.SetResourceReference(TextBlock.ForegroundProperty, c.IsMerge ? "MutedBrush" : "TextBrush");
+            var meta = new TextBlock { Text = $"{c.Author} · {Ui.When(c.Time)}", FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            meta.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            Grid.SetColumn(subject, 1);
+            Grid.SetColumn(meta, 2);
+            row.Children.Add(sha);
+            row.Children.Add(subject);
+            row.Children.Add(meta);
+            stack.Children.Add(row);
+        }
+        if (total > commits.Count)
+        {
+            var more = new TextBlock { Text = $"그 밖에 {total - commits.Count}개 더", FontSize = 11, Margin = new Thickness(64, 4, 0, 2) };
+            more.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            stack.Children.Add(more);
+        }
+        var scroll = new ScrollViewer { Content = stack, MaxHeight = maxHeight, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        var card = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 5, 12, 5), Child = scroll };
+        card.SetResourceReference(Border.BackgroundProperty, "BgBrush");
+        return card;
+    }
+
+    // ===================== 점검 모드용 =====================
+
+    public void SetPullRequestsForTest(List<PullRequestInfo> prs)
+    {
+        _prs = prs;
+        _prState = PrState.Loaded;
+        FillPullRequests();
+    }
+
+    public int PullRequestCountForTest => (PrList.ItemsSource as List<SideItem>)?.Count ?? 0;
+    public bool IsPrSheetOpenForTest => _prSheet != null && Main.IsSheetOpen;
+}

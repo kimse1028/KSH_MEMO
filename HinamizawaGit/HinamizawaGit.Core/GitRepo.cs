@@ -662,6 +662,65 @@ public sealed class GitRepo
     public Task<GitResult> DeleteRemoteBranchAsync(string remote, string branch, Action<string>? progress)
         => Write(new GitRunOptions { Progress = progress }, "push", "--progress", remote, "--delete", branch);
 
+    // 올라갈 커밋 (푸시 미리보기). 추적 브랜치가 있으면 그것과 비교, 없으면 어느 원격에도 없는 커밋
+    public async Task<List<CommitInfo>> GetOutgoingAsync(string branch, string? upstream, int max = 100)
+    {
+        var args = new List<string> { "log", "--topo-order", "-n", max.ToString(CultureInfo.InvariantCulture), LogFormat };
+        if (upstream != null) args.Add($"{upstream}..refs/heads/{branch}");
+        else args.AddRange(new[] { "refs/heads/" + branch, "--not", "--remotes" });
+        var r = await Read(args.ToArray());
+        return r.Ok ? ParseLog(r.Output) : new List<CommitInfo>();
+    }
+
+    // from 에 없고 to 에만 있는 커밋 (PR 에 들어갈 커밋: target..source)
+    public async Task<List<CommitInfo>> GetCommitsBetweenAsync(string from, string to, int max = 100)
+    {
+        var r = await Read("log", "--topo-order", "--no-merges", "-n", max.ToString(CultureInfo.InvariantCulture), LogFormat, $"{from}..{to}");
+        return r.Ok ? ParseLog(r.Output) : new List<CommitInfo>();
+    }
+
+    // 커밋 본문 (제목 줄 빼고)
+    public async Task<string> GetCommitBodyAsync(string sha)
+    {
+        var r = await Read("log", "-1", "--format=%b", sha);
+        return r.Ok ? r.Output.Trim() : "";
+    }
+
+    // 원격의 기본 브랜치 (origin/HEAD 가 가리키는 것). 클론할 때 정해짐
+    public async Task<string?> GetRemoteDefaultBranchAsync(string remote)
+    {
+        var r = await Read("symbolic-ref", "--quiet", $"refs/remotes/{remote}/HEAD");
+        var full = r.Output.Trim();
+        var prefix = $"refs/remotes/{remote}/";
+        return r.Ok && full.StartsWith(prefix) ? full[prefix.Length..] : null;
+    }
+
+    // git 이 기억하는 로그인 (Git Credential Manager, SourceTree 가 저장한 것). interactive=false 면 창을 안 띄움
+    public async Task<HostCredential?> GetCredentialAsync(RemoteHost host, bool interactive)
+    {
+        var input = new StringBuilder();
+        input.Append("protocol=").Append(host.Scheme).Append('\n');
+        input.Append("host=").Append(host.Host).Append('\n');
+        if (host.Kind != HostKind.GitHub) input.Append("path=").Append(host.ContextPath.TrimStart('/')).Append(host.ContextPath.Length > 0 ? "/" : "")
+            .Append(host.Kind == HostKind.BitbucketServer ? $"scm/{host.Owner.ToLowerInvariant()}/{host.Repo}.git" : $"{host.Owner}/{host.Repo}.git").Append('\n');
+        if (!string.IsNullOrEmpty(host.UserName)) input.Append("username=").Append(host.UserName).Append('\n');
+        input.Append('\n');
+        var r = await Git.RunAsync(Root, new[] { "credential", "fill" },
+            new GitRunOptions { Input = GitText.Utf8.GetBytes(input.ToString()), Quiet = true, NonInteractive = !interactive }).ConfigureAwait(false);
+        if (!r.Ok) return null;
+        string user = "", password = "";
+        foreach (var line in r.Output.Split('\n'))
+        {
+            var eq = line.IndexOf('=');
+            if (eq <= 0) continue;
+            var key = line[..eq];
+            var value = line[(eq + 1)..].TrimEnd('\r');
+            if (key == "username") user = value;
+            else if (key == "password") password = value;
+        }
+        return password.Length > 0 ? new HostCredential(user, password) : null;
+    }
+
     public Task<GitResult> AddRemoteAsync(string name, string url) => Write("remote", "add", name, url);
 
     public Task<GitResult> RemoveRemoteAsync(string name) => Write("remote", "remove", name);

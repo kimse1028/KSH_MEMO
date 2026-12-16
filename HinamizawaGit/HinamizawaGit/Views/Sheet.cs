@@ -21,9 +21,13 @@ public sealed class Sheet
     // 확인을 눌렀을 때. null 을 돌려주면 닫힘, 문구를 돌려주면 그 문구를 빨갛게 보여주고 안 닫힘
     public Func<Task<string?>>? OnConfirm { get; set; }
 
+    // 왼쪽 아래 보조 동작 (예: 브라우저에서 열기). null 을 돌려주면 시트를 취소로 닫음
+    public string? ExtraText { get; init; }
+    public Func<Task<string?>>? OnExtra { get; set; }
+
     private readonly StackPanel _body = new();
     private TextBlock? _error;
-    private Button? _primary, _cancel;
+    private Button? _primary, _cancel, _extra;
     private FrameworkElement? _firstInput;
 
     public Sheet(string title) => Title = title;
@@ -48,6 +52,40 @@ public sealed class Sheet
         _firstInput ??= box;
         return box;
     }
+
+    // 비밀 글자 칸 (토큰). Field 와 같은 모양
+    public PasswordBox Secret(string label, string hint = "")
+    {
+        AddLabel(label);
+        var box = new PasswordBox { BorderThickness = new Thickness(0), Background = Brushes.Transparent, FontSize = 13, Padding = new Thickness(2, 0, 0, 0), VerticalContentAlignment = VerticalAlignment.Center };
+        box.SetResourceReference(Control.ForegroundProperty, "TextBrush");
+        box.SetResourceReference(PasswordBox.CaretBrushProperty, "TextBrush");
+        box.SetResourceReference(PasswordBox.SelectionBrushProperty, "AccentBrush");
+        var hintText = new TextBlock { Text = hint, FontSize = 13, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+        hintText.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
+        box.PasswordChanged += (_, _) => hintText.Visibility = box.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var grid = new Grid();
+        grid.Children.Add(hintText);
+        grid.Children.Add(box);
+        var frame = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(10, 6, 10, 6), MinHeight = 32, Child = grid };
+        frame.SetResourceReference(Border.BackgroundProperty, "BgBrush");
+        frame.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        box.GotKeyboardFocus += (_, _) => frame.SetResourceReference(Border.BorderBrushProperty, "AccentLineBrush");
+        box.LostKeyboardFocus += (_, _) => frame.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        Add(frame, 12);
+        return box;
+    }
+
+    // 라벨 + 칸 묶음을 한꺼번에 숨기고 보이게 할 때: 이 안에 넣음
+    public StackPanel Group(bool visible = true)
+    {
+        var panel = new StackPanel { Visibility = visible ? Visibility.Visible : Visibility.Collapsed };
+        _body.Children.Add(panel);
+        return panel;
+    }
+
+    // 이후 Field/Check/Note 등이 들어갈 곳 (null = 본문)
+    public Panel? Into { get; set; }
 
     public CheckBox Check(string text, bool on = false)
     {
@@ -98,7 +136,7 @@ public sealed class Sheet
     public void Add(UIElement element, double gapAfter = 12)
     {
         if (element is FrameworkElement fe) fe.Margin = new Thickness(0, 0, 0, gapAfter);
-        _body.Children.Add(element);
+        (Into ?? _body).Children.Add(element);
     }
 
     private void AddLabel(string label)
@@ -106,14 +144,15 @@ public sealed class Sheet
         if (string.IsNullOrEmpty(label)) return;
         var t = new TextBlock { Text = label, FontSize = 12, Margin = new Thickness(0, 0, 0, 6) };
         t.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
-        _body.Children.Add(t);
+        (Into ?? _body).Children.Add(t);
     }
 
     public void Focus(FrameworkElement element) => _firstInput = element;
 
     // ---------- 그리기 ----------
 
-    internal FrameworkElement Build(Func<Task> confirm, Action cancel)
+    // maxBodyHeight: 창이 낮으면 본문만 스크롤 (제목과 버튼은 항상 보이게)
+    internal FrameworkElement Build(Func<Task> confirm, Action cancel, double maxBodyHeight = double.PositiveInfinity)
     {
         var stack = new StackPanel();
 
@@ -130,15 +169,37 @@ public sealed class Sheet
 
         if (_body.Children.Count > 0)
         {
-            _body.Margin = new Thickness(0, 18, 0, 0);
-            stack.Children.Add(_body);
+            var scroll = new ScrollViewer
+            {
+                Content = _body, MaxHeight = maxBodyHeight, Margin = new Thickness(0, 18, -10, 0), Padding = new Thickness(0, 0, 10, 0),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false,
+            };
+            stack.Children.Add(scroll);
         }
 
         _error = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
         _error.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
         stack.Children.Add(_error);
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var buttonRow = new Grid { Margin = new Thickness(0, 20, 0, 0) };
+        buttonRow.Children.Add(buttons);
+        if (ExtraText != null && OnExtra != null)
+        {
+            _extra = new Button { Content = ExtraText, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(-8, 0, 0, 0) };
+            _extra.SetResourceReference(FrameworkElement.StyleProperty, "TextButton");
+            _extra.Click += async (_, _) =>
+            {
+                SetBusy(true);
+                string? error;
+                try { error = await OnExtra(); }
+                catch (Exception ex) { error = ex.Message; }
+                SetBusy(false);
+                if (error == null) cancel();
+                else ShowError(error);
+            };
+            buttonRow.Children.Add(_extra);
+        }
         if (CancelText != null)
         {
             _cancel = new Button { Content = CancelText, MinWidth = 80 };
@@ -150,7 +211,7 @@ public sealed class Sheet
         _primary.SetResourceReference(FrameworkElement.StyleProperty, Danger ? "DangerButton" : "PrimaryButton");
         _primary.Click += async (_, _) => await confirm();
         buttons.Children.Add(_primary);
-        stack.Children.Add(buttons);
+        stack.Children.Add(buttonRow);
 
         var card = new Border
         {
@@ -170,9 +231,16 @@ public sealed class Sheet
                 tb.CaretIndex = tb.Text.Length;
                 if (!tb.AcceptsReturn) tb.SelectAll();
             }
+            else if (_firstInput is PasswordBox pb) pb.Focus();
             else _primary.Focus();
         };
         return card;
+    }
+
+    // 확인 버튼 글자를 나중에 바꿈 (상황에 따라 "푸시하고 PR 만들기" 등)
+    public void SetPrimaryText(string text)
+    {
+        if (_primary != null) _primary.Content = text;
     }
 
     internal bool IsMultilineFocused => Keyboard.FocusedElement is TextBox { AcceptsReturn: true };
@@ -184,6 +252,7 @@ public sealed class Sheet
     {
         if (_primary != null) _primary.IsEnabled = !busy;
         if (_cancel != null) _cancel.IsEnabled = !busy;
+        if (_extra != null) _extra.IsEnabled = !busy;
         _body.IsEnabled = !busy;
         if (_error == null) return;
         if (busy && text != null)
