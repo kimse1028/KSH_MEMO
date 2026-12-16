@@ -57,6 +57,7 @@ public partial class RepoView : UserControl, IDisposable
         FocusVisualStyle = null;
         Changes.Attach(this);
         History.Attach(this);
+        Review.Attach(this);
         RepoName.Text = repo.Name;
         RepoPath.Text = repo.Root;
         RepoPath.ToolTip = repo.Root;
@@ -155,6 +156,7 @@ public partial class RepoView : UserControl, IDisposable
         UpdateHeader();
         FillSidebar();
         FillPullRequests();
+        Review.RefsChanged();
         UpdateToolbar();
         UpdateBanner();
         if (full || !_loaded) _ = LoadPullRequestsAsync();
@@ -534,9 +536,14 @@ public partial class RepoView : UserControl, IDisposable
         foreach (var other in SideLists.Where(l => l != sender)) other.UnselectAll();
         _fillingSide = false;
 
-        // 누르면 히스토리에서 그 커밋으로 (PR 은 보내는 브랜치 끝 커밋)
+        // 누르면 히스토리에서 그 커밋으로. PR 은 PR 화면에서 (GitLab 처럼 앱에서 못 보면 보내는 브랜치 끝 커밋)
         if (item.Pr is { } pr)
         {
+            if (CanReview)
+            {
+                ShowPullRequest(pr);
+                return;
+            }
             var head = Refs.FirstOrDefault(r => r.Kind == RefKind.RemoteBranch && r.Remote == HostRemote && r.ShortName == pr.Source)
                        ?? Refs.FirstOrDefault(r => r.Kind == RefKind.LocalBranch && r.Name == pr.Source);
             if (head != null)
@@ -721,17 +728,26 @@ public partial class RepoView : UserControl, IDisposable
 
     private void ViewTab_Checked(object sender, RoutedEventArgs e)
     {
-        if (Changes == null || History == null) return;
-        bool changes = ChangesTab.IsChecked == true;
-        Changes.Visibility = changes ? Visibility.Visible : Visibility.Collapsed;
-        History.Visibility = changes ? Visibility.Collapsed : Visibility.Visible;
+        if (Changes == null || History == null || Review == null) return;
+        Changes.Visibility = ChangesTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        History.Visibility = HistoryTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        Review.Visibility = PrTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        if (PrTab.IsChecked == true) _ = LoadPullRequestsAsync();
     }
 
     public void ShowChanges() => ChangesTab.IsChecked = true;
 
     public void ShowHistory() => HistoryTab.IsChecked = true;
 
+    // PR 화면 (원격이 GitHub / Bitbucket 일 때만)
+    public void ShowReview()
+    {
+        if (CanReview) PrTab.IsChecked = true;
+    }
+
     public bool IsHistoryShown => HistoryTab.IsChecked == true;
+
+    public bool IsReviewShown => PrTab.IsChecked == true;
 
     public void FocusMain() => Keyboard.Focus(this);
 
@@ -744,7 +760,13 @@ public partial class RepoView : UserControl, IDisposable
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         if (ctrl && !shift && (key == Key.D1 || key == Key.NumPad1)) { ShowChanges(); return true; }
         if (ctrl && !shift && (key == Key.D2 || key == Key.NumPad2)) { ShowHistory(); return true; }
-        if (key == Key.F5) { _ = RefreshAsync(full: true); return true; }
+        if (ctrl && !shift && (key == Key.D3 || key == Key.NumPad3) && CanReview) { ShowReview(); return true; }
+        if (key == Key.F5)
+        {
+            _ = RefreshAsync(full: true);
+            if (IsReviewShown) _ = Review.ReloadAllAsync();
+            return true;
+        }
         bool alt = Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
         if (ctrl && alt && key == Key.P) { _ = CreatePullRequestAsync(); return true; }
         if (ctrl && shift && key == Key.P) { _ = PushAsync(); return true; }

@@ -185,6 +185,101 @@ public static class Snapshot
             w.CancelSheetForTest();
             await prTask;
             if (RepoView.TitleFromBranch("feature/CAS-12-spc-upload") != "CAS-12 spc upload") throw new InvalidOperationException("브랜치 이름으로 만든 PR 제목이 다름");
+
+            // ---------- PR 화면: 대화 / 답글 / 승인 / 파일 / 병합 시트 (가짜 Bitbucket 서버, 인터넷 안 씀) ----------
+            // 다른 사람 PC 에서 PR 브랜치 둘을 만들어 bitbucket/* 로 가져옴: #14 는 깨끗, #13 은 main 과 충돌
+            await Git(other, "fetch", "-q", "origin");
+            await Git(other, "switch", "-q", "-c", "feature/CAS-11-grab-timeout", "origin/main");
+            Write(other, "src/Inspection/Grabber.cs", "namespace Inspection;\n\npublic sealed class Grabber\n{\n    public int Retry { get; set; } = 3;\n    public int RetryDelayMs { get; set; } = 200;\n    public int TimeoutMs { get; set; } = 3000;\n}\n");
+            await CommitAt(other, "그랩 타임아웃 설정 추가", DateTime.Now.AddHours(-5));
+            Write(other, "docs/그랩.md", "# 그랩\n\n- 타임아웃 기본 3초\n- 다시 시도 2번\n");
+            await CommitAt(other, "그랩 타임아웃 문서", DateTime.Now.AddHours(-4));
+            await Git(other, "switch", "-q", "-c", "fix/plc-time", "origin/main");
+            Write(other, "src/Inspection/Plc.cs", "namespace Inspection;\n\npublic static class Plc\n{\n    public static string Time => System.DateTime.Now.ToString(\"HH:mm:ss\");\n}\n");
+            await CommitAt(other, "PLC 시간 밀리초 빼기", DateTime.Now.AddHours(-26));
+            await Git(other, "switch", "-q", "-c", "snap-main", "origin/main");
+            Write(other, "src/Inspection/Plc.cs", "namespace Inspection;\n\npublic static class Plc\n{\n    public static string Time => System.DateTime.Now.ToString(\"yyyy-MM-dd HH:mm:ss.fff\");\n}\n");
+            await CommitAt(other, "PLC 시간에 날짜 넣기", DateTime.Now.AddHours(-20));
+            await Git(other, "switch", "-q", "main");
+            await Git(repoDir, "fetch", "-q", other, "+feature/CAS-11-grab-timeout:refs/remotes/bitbucket/feature/CAS-11-grab-timeout",
+                "+fix/plc-time:refs/remotes/bitbucket/fix/plc-time", "+snap-main:refs/remotes/bitbucket/main");
+            async Task<string> Head(string rev) => (await App.Git!.RunAsync(repoDir, "rev-parse", rev)).Output.Trim();
+            var fake = new SnapshotFakeBitbucket((await Head("refs/remotes/bitbucket/feature/CAS-11-grab-timeout"))[..12],
+                (await Head("refs/remotes/bitbucket/fix/plc-time"))[..12]);
+            RepoView.HttpForTest = fake;
+            await view.RefreshAsync(full: true);
+            view.SelectSidebarPrForTest(14);   // 사이드바에서 PR 을 누르면 PR 화면에서 열림
+            await Settle();
+            var review = view.ReviewForTest;
+            if (!view.IsReviewShown) throw new InvalidOperationException("사이드바 PR 을 눌러도 PR 화면으로 안 감");
+            await review.SelectForTest(14);
+            await Settle();
+            if (review.ListCountForTest != 2) throw new InvalidOperationException($"PR 화면 목록 수가 다름: {review.ListCountForTest}");
+            if (review.ReviewForTest == null) throw new InvalidOperationException("PR 상세를 못 읽음: " + string.Join(" / ", fake.Calls.Select(c => c.Method + " " + c.Url)));
+            if (review.CommentCountForTest != 4) throw new InvalidOperationException($"댓글 수가 다름: {review.CommentCountForTest}");
+            if (review.CommitCountForTest != 2 || review.FileCountForTest != 2)
+                throw new InvalidOperationException($"PR 커밋/파일 수가 다름: {review.CommitCountForTest}/{review.FileCountForTest}");
+            if (review.MergeCheckForTest?.Clean != true || !review.PillsForTest.Contains("충돌 없음"))
+                throw new InvalidOperationException("충돌 없는 PR 인데 충돌 없음 표시가 없음: " + string.Join(", ", review.PillsForTest));
+            if (review.ReviewForTest.Detail.MergeOptions.Count != 6) throw new InvalidOperationException("병합 방식 6개를 못 읽음");
+            Save(w, dir, "10c-pr-talk.png");
+
+            // 줄 댓글에 답글 -> 서버에 parent 로 감 -> 다시 읽으면 하나 늘어남
+            review.ReplyToForTest(review.ReviewForTest.Comments.First(c => c.Id == "103"));
+            review.SetCommentForTest("상수로 빼서 다시 올렸음");
+            await Settle();
+            Save(w, dir, "10d-pr-reply.png");
+            if (!await review.SendAsync()) throw new InvalidOperationException("답글을 못 보냄");
+            await Settle();
+            var posted = fake.Calls.LastOrDefault(c => c.Method == "POST" && c.Url.EndsWith("/pullrequests/14/comments"));
+            if (posted.Body == null || !posted.Body.Contains("\"parent\":{\"id\":103}")) throw new InvalidOperationException($"답글이 아니라 새 댓글로 감: {posted.Body}");
+            if (review.CommentCountForTest != 5) throw new InvalidOperationException($"답글 단 뒤 댓글 수가 다름: {review.CommentCountForTest}");
+
+            // 승인
+            await review.ToggleApprovalAsync();
+            await Settle();
+            if (review.ApproveTextForTest != "승인함" || review.ReviewForTest?.Detail.ApprovedByMe != true) throw new InvalidOperationException("승인했는데 승인함으로 안 바뀜");
+
+            // 파일 + diff
+            review.ShowTabForTest("files");
+            await Settle();
+            if (review.DiffViewForTest.RowCount < 3) throw new InvalidOperationException($"PR 파일 diff 가 비어 있음: {review.DiffViewForTest.RowCount}");
+            Save(w, dir, "10e-pr-files.png");
+            review.ShowTabForTest("talk");
+
+            // 병합 시트: 서버에서 켠 방식 6개 + 설명 + 그림 -> 스쿼시 고르고 병합
+            var mergeTask = review.MergeAsync();
+            await Settle();
+            if (!view.IsMergeSheetOpenForTest) throw new InvalidOperationException("병합 시트가 안 뜸");
+            Save(w, dir, "10f-pr-merge.png");
+            view.ToggleMergeGuideForTest();
+            await Settle();
+            Save(w, dir, "10f2-pr-merge-guide.png");
+            view.ToggleMergeGuideForTest();
+            view.ChooseMergeForTest(MergeKind.Squash);
+            w.ScrollSheetToEndForTest();
+            await Settle();
+            Save(w, dir, "10g-pr-merge-squash.png");
+            await w.ConfirmSheetForTest();
+            await mergeTask;
+            await Settle();
+            var merged = fake.Calls.LastOrDefault(c => c.Method == "POST" && c.Url.EndsWith("/pullrequests/14/merge"));
+            if (merged.Body == null || !merged.Body.Contains("\"merge_strategy\":\"squash\"")) throw new InvalidOperationException($"스쿼시로 병합 요청을 안 보냄: {merged.Body}");
+            if (review.ListCountForTest != 1) throw new InvalidOperationException("병합한 PR 이 목록에 남음");
+            if (!review.PillsForTest.Contains("병합됨")) throw new InvalidOperationException("병합한 PR 에 병합됨 표시가 없음: " + string.Join(", ", review.PillsForTest));
+            if (!w.ToastTitlesForTest.Any(t => t.Contains("#14 병합함"))) throw new InvalidOperationException("병합 알림이 안 뜸");
+
+            // 충돌 나는 PR: 내 PC 에서 미리 합쳐 보고 충돌 파일을 알려줌
+            await review.SelectForTest(13);
+            await Settle();
+            if (review.MergeCheckForTest is not { Clean: false } c13 || !c13.Conflicts.Contains("src/Inspection/Plc.cs"))
+                throw new InvalidOperationException("충돌 나는 PR 인데 충돌을 못 찾음");
+            var conflictMerge = review.MergeAsync();
+            await Settle();
+            Save(w, dir, "10h-pr-conflict.png");
+            w.CancelSheetForTest();
+            await conflictMerge;
+            RepoView.HttpForTest = null;
             await Git(repoDir, "remote", "remove", "bitbucket");
             await Git(repoDir, "branch", "-D", "feature/CAS-12-spc-upload");
             await view.RefreshAsync(full: true);

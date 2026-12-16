@@ -255,7 +255,7 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <!-- ===== 툴바: [변경사항 | 히스토리] ........ 페치 풀 푸시 | 브랜치 스태시 ⋯ ===== -->
+                <!-- ===== 툴바: [변경사항 | 히스토리 | PR] ........ 페치 풀 푸시 | 브랜치 스태시 ⋯ ===== -->
                 <Grid Grid.Row="0" Height="50" Margin="12,0,12,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -276,6 +276,14 @@
                             <RadioButton x:Name="HistoryTab" Style="{StaticResource Segment}" GroupName="View"
                                          Checked="ViewTab_Checked" ToolTip="Ctrl+2">
                                 <TextBlock Text="히스토리"/>
+                            </RadioButton>
+                            <RadioButton x:Name="PrTab" Style="{StaticResource Segment}" GroupName="View" Visibility="Collapsed"
+                                         Checked="ViewTab_Checked" ToolTip="열린 PR 보기, 댓글, 승인, 병합 · Ctrl+3">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="PrTabText" Text="PR"/>
+                                    <TextBlock x:Name="PrTabCount" Margin="6,0,0,0" Foreground="{DynamicResource MutedBrush}"
+                                               FontWeight="SemiBold"/>
+                                </StackPanel>
                             </RadioButton>
                         </StackPanel>
                     </Border>
@@ -377,6 +385,7 @@
                 <Grid Grid.Row="2">
                     <v:ChangesView x:Name="Changes"/>
                     <v:HistoryView x:Name="History" Visibility="Collapsed"/>
+                    <v:PullRequestView x:Name="Review" Visibility="Collapsed"/>
                 </Grid>
             </Grid>
         </Border>

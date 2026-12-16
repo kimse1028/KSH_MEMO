@@ -12,6 +12,12 @@ public sealed record PushOptions(string Remote, string LocalBranch, string? Remo
 
 public sealed record PullOptions(string? Remote, string? Branch, bool Rebase, bool AutoStash);
 
+// PR 병합 미리 보기 결과. Conflicts 가 비면 깨끗하게 합쳐짐
+public sealed record MergeCheck(IReadOnlyList<string> Conflicts)
+{
+    public bool Clean => Conflicts.Count == 0;
+}
+
 // 자동 페치 결과. Changed = 원격 브랜치가 바뀜, NeedsLogin = 로그인/SSH 키 문제로 실패 (사용자가 한 번 직접 해야 함)
 public sealed record BackgroundFetchResult(GitResult Result, bool Changed, bool NeedsLogin)
 {
@@ -713,6 +719,32 @@ public sealed class GitRepo
     {
         var r = await Read("log", "--topo-order", "--no-merges", "-n", max.ToString(CultureInfo.InvariantCulture), LogFormat, $"{from}..{to}");
         return r.Ok ? ParseLog(r.Output) : new List<CommitInfo>();
+    }
+
+    // PR 병합 미리 보기: 대상에 합치면 충돌 나는 파일 (작업 폴더·인덱스는 안 건드림, git 2.38+ merge-tree).
+    // git 이 오래돼서 못 하거나 브랜치가 없으면 null
+    public async Task<MergeCheck?> CheckMergeAsync(string target, string source)
+    {
+        var r = await Read(new GitRunOptions { Quiet = true, OkExitCodes = new[] { 1 } },
+            "merge-tree", "--write-tree", "--name-only", "--no-messages", target, source).ConfigureAwait(false);
+        if (!r.Ok) return null;
+        var lines = r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length == 0) return null;
+        return new MergeCheck(lines.Skip(1).Distinct().ToList());
+    }
+
+    // 두 브랜치가 갈라진 커밋 (PR 의 파일 변경 = 이것부터 보내는 브랜치 끝까지)
+    public async Task<string?> GetMergeBaseAsync(string a, string b)
+    {
+        var r = await Read("merge-base", a, b).ConfigureAwait(false);
+        return r.Ok && r.Output.Trim() is { Length: > 0 } sha ? sha : null;
+    }
+
+    // 이름(브랜치, origin/x)을 커밋 해시로. 없으면 null
+    public async Task<string?> ResolveCommitAsync(string rev)
+    {
+        var r = await Read("rev-parse", "--verify", "--quiet", rev + "^{commit}").ConfigureAwait(false);
+        return r.Ok && r.Output.Trim() is { Length: > 0 } sha ? sha : null;
     }
 
     // 커밋 본문 (제목 줄 빼고)
