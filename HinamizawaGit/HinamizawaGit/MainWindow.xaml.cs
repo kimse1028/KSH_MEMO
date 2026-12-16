@@ -77,6 +77,14 @@ public partial class MainWindow : Window
                && top < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 60;
     }
 
+    private readonly TaskCompletionSource _firstFrame = new();
+
+    protected override void OnContentRendered(EventArgs e)
+    {
+        base.OnContentRendered(e);
+        _firstFrame.TrySetResult();
+    }
+
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
         Window_StateChanged(this, EventArgs.Empty);
@@ -86,21 +94,48 @@ public partial class MainWindow : Window
             return;
         }
 
-        var s = AppSettings.Current;
-        var paths = s.OpenTabs.Where(Directory.Exists).ToList();
-        if (App.StartPath != null && !paths.Contains(App.StartPath, StringComparer.OrdinalIgnoreCase)) paths.Add(App.StartPath);
-        foreach (var p in paths) await OpenRepoAsync(p, activate: false, remember: false);
-        if (_tabs.Count > 0)
+        // 시작 화면이 먼저 그려진 뒤에 저장소를 엶 (무거운 화면을 만드느라 첫 장면이 늦어지지 않게)
+        await _firstFrame.Task;
+        // 무슨 일이 있어도 15초 뒤엔 본문을 보여줌 (네트워크 드라이브가 멈춰도 창이 시작 화면에 갇히지 않게)
+        var safety = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        safety.Tick += (_, _) => { safety.Stop(); _ = FinishStartupAsync(); };
+        safety.Start();
+        try
         {
-            var start = App.StartPath != null
-                ? _tabs.FirstOrDefault(t => string.Equals(t.Repo.Root, Path.GetFullPath(App.StartPath), StringComparison.OrdinalIgnoreCase))
-                : null;
-            Activate(start ?? _tabs[Math.Clamp(s.ActiveTab, 0, _tabs.Count - 1)]);
+            var s = AppSettings.Current;
+            var paths = s.OpenTabs.Where(Directory.Exists).ToList();
+            if (App.StartPath != null && !paths.Contains(App.StartPath, StringComparer.OrdinalIgnoreCase)) paths.Add(App.StartPath);
+            foreach (var p in paths)
+            {
+                Cover.SetStatus($"{Path.GetFileName(p.TrimEnd('\\', '/'))} 여는 중");
+                await OpenRepoAsync(p, activate: false, remember: false);
+            }
+            if (_tabs.Count > 0)
+            {
+                var start = App.StartPath != null
+                    ? _tabs.FirstOrDefault(t => string.Equals(t.Repo.Root, Path.GetFullPath(App.StartPath), StringComparison.OrdinalIgnoreCase))
+                    : null;
+                Activate(start ?? _tabs[Math.Clamp(s.ActiveTab, 0, _tabs.Count - 1)]);
+            }
+            else ShowWelcome();
         }
-        else ShowWelcome();
-        Splash.Close();   // 저장소 탭까지 열림 -> 시작 화면 닫기
+        finally
+        {
+            safety.Stop();
+            // 원래(v0.6.0): Splash.Close() - 따로 뜬 창을 닫음 (큰 창이 먼저 뜬 뒤에 닫혀서 두 창이 겹쳐 보였음)
+            await FinishStartupAsync();
+        }
         StartAutoFetch();
     }
+
+    // 시작 화면 -> 본문 (저장소 화면이 살짝 커지며 나타나고 탭 줄도 같이)
+    public Task FinishStartupAsync()
+    {
+        UpdateLayout();
+        return Cover.FinishAsync(TabHost, TabArea);
+    }
+
+    public bool IsStartupCoverVisible => Cover.Visibility == Visibility.Visible;
 
     // ===================== 자동 페치 =====================
     // 1분마다 탭마다 "때가 됐나" 물어봄 (간격은 설정, 기본 10분). 처음은 켜고 15초 뒤 (켜자마자 네트워크를 쓰지 않게)

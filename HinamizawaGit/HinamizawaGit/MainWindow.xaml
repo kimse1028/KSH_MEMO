@@ -52,7 +52,7 @@
             </StackPanel>
 
             <!-- 탭 (MainWindow.xaml.cs BuildTabs) -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+            <StackPanel x:Name="TabArea" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0" Opacity="0">
                 <StackPanel x:Name="TabStrip" Orientation="Horizontal"/>
                 <Button x:Name="NewTabButton" Style="{StaticResource IconButton}" Content="&#xE710;" FontSize="11"
                         Margin="4,0,0,0" ToolTip="저장소 열기 (Ctrl+T)" Click="NewTab_Click"
@@ -78,6 +78,9 @@
         <Grid x:Name="TabHost" Grid.Row="1">
             <v:WelcomeView x:Name="Welcome"/>
         </Grid>
+
+        <!-- ===== 시작 화면 (v0.6.1): 저장소 탭까지 열리면 흐려지며 본문이 나타남. 원래(v0.6.0): 따로 뜨는 작은 창 ===== -->
+        <v:StartupCover x:Name="Cover" Grid.Row="1" Grid.RowSpan="2"/>
 
         <!-- ===== 아래: git 명령 기록 (Ctrl+L) ===== -->
         <v:LogPanel x:Name="LogView" Grid.Row="2" Visibility="Collapsed" Height="200"/>
