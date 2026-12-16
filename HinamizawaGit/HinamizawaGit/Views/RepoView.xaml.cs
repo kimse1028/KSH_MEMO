@@ -58,6 +58,7 @@ public partial class RepoView : UserControl, IDisposable
         Changes.Attach(this);
         History.Attach(this);
         Review.Attach(this);
+        Merge.Attach(this);
         RepoName.Text = repo.Name;
         RepoPath.Text = repo.Root;
         RepoPath.ToolTip = repo.Root;
@@ -219,8 +220,9 @@ public partial class RepoView : UserControl, IDisposable
         if (Status.Conflicted.Count > 0 && (r.Message.Contains("CONFLICT") || r.Output.Contains("CONFLICT") || Status.State != RepoState.Clean))
         {
             ShowChanges();
-            Main.ShowToast($"충돌 {Status.Conflicted.Count}개", "양쪽에서 같은 곳을 고쳤음. 파일마다 정리하고 위의 '이어가기'를 누르면 됨",
-                ToastKind.Error, fullText: $"$ {r.CommandLine}\n\n{r.Output}\n{r.Message}".Trim());
+            // 원래: 안내만 ("파일마다 정리하고 위의 '이어가기'를 누르면 됨") -> 바로 3단 화면으로 가는 [충돌 풀기]
+            Main.ShowToast($"충돌 {Status.Conflicted.Count}개", "양쪽에서 같은 곳을 고쳤음. 충돌을 다 풀면 위에서 이어가면 됨",   // 원래: "...충돌을 풀고 위의 '이어가기'를 누르면 됨"
+                ToastKind.Error, "충돌 풀기", () => _ = OpenMergeAsync(), fullText: $"$ {r.CommandLine}\n\n{r.Output}\n{r.Message}".Trim());
             return;
         }
         Main.ShowGitError($"{title} 실패", r);
@@ -367,32 +369,38 @@ public partial class RepoView : UserControl, IDisposable
         BannerIcon.SetResourceReference(TextBlock.ForegroundProperty, conflicts > 0 ? "DangerBrush" : "AccentBrush");
         BannerIcon.Text = conflicts > 0 ? "" : "";
 
+        // 주 버튼: 충돌이 남았으면 [충돌 풀기], 다 풀면 [이어가기] (원래: 충돌 중엔 [이어가기]를 흐리게만 함)
+        void Next(string continueText)
+        {
+            if (conflicts > 0) Add("충돌 풀기", "PrimaryButton", () => OpenMergeAsync());
+            else Add(continueText, "PrimaryButton", () => ContinueAsync());
+        }
         switch (s.State)
         {
             case RepoState.Merging:
                 BannerTitle.Text = "병합 중";
                 BannerText.Text = remain;
                 Add("병합 그만두기", "SecondaryButton", () => AbortAsync());
-                Add("이어가기 (병합 커밋)", "PrimaryButton", () => ContinueAsync()).IsEnabled = conflicts == 0;
+                Next("이어가기 (병합 커밋)");
                 break;
             case RepoState.Rebasing:
                 BannerTitle.Text = s.RebaseBranch != null ? $"리베이스 중 · {s.RebaseBranch}" : "리베이스 중";
                 BannerText.Text = remain;
                 Add("이 커밋 건너뛰기", "SecondaryButton", () => RunAsync("건너뛰기", () => Repo.SkipRebaseCommitAsync()));
                 Add("리베이스 그만두기", "SecondaryButton", () => AbortAsync());
-                Add("이어가기", "PrimaryButton", () => ContinueAsync()).IsEnabled = conflicts == 0;
+                Next("이어가기");
                 break;
             case RepoState.CherryPicking:
                 BannerTitle.Text = "체리픽 중";
                 BannerText.Text = remain;
                 Add("그만두기", "SecondaryButton", () => AbortAsync());
-                Add("이어가기", "PrimaryButton", () => ContinueAsync()).IsEnabled = conflicts == 0;
+                Next("이어가기");
                 break;
             case RepoState.Reverting:
                 BannerTitle.Text = "되돌리기(revert) 중";
                 BannerText.Text = remain;
                 Add("그만두기", "SecondaryButton", () => AbortAsync());
-                Add("이어가기", "PrimaryButton", () => ContinueAsync()).IsEnabled = conflicts == 0;
+                Next("이어가기");
                 break;
             default:
                 if (s.IsDetached)
@@ -406,6 +414,13 @@ public partial class RepoView : UserControl, IDisposable
                     var back = Refs.Where(r => r.Kind == RefKind.LocalBranch).OrderByDescending(r => r.Name is "main" or "master").FirstOrDefault();
                     if (back != null) Add($"{back.Name} 로 돌아가기", "PrimaryButton", () => CheckoutAsync(back.Name));
                 }
+                else if (conflicts > 0)
+                {
+                    // 스태시 꺼내기 등에서 난 충돌 (진행 중인 작업 없음)
+                    BannerTitle.Text = $"충돌 {conflicts}개";
+                    BannerText.Text = "꺼낸 변경이 지금 파일과 겹침. 풀고 나면 해결됨으로 표시됨";
+                    Add("충돌 풀기", "PrimaryButton", () => OpenMergeAsync());
+                }
                 else
                 {
                     Banner.Visibility = Visibility.Collapsed;
@@ -416,14 +431,45 @@ public partial class RepoView : UserControl, IDisposable
         Banner.Visibility = Visibility.Visible;
     }
 
+    public Task ContinueOperationAsync() => ContinueAsync();
+
     private async Task ContinueAsync()
     {
         var state = Status.State;
         if (await RunAsync("이어가기", () => Repo.ContinueAsync(state)))
         {
             var done = state switch { RepoState.Merging => "병합 끝", RepoState.Rebasing => Status.State == RepoState.Clean ? "리베이스 끝" : null, _ => "끝남" };
-            if (done != null) Main.ShowToast(done, null, ToastKind.Success);
+            if (done == null) return;
+            // 원격보다 앞섰으면 바로 푸시할 수 있게 (PR 브랜치면 PR 에 반영된다고 알려줌)
+            var pr = Status.Branch is { } b ? _prs.FirstOrDefault(p => p.Source == b) : null;
+            if (Status.Ahead > 0 && Status.HasUpstream && state != RepoState.Rebasing)
+                Main.ShowToast(done, pr != null ? $"푸시하면 #{pr.Number} PR 에 반영됨" : "푸시하면 원격에도 올라감", ToastKind.Success, "푸시", () => _ = PushAsync());
+            else Main.ShowToast(done, null, ToastKind.Success);
         }
+    }
+
+    // ===================== 충돌 풀기 =====================
+
+    // 3단 화면으로. file 이 없으면 첫 충돌 파일. 지운 파일 충돌이면 변경사항에서 한쪽 고르기
+    public async Task OpenMergeAsync(FileChange? file = null)
+    {
+        file ??= Status.Conflicted.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).FirstOrDefault(MergeView.CanOpen)
+                 ?? Status.Conflicted.FirstOrDefault();
+        if (file == null) return;
+        if (!MergeView.CanOpen(file))
+        {
+            ShowConflict(file);
+            return;
+        }
+        Main.DismissToasts(t => t.StartsWith("충돌 "));   // 충돌 알림은 3단 화면을 가리기만 함
+        await Merge.OpenAsync(file);
+    }
+
+    // 변경사항 화면에서 이 충돌 파일을 고름 (요약 카드가 보임)
+    public void ShowConflict(FileChange file)
+    {
+        ShowChanges();
+        Changes.SelectConflict(file.Path);
     }
 
     private async Task AbortAsync()
@@ -755,6 +801,7 @@ public partial class RepoView : UserControl, IDisposable
 
     public bool HandleKey(KeyEventArgs e)
     {
+        if (Merge.IsOpen) return Merge.HandleKey(e);   // 충돌 풀기 화면이 떠 있으면 그 화면 키만
         var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
@@ -1438,4 +1485,6 @@ public partial class RepoView : UserControl, IDisposable
     public string BranchNameForTest => BranchName.Text;
     public Task<bool> MergeForTest(string reference) => RunAsync("병합", () => Repo.MergeAsync(reference, MergeMode.Default));
     public Task AbortForTest() => RunAsync("그만두기", () => Repo.AbortAsync(Status.State));
+    public MergeView MergeViewForTest => Merge;
+    public string BannerPrimaryForTest => BannerButtons.Children.OfType<Button>().LastOrDefault()?.Content as string ?? "";
 }

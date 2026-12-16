@@ -26,6 +26,9 @@ public partial class ChangesView : UserControl
     private ListBox? _focusList;          // 마지막으로 누른 목록 (diff 는 여기서 고른 파일)
     private string? _amendLoaded;         // "마지막 커밋 고치기"로 불러온 메시지 (끄면 다시 비우려고)
     private bool _updating;
+    private ConflictSides? _sides;        // 충돌 양쪽 이름 (병합/리베이스마다 다름)
+    private bool _raw;                    // 충돌 파일을 요약 카드 말고 <<<<<<< 표시 그대로 봄
+    private string? _cardKey;             // 지금 그려 둔 요약 카드 (새로 읽기마다 다시 안 그리게)
 
     public ChangesView()
     {
@@ -63,6 +66,17 @@ public partial class ChangesView : UserControl
         CleanState.Visibility = s.IsClean ? Visibility.Visible : Visibility.Collapsed;
         CleanSub.Text = s.IsUnborn ? "아직 커밋이 없음. 파일을 만들면 여기 보임" : "작업 폴더가 마지막 커밋과 같음";
 
+        if (s.Conflicted.Count > 0)
+        {
+            try { _sides = await Repo.GetConflictSidesAsync(s); }
+            catch { _sides = null; }
+        }
+        else
+        {
+            _sides = null;
+            _cardKey = null;
+        }
+
         if (s.State == RepoState.Merging && SummaryBox.Text.Length == 0 && DescriptionBox.Text.Length == 0)
         {
             var msg = Repo.ReadMergeMessage();
@@ -98,9 +112,16 @@ public partial class ChangesView : UserControl
         var row = FocusedRow;
         if (row == null)
         {
+            HideCard();
             Diff.Clear(Status.IsClean ? "바뀐 파일이 없음" : "파일을 고르면 바뀐 내용이 보임");
             return;
         }
+        if (row.Change.Kind == ChangeKind.Conflicted && !_raw)
+        {
+            await ShowCardAsync(row.Change);
+            return;
+        }
+        HideCard();
         try
         {
             var diff = await Repo.GetWorkingDiffAsync(row.Change);
@@ -127,6 +148,7 @@ public partial class ChangesView : UserControl
         if (e.AddedItems.Count > 0)
         {
             _focusList = list;
+            _raw = false;
             // 한 번에 한 목록에서만 고름
             _updating = true;
             foreach (var other in new[] { ConflictList, StagedList, UnstagedList }.Where(l => l != list)) other.UnselectAll();
@@ -156,14 +178,23 @@ public partial class ChangesView : UserControl
     private async void List_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject d && ItemsControl.ContainerFromElement((ListBox)sender, d) is ListBoxItem { DataContext: FileRow row })
-            await ToggleAsync(new List<FileRow> { row });
+        {
+            // 충돌 파일 두 번 누르기 = 충돌 풀기 (원래: 해결됨 표시. 표시가 남은 채로 해결되는 일이 많아서 바꿈)
+            if (row.Change.Kind == ChangeKind.Conflicted) await _owner.OpenMergeAsync(row.Change);
+            else await ToggleAsync(new List<FileRow> { row });
+        }
     }
 
     private async void List_KeyDown(object sender, KeyEventArgs e)
     {
         var rows = ((ListBox)sender).SelectedItems.OfType<FileRow>().ToList();
         if (rows.Count == 0) return;
-        if (e.Key is Key.Space or Key.Enter)
+        if (e.Key == Key.Enter && rows[0].Change.Kind == ChangeKind.Conflicted)
+        {
+            e.Handled = true;
+            await _owner.OpenMergeAsync(rows[0].Change);
+        }
+        else if (e.Key is Key.Space or Key.Enter)
         {
             e.Handled = true;
             await ToggleAsync(rows);
@@ -181,6 +212,7 @@ public partial class ChangesView : UserControl
         var first = rows[0].Change;
         if (first.Kind == ChangeKind.Conflicted)
         {
+            if (!await ConfirmResolvedAsync(rows.Select(r => r.Change).ToList())) return;
             foreach (var r in rows) await _owner.RunAsync("해결됨 표시", () => Repo.MarkResolvedAsync(r.Change), refresh: false);
             await _owner.RefreshAsync(full: false);
         }
@@ -241,8 +273,16 @@ public partial class ChangesView : UserControl
                     await Repo.ResolveWithAsync(file, action == DiffAction.UseOurs ? ConflictSide.Ours : ConflictSide.Theirs);
                     break;
                 case DiffAction.MarkResolved:
+                    if (!await ConfirmResolvedAsync(new List<FileChange> { file })) return;
                     await Repo.MarkResolvedAsync(file);
                     break;
+                case DiffAction.OpenMerge:
+                    await _owner.OpenMergeAsync(file);
+                    return;
+                case DiffAction.ShowSummary:
+                    _raw = false;
+                    await ShowSelectedDiffAsync();
+                    return;
                 case DiffAction.Stage when hunk == null:
                     await _owner.RunAsync("올리기", () => Repo.StageAsync(new[] { file.Path }), refresh: false);
                     break;
@@ -303,8 +343,10 @@ public partial class ChangesView : UserControl
 
         if (first.Kind == ChangeKind.Conflicted)
         {
-            Item("내 것으로 (ours)", () => _ = ResolveAsync(rows, ConflictSide.Ours));
-            Item("상대 것으로 (theirs)", () => _ = ResolveAsync(rows, ConflictSide.Theirs));
+            // 원래: 내 것으로 (ours) / 상대 것으로 (theirs) -> 브랜치 이름으로 (리베이스면 ours/theirs 뜻이 뒤바뀌어서 헷갈림)
+            if (rows.Count == 1 && MergeView.CanOpen(first)) Item("충돌 풀기 (3단 화면)", () => _ = _owner.OpenMergeAsync(first), "Enter");
+            Item($"{_sides?.Ours ?? "내"} 쪽 그대로", () => _ = ResolveAsync(rows, ConflictSide.Ours));
+            Item($"{_sides?.Theirs ?? "받는"} 쪽 그대로", () => _ = ResolveAsync(rows, ConflictSide.Theirs));
             Item("해결됨으로 표시", () => _ = ToggleAsync(rows), "Space");
         }
         else if (first.Staged) Item(rows.Count > 1 ? $"내리기 ({rows.Count}개)" : "내리기", () => _ = ToggleAsync(rows), "Space");
@@ -328,9 +370,242 @@ public partial class ChangesView : UserControl
 
     private async Task ResolveAsync(List<FileRow> rows, ConflictSide side)
     {
+        if (!await ConfirmSideAsync(rows.Select(r => r.Change).ToList(), side)) return;
         foreach (var r in rows) await _owner.RunAsync("충돌 해결", () => Repo.ResolveWithAsync(r.Change, side), refresh: false);
         await _owner.RefreshAsync(full: false);
     }
+
+    // ===================== 충돌 요약 카드 =====================
+
+    public void SelectConflict(string path)
+    {
+        if (ConflictList.ItemsSource is not List<FileRow> rows || rows.FirstOrDefault(r => r.Change.Path == path) is not { } row) return;
+        _focusList = ConflictList;
+        _raw = false;
+        if (ConflictList.SelectedItem == row) _ = ShowSelectedDiffAsync();
+        else
+        {
+            ConflictList.UnselectAll();
+            ConflictList.SelectedItem = row;
+        }
+        ConflictList.ScrollIntoView(row);
+    }
+
+    private void HideCard()
+    {
+        ConflictCard.Visibility = Visibility.Collapsed;
+        Diff.Visibility = Visibility.Visible;
+        _cardKey = null;
+    }
+
+    private static bool DeletedOn(FileChange f, bool ours) => ours
+        ? f.Conflict is ConflictKind.DeletedByUs or ConflictKind.BothDeleted or ConflictKind.AddedByThem
+        : f.Conflict is ConflictKind.DeletedByThem or ConflictKind.BothDeleted or ConflictKind.AddedByUs;
+
+    private async Task ShowCardAsync(FileChange f)
+    {
+        Diff.Visibility = Visibility.Hidden;
+        ConflictCard.Visibility = Visibility.Visible;
+        var sides = _sides ?? new ConflictSides("내", "", "받는", "");
+        var key = $"{f.Path}|{f.Conflict}|{Status.State}|{sides}";
+        if (_cardKey == key) return;
+        _cardKey = key;
+
+        ConflictFile? cf = null;
+        if (MergeView.CanOpen(f))
+        {
+            try { cf = await Repo.LoadConflictAsync(f); }
+            catch { cf = null; }
+            if (_cardKey != key) return;
+        }
+        CardPanel.Children.Clear();
+
+        TextBlock Text(string text, double size, string brush, double top = 0, bool bold = false)
+        {
+            var t = new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top, 0, 0), LineHeight = size + 6 };
+            if (bold) t.FontWeight = FontWeights.SemiBold;
+            t.SetResourceReference(TextBlock.ForegroundProperty, brush);
+            CardPanel.Children.Add(t);
+            return t;
+        }
+
+        // 제목: 파일 이름 + 폴더
+        var title = Text(f.FileName, 20, "TextBrush", bold: true);
+        title.TextWrapping = TextWrapping.NoWrap;
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        title.ToolTip = f.Path;
+        if (f.Folder.Length > 0) Text(f.Folder, 12, "WaitingBrush", 2);
+
+        string o = sides.Ours, t = sides.Theirs;
+        Text(f.Conflict switch
+        {
+            ConflictKind.BothAdded => "양쪽에서 같은 이름의 파일을 따로 만들었음",
+            ConflictKind.DeletedByUs => $"{o} 쪽에서는 지웠고, {t} 쪽에서는 고쳤음",
+            ConflictKind.DeletedByThem => $"{o} 쪽에서는 고쳤고, {t} 쪽에서는 지웠음",
+            ConflictKind.AddedByUs => $"{o} 쪽에만 있는 파일 (다른 쪽에서 이름을 바꾸거나 지움)",
+            ConflictKind.AddedByThem => $"{t} 쪽에만 있는 파일 (다른 쪽에서 이름을 바꾸거나 지움)",
+            ConflictKind.BothDeleted => "양쪽에서 지웠음 (이름을 서로 다르게 바꿨을 수 있음)",
+            _ => "양쪽에서 같은 곳을 다르게 고쳤음",
+        }, 13, "SecondaryBrush", 14);
+        if (cf != null)
+        {
+            string counts = cf.IsBinary ? "바이너리 파일이라 줄 단위로 합칠 수 없음. 한쪽을 골라야 함"
+                : cf.TooLarge ? "파일이 커서 3단으로 열지 않음. 한쪽을 고르거나 다른 편집기에서 풀어야 함"
+                : cf.ConflictCount == 0 ? "줄이 부딪히는 곳은 없음. 열어서 확인하고 저장하면 됨"
+                : $"충돌 {cf.ConflictCount}곳" + (cf.AutoCount > 0 ? $" · 자동으로 합칠 곳 {cf.AutoCount}곳" : "");
+            Text(counts, 12, cf.CanMerge && cf.ConflictCount > 0 ? "HoldTextBrush" : "MutedBrush", 4);
+        }
+
+        // 양쪽 (왼쪽 = ours, 오른쪽 = theirs)
+        Border SideBox(bool ours)
+        {
+            var stack = new StackPanel();
+            var name = new TextBlock { Text = ours ? o : t, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+            name.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+            var role = new TextBlock { Text = ours ? sides.OursRole : sides.TheirsRole, FontSize = 11, Margin = new Thickness(0, 1, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+            role.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            var detail = new TextBlock
+            {
+                Text = DeletedOn(f, ours) ? "파일을 지움" : cf is { CanMerge: true } ? $"{cf.ChangedLines(ours)}줄 바꿈" : "고침",
+                FontSize = 11.5, Margin = new Thickness(0, 8, 0, 0),
+            };
+            detail.SetResourceReference(TextBlock.ForegroundProperty, DeletedOn(f, ours) ? "HoldTextBrush" : "SecondaryBrush");
+            stack.Children.Add(name);
+            stack.Children.Add(role);
+            stack.Children.Add(detail);
+            var box = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 11, 14, 12), Child = stack, ToolTip = $"{name.Text} · {role.Text}" };
+            box.SetResourceReference(Border.BackgroundProperty, "HunkBgBrush");
+            return box;
+        }
+        var pair = new Grid { Margin = new Thickness(0, 18, 0, 0) };
+        pair.ColumnDefinitions.Add(new ColumnDefinition());
+        pair.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(10) });
+        pair.ColumnDefinitions.Add(new ColumnDefinition());
+        var left = SideBox(true);
+        var right = SideBox(false);
+        Grid.SetColumn(right, 2);
+        pair.Children.Add(left);
+        pair.Children.Add(right);
+        CardPanel.Children.Add(pair);
+
+        // 주 버튼: 충돌 풀기
+        if (cf is { CanMerge: true })
+        {
+            var open = new Button { Content = "충돌 풀기", Height = 38, Margin = new Thickness(0, 20, 0, 0), ToolTip = $"왼쪽 {o} · 가운데 결과 · 오른쪽 {t} (Enter)" };
+            open.SetResourceReference(StyleProperty, "PrimaryButton");
+            open.Click += async (_, _) => await _owner.OpenMergeAsync(f);
+            CardPanel.Children.Add(open);
+        }
+
+        // 단추 글자: 이름이 길면 이름만 … 으로 줄임
+        static DockPanel PickLabel(string name, string tail)
+        {
+            var dock = new DockPanel();
+            var end = new TextBlock { Text = tail };
+            DockPanel.SetDock(end, Dock.Right);
+            dock.Children.Add(end);
+            dock.Children.Add(new TextBlock { Text = name, TextTrimming = TextTrimming.CharacterEllipsis });
+            return dock;
+        }
+
+        // 한쪽 그대로
+        var picks = new Grid { Margin = new Thickness(0, cf is { CanMerge: true } ? 8 : 20, 0, 0) };
+        picks.ColumnDefinitions.Add(new ColumnDefinition());
+        picks.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+        picks.ColumnDefinitions.Add(new ColumnDefinition());
+        Button Pick(bool ours)
+        {
+            var who = ours ? o : t;
+            // 원래: 글자 한 줄 $"{who} 쪽 그대로" (브랜치 이름이 길면 "그대로"가 잘림) -> 이름만 줄이고 뒷말은 남김
+            var b = new Button { Content = PickLabel(who, DeletedOn(f, ours) ? " 쪽처럼 지우기" : " 쪽 그대로"), Height = 34 };
+            b.SetResourceReference(StyleProperty, "SecondaryButton");
+            b.ToolTip = DeletedOn(f, ours) ? $"{who} 쪽처럼 이 파일을 지움" : $"파일 전체를 {who} 쪽 내용으로 (다른 쪽에서 바꾼 건 안 들어감)";
+            b.Click += async (_, _) =>
+            {
+                var row = (ConflictList.ItemsSource as List<FileRow>)?.FirstOrDefault(r => r.Change.Path == f.Path);
+                if (row != null) await ResolveAsync(new List<FileRow> { row }, ours ? ConflictSide.Ours : ConflictSide.Theirs);
+            };
+            return b;
+        }
+        var pickRight = Pick(false);
+        Grid.SetColumn(pickRight, 2);
+        picks.Children.Add(Pick(true));
+        picks.Children.Add(pickRight);
+        CardPanel.Children.Add(picks);
+
+        // 글자 버튼: 표시 그대로 보기 · 다른 편집기로 열기
+        var links = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 12, 0, 0) };
+        void Link(string text, Action action)
+        {
+            var b = new Button { Content = text, FontSize = 11.5 };
+            b.SetResourceReference(StyleProperty, "TextButton");
+            b.Click += (_, _) => action();
+            links.Children.Add(b);
+        }
+        var full = Path.Combine(Repo.Root, f.Path);
+        if (File.Exists(full) && cf is not { IsBinary: true })
+            Link("충돌 표시 그대로 보기", () =>
+            {
+                _raw = true;
+                _ = ShowSelectedDiffAsync();
+            });
+        if (File.Exists(full)) Link("다른 편집기로 열기", () => Ui.OpenFile(full));
+        if (links.Children.Count > 0) CardPanel.Children.Add(links);
+
+        // 안내
+        string help = cf is { CanMerge: true }
+            ? "충돌 풀기에서 덩어리마다 왼쪽·오른쪽을 고르거나 둘 다 남기고, 가운데 결과를 직접 고칠 수 있음"
+            : "한쪽을 고르면 해결됨으로 표시됨";
+        if (Status.State == RepoState.Rebasing) help += $"\n리베이스 중이라 왼쪽이 이미 반영된 {o}, 오른쪽이 옮기는 내 커밋";
+        var note = Text(help, 11.5, "WaitingBrush", 16);
+        note.TextAlignment = TextAlignment.Center;
+    }
+
+    // 한쪽 그대로: 다른 쪽에서 바꾼 내용이 빠진다고 확인
+    private async Task<bool> ConfirmSideAsync(List<FileChange> files, ConflictSide side)
+    {
+        bool ours = side == ConflictSide.Ours;
+        var who = (ours ? _sides?.Ours : _sides?.Theirs) ?? (ours ? "내" : "받는");
+        var other = (ours ? _sides?.Theirs : _sides?.Ours) ?? (ours ? "받는" : "내");
+        var what = files.Count == 1 ? files[0].FileName : $"파일 {files.Count}개";
+        var sheet = new Sheet($"{what}을 {who} 쪽 그대로 둘까?")
+        {
+            Message = files.All(f => DeletedOn(f, ours)) ? $"{who} 쪽처럼 지움. {other} 쪽에서 고친 내용은 이 파일에 안 남음"
+                : $"{other} 쪽에서 바꾼 내용은 이 파일에 안 들어감. 덩어리마다 고르려면 충돌 풀기를 쓰면 됨",
+            PrimaryText = $"{who} 쪽 그대로",
+        };
+        return await MainWindow.Current.ShowSheetAsync(sheet);
+    }
+
+    // 해결됨 표시 전에 <<<<<<< 표시가 남았는지 확인
+    private async Task<bool> ConfirmResolvedAsync(List<FileChange> files)
+    {
+        var left = new List<(FileChange File, int Count)>();
+        foreach (var f in files)
+        {
+            int n = await Repo.CountConflictMarkersAsync(f.Path);
+            if (n > 0) left.Add((f, n));
+        }
+        if (left.Count == 0) return true;
+        var names = string.Join(", ", left.Take(3).Select(x => x.File.FileName)) + (left.Count > 3 ? " …" : "");
+        var first = left[0].File;
+        var sheet = new Sheet("아직 충돌 표시가 남아 있음")
+        {
+            Message = $"{names} 에 <<<<<<< 표시가 {left.Sum(x => x.Count)}곳 있음. 이대로 해결됨으로 하면 표시가 코드에 그대로 커밋됨",
+            PrimaryText = "그래도 해결됨 표시", Danger = true,
+            ExtraText = MergeView.CanOpen(first) ? "충돌 풀기" : null,
+            OnExtra = () =>
+            {
+                _ = _owner.OpenMergeAsync(first);
+                return Task.FromResult<string?>(null);
+            },
+        };
+        return await MainWindow.Current.ShowSheetAsync(sheet);
+    }
+
+    // 점검 모드
+    public bool IsConflictCardShownForTest => ConflictCard.Visibility == Visibility.Visible;
+    public string ConflictCardTextForTest => string.Join(" | ", CardPanel.Children.OfType<TextBlock>().Select(t => t.Text));
 
     private async Task IgnoreAsync(List<string> patterns)
     {

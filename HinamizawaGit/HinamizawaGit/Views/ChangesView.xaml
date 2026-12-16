@@ -93,7 +93,8 @@
                 </TextBlock>
             </Grid>
             <ListBox x:Name="ConflictList" Grid.Row="1" Style="{StaticResource FileList}" MaxHeight="180" Visibility="Collapsed"
-                     SelectionChanged="List_SelectionChanged" MouseDoubleClick="List_MouseDoubleClick" ContextMenuOpening="List_ContextMenuOpening">
+                     SelectionChanged="List_SelectionChanged" MouseDoubleClick="List_MouseDoubleClick" ContextMenuOpening="List_ContextMenuOpening"
+                     KeyDown="List_KeyDown">
                 <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
             </ListBox>
 
@@ -167,5 +168,15 @@
                       VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext"/>
 
         <v:DiffView x:Name="Diff" Grid.Column="2"/>
+
+        <!-- 충돌 파일을 고르면: 무엇과 무엇이 부딪혔는지 요약 + [충돌 풀기] (코드에서 채움) -->
+        <Grid x:Name="ConflictCard" Grid.Column="2" Background="{DynamicResource SurfaceBrush}" Visibility="Collapsed">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <!-- 낮으면 스크롤, 넉넉하면 가운데 -->
+                <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                    <StackPanel x:Name="CardPanel" MaxWidth="460" Margin="32,24,32,24" VerticalAlignment="Center"/>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
     </Grid>
 </UserControl>

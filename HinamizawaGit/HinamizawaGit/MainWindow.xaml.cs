@@ -585,6 +585,8 @@ public partial class MainWindow : Window
         card.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         close.Click += (_, _) => Dismiss(card);
 
+        // 같은 제목 알림은 새것으로 바꿈 (같은 충돌 알림이 여러 장 쌓이지 않게)
+        foreach (var same in ToastLayer.Children.OfType<Border>().Where(b => Equals(b.Tag, title)).ToList()) ToastLayer.Children.Remove(same);
         while (ToastLayer.Children.Count >= 4) ToastLayer.Children.RemoveAt(0);
         ToastLayer.Children.Add(card);
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
@@ -600,6 +602,12 @@ public partial class MainWindow : Window
             Dismiss(card);
         };
         timer.Start();
+    }
+
+    // 조건에 맞는 제목의 알림을 닫음
+    public void DismissToasts(Func<string, bool> match)
+    {
+        foreach (var card in ToastLayer.Children.OfType<Border>().Where(b => b.Tag is string t && match(t)).ToList()) Dismiss(card);
     }
 
     private void Dismiss(Border card)

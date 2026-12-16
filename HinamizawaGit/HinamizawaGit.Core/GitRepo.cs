@@ -77,12 +77,24 @@ public sealed class GitRepo
     private Task<GitResult> Read(GitRunOptions options, params string[] args)
         => Git.RunAsync(Root, args, options);
 
+    // 다른 도구(IntelliJ, SourceTree, 터미널)가 잠깐 잠금 파일을 잡고 있어서 실패하면 조금 기다렸다 다시 함.
+    // git 은 잠금을 못 잡으면 아무것도 안 바꾸고 멈추므로 다시 해도 안전. 합쳐 2초쯤 기다림
+    internal static readonly int[] LockRetryDelaysMs = { 250, 600, 1200 };
+
     private async Task<GitResult> Write(GitRunOptions? options, params string[] args)
     {
         await _writeLock.WaitAsync().ConfigureAwait(false);
         try
         {
-            return await Git.RunAsync(Root, args, options).ConfigureAwait(false);
+            // 원래: 한 번만 실행 -> 잠금 충돌이면 바로 오류
+            var r = await Git.RunAsync(Root, args, options).ConfigureAwait(false);
+            foreach (var delay in LockRetryDelaysMs)
+            {
+                if (r.Ok || !GitRunner.IsLockBusy(r.Message)) break;
+                await Task.Delay(delay).ConfigureAwait(false);
+                r = await Git.RunAsync(Root, args, options).ConfigureAwait(false);
+            }
+            return r;
         }
         finally
         {
@@ -589,6 +601,137 @@ public sealed class GitRepo
         return Ensure(exists ? await Write("add", "--", file.Path) : await Write("rm", "-q", "--", file.Path));
     }
 
+    // ===================== 충돌 풀기 (3단 화면) =====================
+
+    // 충돌 파일의 기준(1) / 내 쪽(2) / 받는 쪽(3) 내용. 없는 쪽은 null (그쪽에서 지웠거나 새로 만든 파일)
+    public async Task<ConflictFile> LoadConflictAsync(FileChange file)
+    {
+        var r = Ensure(await ReadPaths("ls-files", "-u", "-z", "--", file.Path).ConfigureAwait(false));
+        var blobs = new Dictionary<int, string>();
+        foreach (var entry in r.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            // 100644 <sha> 2\tpath
+            int tab = entry.IndexOf('\t');
+            if (tab < 0) continue;
+            var f = entry[..tab].Split(' ');
+            if (f.Length < 3 || !int.TryParse(f[2], out var stage)) continue;
+            if (f[0] == "160000") continue;   // 서브모듈은 글자 파일이 아님
+            blobs[stage] = f[1];
+        }
+        async Task<byte[]?> Blob(int stage)
+        {
+            if (!blobs.TryGetValue(stage, out var sha)) return null;
+            var b = await Read("cat-file", "blob", sha).ConfigureAwait(false);
+            return b.Ok ? b.OutputBytes : null;
+        }
+        var z = await Blob(1).ConfigureAwait(false);
+        var a = await Blob(2).ConfigureAwait(false);
+        var t = await Blob(3).ConfigureAwait(false);
+
+        // 작업 폴더 파일의 줄바꿈을 따름 (Windows autocrlf 면 저장소는 \n, 작업 폴더는 \r\n)
+        var full = Path.Combine(Root, file.Path);
+        string? eol = null;
+        if (File.Exists(full))
+        {
+            var head = await ReadHeadAsync(full).ConfigureAwait(false);
+            if (!TextContent.LooksBinary(head) && head.Length > 0) eol = TextContent.Decode(head).Eol;
+        }
+        return await Task.Run(() =>
+        {
+            var cf = ConflictFile.Build(file.Path, file.Conflict, z, a, t, eol ?? "\n");
+            if (eol == null && cf.Ours != null) return ConflictFile.Build(file.Path, file.Conflict, z, a, t, cf.Ours.Eol);
+            return cf;
+        }).ConfigureAwait(false);
+    }
+
+    // 3단 화면에서 고른 결과를 파일에 쓰고 (resolved 면) 해결됨 표시
+    public async Task<GitResult?> SaveMergedAsync(string path, byte[] content, bool resolved)
+    {
+        var full = Path.Combine(Root, path);
+        var dir = Path.GetDirectoryName(full);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        await File.WriteAllBytesAsync(full, content).ConfigureAwait(false);
+        return resolved ? Ensure(await Write("add", "--", path).ConfigureAwait(false)) : null;
+    }
+
+    // 작업 폴더 파일에 남은 <<<<<<< >>>>>>> 표시 줄 수 (해결됨 표시 전에 확인)
+    public async Task<int> CountConflictMarkersAsync(string path)
+    {
+        var full = Path.Combine(Root, path);
+        if (!File.Exists(full)) return 0;
+        var bytes = await ReadHeadAsync(full).ConfigureAwait(false);
+        if (TextContent.LooksBinary(bytes)) return 0;
+        return TextContent.CountMarkers(TextContent.Decode(bytes).Lines) / 2;
+    }
+
+    // 충돌 양쪽 이름. ours/theirs 뜻이 작업마다 다름:
+    //  병합/체리픽/되돌리기: ours = 지금 브랜치, theirs = 가져오는 쪽
+    //  리베이스: ours = 옮겨 가는 곳(이미 반영된 쪽), theirs = 옮기는 내 커밋
+    //  스태시 꺼내기: ours = 지금 작업 폴더, theirs = 스태시
+    public async Task<ConflictSides> GetConflictSidesAsync(RepoStatus status)
+    {
+        async Task<(string Short, string Subject)?> Commit(string rev)
+        {
+            var r = await Read("log", "-1", "--format=%h%x00%s", rev).ConfigureAwait(false);
+            if (!r.Ok) return null;
+            var f = r.Output.Trim().Split('\0');
+            return f.Length >= 2 ? (f[0], f[1]) : null;
+        }
+        async Task<string?> NameOf(string sha)
+        {
+            var r = await Read("for-each-ref", "--points-at", sha, "--format=%(refname:short)", "refs/heads", "refs/remotes").ConfigureAwait(false);
+            return r.Ok ? r.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(n => !n.EndsWith("/HEAD")).OrderBy(n => n.Contains('/') ? 1 : 0).FirstOrDefault() : null;
+        }
+        string here = status.Branch ?? status.RebaseBranch ?? "HEAD";
+        switch (status.State)
+        {
+            case RepoState.Merging:
+            {
+                var theirs = MergeSourceName(ReadMergeMessage());
+                if (theirs == null && await Commit("MERGE_HEAD").ConfigureAwait(false) is { } mc) theirs = mc.Short;
+                return new ConflictSides(here, "지금 브랜치", theirs ?? "병합해 오는 쪽", "병합해 오는 브랜치");
+            }
+            case RepoState.Rebasing:
+            {
+                string onto = "기준";
+                foreach (var dir in new[] { "rebase-merge", "rebase-apply" })
+                {
+                    var f = Path.Combine(GitDir, dir, "onto");
+                    if (!File.Exists(f)) continue;
+                    var sha = (await File.ReadAllTextAsync(f).ConfigureAwait(false)).Trim();
+                    onto = await NameOf(sha).ConfigureAwait(false) ?? (sha.Length > 7 ? sha[..7] : sha);
+                    break;
+                }
+                var c = await Commit("REBASE_HEAD").ConfigureAwait(false);
+                return new ConflictSides(onto, "옮겨 가는 곳 (이미 반영된 쪽)", c is { } rc ? $"내 커밋 {rc.Short}" : "내 커밋", c?.Subject ?? "옮기는 중인 커밋");
+            }
+            case RepoState.CherryPicking:
+            {
+                var c = await Commit("CHERRY_PICK_HEAD").ConfigureAwait(false);
+                return new ConflictSides(here, "지금 브랜치", c is { } cc ? $"커밋 {cc.Short}" : "가져오는 커밋", c?.Subject ?? "체리픽하는 커밋");
+            }
+            case RepoState.Reverting:
+            {
+                var c = await Commit("REVERT_HEAD").ConfigureAwait(false);
+                return new ConflictSides(here, "지금 브랜치", c is { } vc ? $"{vc.Short} 되돌림" : "되돌리는 내용", c?.Subject ?? "되돌리는 커밋");
+            }
+            default:
+                return new ConflictSides(here, "지금 작업 폴더", "스태시", "꺼내는 변경");
+        }
+    }
+
+    // "Merge branch 'side' into main" / "Merge remote-tracking branch 'origin/main' into feature/x" -> side, origin/main
+    public static string? MergeSourceName(string? message)
+    {
+        if (string.IsNullOrEmpty(message)) return null;
+        var first = message.Split('\n')[0];
+        if (!first.StartsWith("Merge ")) return null;
+        int q1 = first.IndexOf('\'');
+        int q2 = q1 >= 0 ? first.IndexOf('\'', q1 + 1) : -1;
+        return q1 >= 0 && q2 > q1 + 1 ? first[(q1 + 1)..q2] : null;
+    }
+
     // ===================== 태그 =====================
 
     public Task<GitResult> CreateTagAsync(string name, string sha, string? message)
@@ -654,8 +797,14 @@ public sealed class GitRepo
     //  - Changed: 원격 브랜치가 하나라도 바뀌었나 (git 이 "a..b  main -> origin/main" 줄을 찍었나)
     public async Task<BackgroundFetchResult> FetchInBackgroundAsync(CancellationToken ct = default)
     {
-        var r = await Git.RunAsync(Root, new[] { "fetch", "--all", "--prune" },
-            new GitRunOptions { Quiet = true, NonInteractive = true }, ct).ConfigureAwait(false);
+        var options = new GitRunOptions { Quiet = true, NonInteractive = true };
+        var r = await Git.RunAsync(Root, new[] { "fetch", "--all", "--prune" }, options, ct).ConfigureAwait(false);
+        if (!r.Ok && GitRunner.IsLockBusy(r.Message) && !ct.IsCancellationRequested)
+        {
+            // 그사이 내가(또는 다른 도구가) 페치/풀 하던 중이면 원격 브랜치 잠금이 겹침 -> 조금 뒤 한 번 더
+            await Task.Delay(1500, ct).ConfigureAwait(false);
+            r = await Git.RunAsync(Root, new[] { "fetch", "--all", "--prune" }, options, ct).ConfigureAwait(false);
+        }
         bool changed = r.Error.Contains(" -> ", StringComparison.Ordinal);
         return new BackgroundFetchResult(r, changed, !r.Ok && GitRunner.IsAuthFailure(r.Error));
     }

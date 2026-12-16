@@ -21,9 +21,9 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
@@ -65,7 +65,7 @@ jobs:
           else { Write-Output "::notice title=Layout issues::none" }
           if (Test-Path "$out\version.txt") { Write-Output "::notice title=App version::$(Get-Content "$out\version.txt" -Raw)" }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: snapshots
@@ -87,7 +87,7 @@ jobs:
           & $iscc "/DMyAppVersion=${{ steps.ver.outputs.version }}" "/DPublishDir=..\publish" installer\StickyTodo.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: HinamizawaNote-${{ steps.ver.outputs.version }}
           path: |
@@ -97,7 +97,7 @@ jobs:
       # v로 시작하는 태그를 올리면 GitHub Releases에 설치파일 + zip 자동 첨부
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: Hinamizawa Note ${{ steps.ver.outputs.version }}
           files: |

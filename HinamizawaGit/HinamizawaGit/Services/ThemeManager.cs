@@ -115,6 +115,7 @@ public static class ThemeManager
         res["SelectionBrush"] = Frozen(Mix(surface, accent, 0.14 * k));
         res["SidebarSelectionBrush"] = Frozen(Mix(bg, accent, 0.15 * k));
         res["ConflictBgBrush"] = Frozen(Mix(surface, colors["Danger"], 0.14 * k));
+        res["MergeChangeBgBrush"] = Frozen(Mix(surface, colors["Sat"], 0.10 * k));   // 충돌 풀기: 한쪽만 바꾼 곳 (파랑)
         res["ScrimBrush"] = Frozen(Color.FromArgb((byte)(dark ? 110 : 64), 0, 0, 0));
 
         // 그래프 색
