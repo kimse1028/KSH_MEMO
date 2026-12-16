@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- KSH Client (v3.0): KSH Note / KSH Source 를 골라 설치·업데이트·실행·제거하고, 앱별 테마를 바꾸는 관리 앱.
+       앱 설치는 릴리스에 올라간 앱별 설치 파일(KSHNote-Setup, KSHSource-Setup)을 받아 조용히 실행함
+       (덮어 설치, 옛 바로가기 정리 같은 건 각 앱 설치 파일이 이미 하던 그대로) -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>KshClient</RootNamespace>
+    <AssemblyName>KSHClient</AssemblyName>
+    <!-- exe 아이콘: 기본 캐릭터 니나 (Note = 미온, Source = 하뉴, Client = 니나). 실행 중 창 아이콘은 고른 테마를 따라감 -->
+    <ApplicationIcon>..\Shared\Themes\nina\icon.ico</ApplicationIcon>
+    <Product>KSH Client</Product>
+    <AssemblyTitle>KSH Client</AssemblyTitle>
+    <!-- 버전은 세 앱 공용 (저장소 맨 위 Directory.Build.props) -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildTime</_Parameter1>
+      <_Parameter2>$([System.DateTime]::UtcNow.ToString("yyyy-MM-dd HH:mm:ss"))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 캐릭터 테마 그림·목록은 KSH Note, KSH Source 와 같은 파일 (복사본 없음) -->
+    <Resource Include="..\Shared\Themes\**\*.png" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Resource Include="..\Shared\Themes\**\*.ico" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\Shared\KshThemes.cs" Link="Shared\KshThemes.cs" />
+    <Compile Include="..\Shared\ThemeRequest.cs" Link="Shared\ThemeRequest.cs" />
+    <Using Include="Ksh.Themes" />
+  </ItemGroup>
+
+</Project>

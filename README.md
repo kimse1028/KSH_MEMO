@@ -1,23 +1,63 @@
 <p align="center">
-  <img src="docs/images/banner.jpg" alt="Hinamizawa Note 캐릭터 배너 (미온, 레나, 리카, 하뉴, 사토코)">
+  <img src="docs/images/banner.jpg" width="49%" alt="쓰르라미 울 적에 테마 (미온, 레나, 리카, 하뉴, 사토코)">
+  <img src="docs/images/banner-gbc.jpg" width="49%" alt="걸즈 밴드 크라이 테마 (니나, 모모카, 스바루, 토모, 루파)">
 </p>
 
-<h1 align="center">Hinamizawa Note</h1>
+<h1 align="center">KSH</h1>
 
 <p align="center">
-  바탕화면에 붙여 두는 달력형 할 일 위젯<br>
-  <sub>하루하루 이어지는 일을 한눈에, 자세한 건 옆에서</sub>
+  KSH Note · KSH Source · KSH Client<br>
+  <sub>캐릭터 테마로 꾸미는 Windows 작업 도구 묶음</sub>
 </p>
 
 <p align="center">
   <a href="https://github.com/kimse1028/KSH_MEMO/releases/latest"><img src="https://img.shields.io/github/v/release/kimse1028/KSH_MEMO?label=%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C&color=E8B04B&labelColor=1C1B19" alt="최신 버전"></a>
-  <a href="https://github.com/kimse1028/KSH_MEMO/actions/workflows/build.yml"><img src="https://github.com/kimse1028/KSH_MEMO/actions/workflows/build.yml/badge.svg" alt="빌드"></a>
+  <a href="https://github.com/kimse1028/KSH_MEMO/actions/workflows/ksh.yml"><img src="https://github.com/kimse1028/KSH_MEMO/actions/workflows/ksh.yml/badge.svg" alt="빌드"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-1C1B19?labelColor=1C1B19" alt="Windows">
 </p>
 
-<p align="center"><sub>『쓰르라미 울 적에』 팬이 만든 비공식 무료 오픈소스 앱. 원작자·권리자와 관계없으며, 캐릭터에 대한 권리는 원작 권리자에게 있음</sub></p>
+<p align="center"><sub>『쓰르라미 울 적에』, 『걸즈 밴드 크라이』 팬이 만든 비공식 무료 오픈소스 앱. 원작자·권리자와 관계없으며, 캐릭터에 대한 권리는 원작 권리자에게 있음</sub></p>
 
 ---
+
+## 앱 셋
+| 앱 | 하는 일 | 기본 캐릭터 |
+| --- | --- | --- |
+| **KSH Note** | 바탕화면에 붙여 두는 달력형 할 일 위젯 (예전 Hinamizawa Note) | 미온 |
+| **KSH Source** | SourceTree 처럼 쓰는 Git 클라이언트 (예전 Hinamizawa Git) · [자세히](HinamizawaGit/README.md) | 하뉴 |
+| **KSH Client** | 위 둘을 골라 설치·업데이트·실행·제거하고, 앱마다 테마를 바꾸는 관리 앱 | 니나 |
+
+세 앱은 버전 번호가 하나 (v3.0.0 부터) 이고 한 릴리스로 같이 나감.
+
+## 설치
+[Releases](https://github.com/kimse1028/KSH_MEMO/releases/latest)에서 **`KSHClient-Setup-x.y.z.exe`** 하나만 받아서 실행
+- 관리자 권한 필요 없음. 묻는 화면 없이 바로 설치되고 KSH Client 가 뜸
+- Client 카드에서 필요한 앱만 [설치]: 그 앱 설치 파일만 릴리스에서 받아 창 없이 설치함. 바로가기·자동 실행·탐색기 우클릭 같은 옵션과 처음 테마도 거기서 고름
+- 새 버전이 나오면 카드에 [업데이트]. 켜져 있던 앱은 저장하고 닫은 뒤 바꾸고 다시 켬. Client 자기 업데이트도 위에 띠로 알려줌
+- 앱 하나만 쓰려면 `KSHNote-Setup-x.y.z.exe` / `KSHSource-Setup-x.y.z.exe` 를 바로 실행해도 됨. 설치 없이 쓰려면 `...-portable.zip`
+- 서명 안 된 프로그램이라 SmartScreen 경고가 뜨면 `추가 정보` > `실행`
+- 예전 Hinamizawa Note / Hinamizawa Git (그 전 StickyTodo, Mion's Note) 이 깔려 있으면 Client 에 "업데이트"로 보임. 할 일 데이터, 설정, 위치, 작업표시줄 고정은 그대로 이어지고 예전 이름 바로가기는 새 이름으로 바뀜. 실행 파일(`StickyTodo.exe`, `HinamizawaGit.exe`)과 저장 폴더는 일부러 예전 이름 그대로 둠
+
+### KSH Client
+- 카드 두 장 (KSH Note, KSH Source): 설치 여부와 버전, 켜져 있는지, 지금 테마. 버튼 하나가 상황에 맞게 [설치] / [업데이트] / [열기]
+- `⋯` 메뉴: 열기, 설치 폴더, 다시 설치, 제거, 릴리스 페이지. 제거해도 할 일 데이터·설정은 남음
+- **앱별 테마**: 카드의 테마 줄을 누르면 그 앱의 캐릭터와 다크 모드를 고름. 켜져 있는 앱은 바로 바뀌고, 꺼져 있으면 다음에 켤 때 그 테마로 뜸 (각 앱 설정에서 바꿔도 됨)
+- Client 자기 테마는 오른쪽 위 톱니바퀴 (`Ctrl + ,`). `F5` 새로 확인, `Esc` 시트 닫기
+- 인터넷이 없는 PC: 설치 파일들을 `packages` 폴더에 넣고 `KSHClient.exe` 옆에 두거나 `KSHClient.exe --packages <폴더>`
+- Client 를 지워도 KSH Note / KSH Source 는 남음 (Windows 설정 > 앱에서 따로 지움)
+
+## 캐릭터 테마 10명
+세 앱 다 같은 목록을 쓰고, 테마는 앱마다 따로 고름. 설정에는 시리즈별로 두 줄
+- **쓰르라미 울 적에**: 미온, 레나, 리카, 하뉴, 사토코
+- **걸즈 밴드 크라이**: 니나, 모모카, 스바루, 토모, 루파
+
+고르면 색(캐릭터 컨셉 시트에서 뽑은 밝은 톤), 그림(얼굴, 전신, SD), 창·알림 영역 아이콘이 같이 바뀜. 다크 모드는 따로 켜고 끔 (그림은 그대로, 색만 어둡게)
+
+---
+
+# KSH Note
+
+바탕화면에 붙여 두는 달력형 할 일 위젯. 하루하루 이어지는 일을 한눈에, 자세한 건 옆에서
 
 ## 이런 앱
 - **위젯 하나**: 스티커 메모처럼 바탕화면에 떠 있는 창 하나. 왼쪽 달력, 날짜를 누르면 오른쪽으로 그날 패널이 펼쳐짐
@@ -25,15 +65,8 @@
 - **끝날 때까지 따라오는 일**: 안 끝난 일은 다음 날 패널에 자동으로 이어짐. 어느 날에서 고쳐도 같이 바뀜
 - **자세한 건 패널에**: 시작/종료 시각과 걸린 시간, 항상 보이는 메모, 실행 기록
 - **손이 덜 가게**: 목록 끝에서 바로 입력, 상태가 바뀌어도 자리는 그대로(순서는 끌어서만), 끌어서 순서 바꾸기, 지워도 되돌리기, 키보드만으로도 다 됨
-- **캐릭터 테마**: 미온, 레나, 리카, 하뉴, 사토코 중에서 고르면 색, 그림, 아이콘이 그 캐릭터 톤으로. 다크 모드는 따로 켜고 끔
-
-## 설치
-[Releases](https://github.com/kimse1028/KSH_MEMO/releases/latest)에서 받기
-- `HinamizawaNote-Setup-x.y.z.exe` : 설치 프로그램 (관리자 권한 불필요, 시작 메뉴/바탕화면/자동 실행 선택)
-- `HinamizawaNote-x.y.z-win-x64-portable.zip` : 설치 없이 압축 풀고 `StickyTodo.exe` 실행
-- 서명 안 된 프로그램이라 SmartScreen 경고가 뜨면 `추가 정보` > `실행`
+- **캐릭터 테마**: 10명 중에서 고르면 색, 그림, 아이콘이 그 캐릭터 톤으로. 다크 모드는 따로 켜고 끔
 - 할 일은 `%LocalAppData%\StickyTodo\data.json` 에 저장되고, 지우거나 업데이트해도 남음
-- 예전 이름은 StickyTodo (v2.8까지), Mion's Note (v2.8.1~2.10.0). 예전 설치본 위에 그대로 설치하면 됨: 할 일 데이터, 위치, 테마, 작업표시줄 고정은 그대로 이어지고, 예전 이름의 시작 메뉴/바탕화면/자동 실행 바로가기는 새 이름으로 바뀜. 실행 파일(`StickyTodo.exe`), 저장 폴더, 코드 이름은 일부러 예전 이름 그대로 둠
 
 ## 사용법
 - 테두리 없는 둥근 위젯 하나. 상단 바, 달력 머리("12월 2026" 줄), 패널 머리(날짜 줄)의 빈 곳을 잡고 끌어 이동
@@ -65,16 +98,17 @@
 - 날짜 칸은 아주 희미한 격자(주 사이 가로선, 날짜 사이 세로선)로 구분
 - 그 달에 필요한 주만 보임 (보통 5주, 많으면 6주). 달력 높이는 그대로라 달을 넘겨도 창 크기가 안 바뀌고, 5주인 달은 칸이 넓어진 만큼 선이 더 들어감
 - 할 일이 없는 날은 가운데에 노트 든 캐릭터(SD)와 "할 일이 없음". 할 일이 있는 날은 같은 SD가 패널 오른쪽 아래에 옅게 깔림 (카드가 많으면 가려짐)
-### 설정 · 캐릭터 테마 (v2.10)
+### 설정 · 캐릭터 테마 (v2.10, v3.0 에서 10명)
 여는 곳: 상단 바 톱니바퀴, `Ctrl + ,`, 알림 영역 아이콘 오른쪽 클릭 > 설정, 작업표시줄 아이콘(고정한 것 포함) 오른쪽 클릭 > 설정
 - 할 일 패널 자리에 설정이 뜸. 고르는 즉시 바뀌고 저장됨 (왼쪽 달력이 그대로 미리보기)
-- 캐릭터 테마 5개: 미온, 레나, 리카, 하뉴, 사토코. 고르면 같이 바뀌는 것
+- 캐릭터 테마 10개, 시리즈별 두 줄: 쓰르라미 울 적에(미온, 레나, 리카, 하뉴, 사토코) / 걸즈 밴드 크라이(니나, 모모카, 스바루, 토모, 루파). 고르면 같이 바뀌는 것
   - 색: 캐릭터 컨셉 시트에서 뽑은 밝은 톤 (크림 바탕 + 캐릭터 색 글자, 선택한 날짜 원과 오늘 표시도 캐릭터 색)
   - 그림: 상단 바 얼굴, 달력 뒤 전신, 패널 오른쪽 아래 SD, 할 일 없는 날 SD
   - 아이콘: 창(작업표시줄 버튼, Alt+Tab)과 알림 영역 아이콘
 - 상태 색은 어느 테마든 같은 뜻: 회색=대기, 노랑=작업중, 초록=종료, 빨강=홀드 (밝은 바탕에선 한 단계 진하게)
 - 다크 모드: 고른 캐릭터 그림은 그대로 두고 색만 원래(v2.9까지)의 어두운 모습으로. 따로 밝은 기본 모드는 없음 (캐릭터 테마가 밝은 모드)
 - 처음엔 미온 테마. 예전처럼 어두운 화면이 좋으면 다크 모드를 켜면 됨
+- KSH Client 의 Note 카드에서도 바꿀 수 있음: 켜져 있으면 바로 바뀌고, 꺼져 있으면 다음에 켤 때 적용됨
 - 안 바뀌는 아이콘: 바탕화면·시작 메뉴 바로가기와 `StickyTodo.exe` 파일 아이콘은 항상 미온 (실행 파일에 박힌 그림이라 실행 중에 못 바꿈). 작업표시줄에 고정해 둔 아이콘도 Windows가 바로가기 그림을 써서 미온 그대로일 수 있음
 
 ### 검색 (Ctrl+F 또는 상단 바 돋보기)
@@ -93,7 +127,7 @@
 - ↑↓ 로 고르면 달력이 그 날짜로 따라감. Enter나 클릭하면 그 날짜 패널이 열리고 그 할 일이 잠깐 노랗게 빛남
 - Esc: 검색어 지우기, 한 번 더 누르면 닫기 (열기 전 화면으로)
 
-- 버전 확인: 왼쪽 위 얼굴 옆에 `Hinamizawa Note v2.10.1` 처럼 항상 보임 (날짜보다 흐리게). 마우스를 올리면 커밋, 빌드 시각, 실행 파일 위치까지 보임 (작업표시줄 이름에도 버전)
+- 버전 확인: 왼쪽 위 얼굴 옆에 `KSH Note v3.0.0` 처럼 항상 보임 (날짜보다 흐리게). 마우스를 올리면 커밋, 빌드 시각, 실행 파일 위치까지 보임 (작업표시줄 이름에도 버전)
 - 한 번에 하나만 실행됨. 이미 떠 있는데 또 켜면 이전 것이 저장하고 닫힌 뒤 새로 켠 것이 뜸 (설치본과 VS 빌드가 겹쳐 예전 화면이 보이는 일 방지)
 
 ### 키보드
@@ -135,20 +169,22 @@
 - 아이콘이 `^` (숨겨진 아이콘) 안에 들어가 있으면 끌어서 작업표시줄로 빼두면 항상 보임
 
 ## 개발
-1. `StickyTodo.slnx` 를 Visual Studio 2026으로 열기
-2. F5 실행 (.NET 10, WPF)
+1. `KSH.slnx` 를 Visual Studio 2026으로 열기 (세 앱 + Source Core/테스트). Note 만 보려면 `StickyTodo.slnx`
+2. 시작 프로젝트를 고르고 F5 실행 (.NET 10, WPF)
 3. 새 코드가 맞게 떴는지는 왼쪽 위 이름/버전에 마우스를 올려 커밋 번호로 확인 (`git log -1 --oneline` 앞 7자리와 같아야 함)
 
 ### 배포 (새 버전 올리기)
-- 태그를 올리면 GitHub Actions가 빌드해서 Releases에 설치파일과 zip을 붙임
+- 태그 하나를 올리면 GitHub Actions(`ksh.yml`)가 세 앱을 빌드·점검해서 한 릴리스에 설치 파일 셋과 zip 둘을 붙임
   ```
   git pull
-  git tag v2.10.1
-  git push origin v2.10.1
+  git tag v3.0.0
+  git push origin v3.0.0
   ```
-- 태그 번호가 설치본 버전이 됨. 로컬 빌드 버전은 `StickyTodo/StickyTodo.csproj` 의 `<Version>` (새 버전 낼 때 같이 올림)
-- `main`에 push만 하면 빌드 + 화면 점검만 함 (Actions > 실행 > Artifacts에서 설치파일과 화면 캡처를 받을 수 있음)
-- 설치 프로그램 스크립트: `installer/StickyTodo.iss` (Inno Setup 6)
+- 태그 번호가 세 앱의 버전이 됨. 로컬 빌드 버전은 저장소 맨 위 `Directory.Build.props` 의 `<Version>` 한 곳 (새 버전 낼 때 같이 올림. v2.10.1 까지는 앱마다 csproj, Git 앱은 `git-v*` 태그 따로)
+- `main`에 push만 하면 빌드 + 화면 점검 + 진짜 설치 점검만 함 (Actions > 실행 > Artifacts에서 설치파일과 화면 캡처를 받을 수 있음)
+  - note / source / client: 단일 exe -> 점검 모드로 실제 실행(화면 캡처 + 동작) -> 설치 파일
+  - integration: 진짜 설치 파일로 `KSHClient.exe --selftest` (옛 Hinamizawa 설치 위에 업데이트하면 이름·바로가기가 바뀌는지, 옵션, 테마 편지, 종료 후 업데이트, 제거)
+- 설치 프로그램 스크립트: `installer/StickyTodo.iss` (Note), `HinamizawaGit/installer/HinamizawaGit.iss` (Source), `KSHClient/installer/KSHClient.iss` (Client). Inno Setup 6
 
 ## 아이콘이 옛날 것(체크 아이콘, 하루)으로 보이면
 Windows가 예전 아이콘을 기억(캐시)하고 있어서임. v2.5 설치 프로그램은 끝날 때 캐시를 새로고침함. 그래도 남아 있으면
@@ -162,7 +198,8 @@ Windows가 예전 아이콘을 기억(캐시)하고 있어서임. v2.5 설치 �
 
 ## 파일 구조
 - `App.xaml` : 디자인 기준값(색 이름과 다크 기본값, 글꼴, 아이콘 글꼴, 버튼/툴팁/메뉴/스크롤바 스타일)
-- `Services/ThemeManager.cs` : 캐릭터 테마 5개 색과 다크 모드 색. 테마를 고르면 `App.xaml` 의 같은 이름 색과 그림을 갈아 끼움 (화면은 전부 DynamicResource)
+- `Services/ThemeManager.cs` : 테마를 고르면 `App.xaml` 의 같은 이름 색과 그림을 갈아 끼움 (화면은 전부 DynamicResource). 테마 목록과 색은 세 앱 공용 `Shared/KshThemes.cs`
+- `Shared/ThemeRequest.cs` (공용) : KSH Client 가 보낸 테마 편지(`%LocalAppData%\KSH\theme-requests\note.json`)를 켤 때와 켜져 있는 동안 받아서 적용·저장
 - `MainWindow.xaml(.cs)` : 위젯 틀, 상단 바, 패널 펼치기/접기, 숨기기/다시 보이기
 - `TrayHost.cs` : 작업표시줄 오른쪽 아래 캐릭터 아이콘과 메뉴 (H.NotifyIcon.Wpf). 메뉴 모양은 `App.xaml` 의 ContextMenu/MenuItem 스타일
 - `Views/CalendarView.xaml(.cs)` : 왼쪽 달력 (v2 CalendarWindow를 위젯 크기로 줄임)
@@ -172,5 +209,12 @@ Windows가 예전 아이콘을 기억(캐시)하고 있어서임. v2.5 설치 �
 - `Services/TodoSearch.cs` : 검색 규칙 (초성, 한/영 자판, 날짜·상태 낱말). 규칙 점검은 `Snapshot.cs` 의 CheckSearchRules
 - `Models/` : TodoItem, TodoStatus(그대로), AppData(저장 구조)
 - `Services/TodoStore.cs` : 저장/불러오기, 저장 시 달력 갱신 이벤트
-- `Assets/Themes/<캐릭터>/` : 테마 그림. `icon.ico`(창/알림 영역 아이콘), `head-48.png`(상단 바 얼굴), `profile-144.png`(설정 화면), `sd-384.png`(SD), `full-760.png`(달력 뒤 전신). 원본 묶음에서 다시 만들 땐 `tools/make_themes.py <묶음 폴더> StickyTodo/Assets/Themes`. exe 아이콘은 `Assets/Themes/mion/icon.ico`. 옛 아이콘(체크 노트), 마스코트 하루(v2.7까지), v2.8~2.9 미온 그림은 `docs/old-icon`
-- `Snapshot.cs` : 점검 모드 (`StickyTodo.exe --snapshot <폴더>`). 예시 데이터로 화면 PNG 저장 + 추가/상태 변경/삭제/되돌리기/상태 바꿔도 순서 그대로/끌어서 순서 바꾸기/검색/숨겼다 다시 보이기/테마 5개와 다크 모드 바꾸기(색 대비 점검 포함)/달 이동 실행, 알림 영역 메뉴 캡처. 실제 데이터는 안 건드림. Actions에서 매 빌드마다 돌고, 캡처는 Artifacts의 `snapshots`
+- `Shared/Themes/<캐릭터>/` (공용, 앱 안에서는 `Assets/Themes/...` 로 보임) : 테마 그림. `icon.ico`(창/알림 영역 아이콘), `head-48.png`(상단 바 얼굴), `profile-144.png`(설정 화면), `sd-384.png`(SD), `full-760.png`(달력 뒤 전신). 원본 묶음에서 다시 만들 땐 `tools/make_themes.py <묶음 폴더> Shared/Themes` (캐릭터 폴더를 알아서 찾음). exe 아이콘은 `Shared/Themes/mion/icon.ico`. 옛 아이콘(체크 노트), 마스코트 하루(v2.7까지), v2.8~2.9 미온 그림은 `docs/old-icon`
+- `Snapshot.cs` : 점검 모드 (`StickyTodo.exe --snapshot <폴더>`). 예시 데이터로 화면 PNG 저장 + 추가/상태 변경/삭제/되돌리기/상태 바꿔도 순서 그대로/끌어서 순서 바꾸기/검색/숨겼다 다시 보이기/테마 10개와 다크 모드 바꾸기(색 대비 점검 포함)/Client 테마 편지/달 이동 실행, 알림 영역 메뉴 캡처. 실제 데이터는 안 건드림. Actions에서 매 빌드마다 돌고, 캡처는 Artifacts의 `snapshots-note`
+
+## KSH Client 파일 구조 (`KSHClient/`)
+- `MainWindow.xaml(.cs)` : 카드 두 장 + 시트(설치 고르기, 앱 테마, 설정, 제거 확인, Client 업데이트). 설치·업데이트·제거는 한 번에 하나씩
+- `Views/ProductCard.cs` : 앱 카드 (상태, 진행 막대, 테마 줄, 뒤에 옅은 SD), `Views/ThemeGrid.cs` : 시리즈별 캐릭터 고르기, `Views/SheetFrame.cs` : 시트 틀
+- `Services/Products.cs` : 관리하는 앱 (AppId, 설치 파일 이름, 실행 파일, 설치 옵션), `InstallRegistry.cs` : 설치 목록 레지스트리 읽기, `ReleaseFeed.cs` : GitHub 릴리스 목록, `Installer.cs` : 받기(크기·sha256 확인)·조용히 설치·정상 종료·제거, `AppThemes.cs` : 앱별 테마 읽기/편지 쓰기
+- `Snapshot.cs` : 점검 모드 (`KSHClient.exe --snapshot <폴더>`, 가짜 설치 상태로 화면 캡처 + 동작). `SelfTest.cs` : 진짜 설치 점검 (`--selftest <설치 파일 폴더> <결과 폴더>`)
+- 설정은 `%LocalAppData%\KSH\client.json` (Client 테마, 창 위치)

@@ -1,0 +1,329 @@
+name: ksh
+
+# KSH Note / KSH Source / KSH Client 를 한 번에 빌드·점검하고, 태그 v* 를 올리면 셋을 한 릴리스로 냄 (v3.0 부터)
+# 원래: build.yml (노트, 태그 v*) + git-client.yml (Git 앱, 태그 git-v*) 따로. git-v 태그는 v3.0 부터 안 씀
+#  - version: Directory.Build.props 의 <Version>, 태그 v3.1.0 이면 3.1.0
+#  - note / source / client: 단일 exe -> 점검 모드 실행(화면 캡처 + 동작) -> Inno Setup 설치 파일 (셋이 동시에)
+#  - integration: 진짜 설치 파일로 KSH Client 자체 점검 (옛 Hinamizawa 설치 위 업데이트, 옵션, 테마 편지, 제거)
+#  - release: 태그일 때만. 설치 파일 셋 + portable zip 둘
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**']
+  pull_request:
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  # 초안 릴리스(화면 캡처)는 같은 저장소 브랜치에서만 (포크 PR 은 쓰기 권한 없음)
+  CAN_WRITE: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: ver
+        shell: bash
+        run: |
+          v=$(python3 -c "import xml.etree.ElementTree as E; print(E.parse('Directory.Build.props').find('.//Version').text.strip())")
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "::notice title=KSH version::$v"
+
+  note:
+    needs: version
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish (single exe, .NET 설치 없이 실행)
+        run: dotnet publish StickyTodo/StickyTodo.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish
+
+      # 예시 데이터로 화면 캡처 + 추가/상태 변경/삭제/되돌리기/달 이동/테마 10개/Client 테마 편지
+      - name: UI smoke test + screenshots
+        shell: pwsh
+        run: ./tools/ci/run-snapshot.ps1 -Exe publish\StickyTodo.exe -Out snapshots-note -TimeoutSec 180 -Title 'KSH Note'
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: snapshots-note
+          path: snapshots-note
+          if-no-files-found: ignore
+
+      - name: Screenshots to draft release
+        if: always() && env.CAN_WRITE == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/ci/upload-draft.ps1 -Folder snapshots-note -Name ci-snapshots-note -Notes 'KSH Note CI 화면 캡처'
+
+      - name: Zip (설치 없이 쓰는 버전)
+        shell: pwsh
+        run: Compress-Archive -Path publish/* -DestinationPath KSHNote-${{ env.VERSION }}-win-x64-portable.zip
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $iscc "/DMyAppVersion=${{ env.VERSION }}" "/DPublishDir=..\publish" installer\StickyTodo.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: note
+          path: |
+            KSHNote-*-portable.zip
+            installer-out/KSHNote-Setup-*.exe
+
+  source:
+    needs: version
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      # git 핵심 라이브러리 테스트: 진짜 git 으로 임시 저장소를 만들어 상태/diff/줄 단위 스테이지/브랜치/병합/스태시/원격을 확인
+      - name: Core tests
+        run: dotnet test HinamizawaGit/HinamizawaGit.Tests -c Release --logger "console;verbosity=normal"
+
+      - name: Publish (single exe, .NET 설치 없이 실행)
+        run: dotnet publish HinamizawaGit/HinamizawaGit/HinamizawaGit.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish-git
+
+      # 예시 저장소로 화면 캡처 + 줄 단위 올리기/Commit/검색/Pull/Push/충돌 Merge/테마 10개/Client 테마 편지
+      - name: UI smoke test + screenshots
+        shell: pwsh
+        run: ./tools/ci/run-snapshot.ps1 -Exe publish-git\HinamizawaGit.exe -Out snapshots-git -TimeoutSec 300 -Title 'KSH Source'
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: snapshots-source
+          path: snapshots-git
+          if-no-files-found: ignore
+
+      # 원래 이름: ci-snapshots-git (git-client.yml)
+      - name: Screenshots to draft release
+        if: always() && env.CAN_WRITE == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/ci/upload-draft.ps1 -Folder snapshots-git -Name ci-snapshots-git -Notes 'KSH Source CI 화면 캡처'
+
+      - name: Zip (설치 없이 쓰는 버전)
+        shell: pwsh
+        run: Compress-Archive -Path publish-git/* -DestinationPath KSHSource-${{ env.VERSION }}-win-x64-portable.zip
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $iscc "/DMyAppVersion=${{ env.VERSION }}" "/DPublishDir=..\..\publish-git" HinamizawaGit\installer\HinamizawaGit.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: source
+          path: |
+            KSHSource-*-portable.zip
+            installer-out/KSHSource-Setup-*.exe
+
+  client:
+    needs: version
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish (single exe, .NET 설치 없이 실행)
+        run: dotnet publish KSHClient/KSHClient.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish-client
+
+      # 가짜 설치 상태로 카드 화면·설치 시트·받는 중·업데이트·앱 테마·제거·설정·오프라인·오류·테마 10개 캡처 + 동작 점검
+      - name: UI smoke test + screenshots
+        shell: pwsh
+        run: ./tools/ci/run-snapshot.ps1 -Exe publish-client\KSHClient.exe -Out snapshots-client -TimeoutSec 240 -Title 'KSH Client'
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: snapshots-client
+          path: snapshots-client
+          if-no-files-found: ignore
+
+      - name: Screenshots to draft release
+        if: always() && env.CAN_WRITE == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/ci/upload-draft.ps1 -Folder snapshots-client -Name ci-snapshots-client -Notes 'KSH Client CI 화면 캡처'
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $iscc "/DMyAppVersion=${{ env.VERSION }}" "/DPublishDir=..\..\publish-client" KSHClient\installer\KSHClient.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: client
+          path: |
+            installer-out/KSHClient-Setup-*.exe
+            publish-client/KSHClient.exe
+
+  # 진짜 설치 파일로 Client 가 하는 일을 그대로: 옛 Hinamizawa Note/Git 을 깔고 -> 새 설치 파일로 업데이트(이름·바로가기 바뀜)
+  # -> 옵션 끄고 새로 설치 -> 테마 편지(꺼진 앱/켜진 앱) -> 정상 종료 후 업데이트 -> 제거 -> Client 설치 파일 설치·제거
+  integration:
+    needs: [version, note, source, client]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: note
+          path: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: source
+          path: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: client
+          path: dist
+
+      - name: Setups folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force setups/old | Out-Null
+          Copy-Item dist/installer-out/*.exe setups/
+          Get-ChildItem setups
+
+      # 옛 이름 설치 파일 (예전 사용자 PC 흉내). 못 받으면 그 점검만 건너뜀
+      - name: Old installers (Hinamizawa Note / Git)
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $repo = '${{ github.repository }}'
+          gh release download v2.10.1 --repo $repo --pattern 'HinamizawaNote-Setup-*.exe' --dir setups/old
+          $git = gh api "repos/$repo/releases?per_page=100" --jq '[.[] | select((.draft | not) and (.tag_name | startswith("git-v")))][0].tag_name'
+          if ($git) { gh release download $git --repo $repo --pattern 'HinamizawaGit-Setup-*.exe' --dir setups/old }
+          Get-ChildItem setups/old
+
+      - name: Client selftest (real install)
+        shell: pwsh
+        run: |
+          $out = Join-Path $pwd 'selftest'
+          $setups = Join-Path $pwd 'setups'
+          $p = Start-Process -FilePath 'dist\publish-client\KSHClient.exe' -ArgumentList @('--selftest', "`"$setups`"", "`"$out`"") -PassThru
+          $null = $p.Handle
+          $done = $p.WaitForExit(600000)
+          if (-not $done) { $p.Kill() }
+          if (Test-Path "$out\selftest.txt") { Get-Content "$out\selftest.txt" }
+          if (-not $done) { Write-Output "::error title=Client selftest::timeout"; exit 1 }
+          if ($p.ExitCode -ne 0 -or -not (Test-Path "$out\selftest-ok.txt")) {
+            $fail = if (Test-Path "$out\selftest.txt") { (Get-Content "$out\selftest.txt" | Where-Object { $_ -like 'FAIL*' } | Select-Object -First 1) } else { "exit $($p.ExitCode)" }
+            Write-Output "::error title=Client selftest::$fail"
+            exit 1
+          }
+          $oks = @(Get-Content "$out\selftest.txt" | Where-Object { $_ -like 'ok *' }).Count
+          Write-Output "::notice title=Client selftest::$oks checks passed"
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: selftest
+          path: selftest
+          if-no-files-found: ignore
+
+      - name: Selftest to draft release
+        if: always() && env.CAN_WRITE == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/ci/upload-draft.ps1 -Folder selftest -Name ci-selftest -Notes 'KSH Client 실제 설치 점검 결과'
+
+  # 태그 v* 를 올리면 GitHub Releases 에 셋을 한 릴리스로 (KSH Client 설치 파일이 기본)
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, note, source, client, integration]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: note
+          path: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: source
+          path: dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: client
+          path: dist
+
+      - name: Release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: KSH ${{ env.VERSION }}
+          files: |
+            dist/installer-out/KSHClient-Setup-${{ env.VERSION }}.exe
+            dist/installer-out/KSHNote-Setup-${{ env.VERSION }}.exe
+            dist/installer-out/KSHSource-Setup-${{ env.VERSION }}.exe
+            dist/KSHNote-${{ env.VERSION }}-win-x64-portable.zip
+            dist/KSHSource-${{ env.VERSION }}-win-x64-portable.zip
+          body: |
+            ## 설치
+            **KSHClient-Setup-${{ env.VERSION }}.exe** 하나만 받아서 실행하면 됨 (관리자 권한 필요 없음, 묻는 화면 없이 바로 설치되고 켜짐).
+            KSH Client 에서 KSH Note, KSH Source 중 필요한 것만 골라 설치·업데이트·제거하고, 앱마다 캐릭터 테마를 바꿀 수 있음.
+
+            | 앱 | 설명 |
+            | --- | --- |
+            | KSH Note | 달력 위에 붙여 두는 할 일 메모 (예전 Hinamizawa Note) |
+            | KSH Source | SourceTree 처럼 쓰는 Git 클라이언트 (예전 Hinamizawa Git) |
+            | KSH Client | 둘을 골라 설치·업데이트·테마 관리 |
+
+            - 예전 Hinamizawa Note / Hinamizawa Git 이 깔려 있으면 Client 에 "업데이트"로 보임. 할 일 데이터, 설정, 작업표시줄 고정은 그대로
+            - Client 없이 앱 하나만: KSHNote-Setup / KSHSource-Setup 을 바로 실행해도 됨. 설치 없이 쓰려면 portable.zip
+            - KSH Source 는 [Git for Windows](https://git-scm.com/install/windows) 가 있어야 함
+            - 서명 안 된 프로그램이라 "Windows의 PC 보호" 창이 뜨면 `추가 정보` > `실행`
+
+            데이터: `%LocalAppData%\StickyTodo\data.json` (Note), `%LocalAppData%\HinamizawaGit\settings.json` (Source). 지우거나 업데이트해도 남음.

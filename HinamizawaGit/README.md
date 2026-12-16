@@ -1,6 +1,8 @@
-# Hinamizawa Git
+# KSH Source
 
-히나미자와 테마 Git 클라이언트. 노트 앱(Hinamizawa Note)과 같은 캐릭터 테마 5개 + 다크 모드를 씀. 기본 캐릭터는 하뉴 (노트 앱은 미온).
+캐릭터 테마 Git 클라이언트 (v0.7.1 까지 이름은 Hinamizawa Git). KSH Note, KSH Client 와 같은 캐릭터 테마 10개(쓰르라미 울 적에 5명 + 걸즈 밴드 크라이 5명) + 다크 모드를 씀. 기본 캐릭터는 하뉴 (KSH Note 는 미온, KSH Client 는 니나).
+
+설치는 [KSH Client](../README.md#설치) 에서 고르거나 `KSHSource-Setup-x.y.z.exe` 를 바로 실행. 실행 파일(`HinamizawaGit.exe`), 설정 폴더(`%LocalAppData%\HinamizawaGit`), PR 토큰 이름은 예전 그대로라 업데이트해도 다 이어짐.
 
 PC 에 깔린 `git.exe` 를 그대로 불러서 동작함. 그래서 Git for Windows 의 로그인(Credential Manager), SSH 키, `.gitconfig`, 훅이 평소처럼 적용됨.
 git 은 PATH → Program Files\Git → SourceTree 내장 Git → GitHub Desktop 안의 git 순서로 찾음. 하나도 없으면 첫 화면에 설치 안내가 뜸 (git 2.27 이상).
@@ -14,6 +16,12 @@ git 은 PATH → Program Files\Git → SourceTree 내장 Git → GitHub Desktop 
 - Fetch / Pull(Merge 또는 Rebase) / Push, 진행률 표시. 처음 Push할 땐 Remote Branch 연결까지
 - 병합 / 리베이스 / 체리픽, 충돌 나면 3단 화면에서 덩어리마다 풀기 (아래 v0.5), 이어가기·그만두기
 - 실행한 git 명령 기록 (Ctrl+L)
+
+## v3.0 에서 바뀐 것 (KSH 로 묶음)
+
+- **이름 KSH Source**: 창 제목, 시작 메뉴·바탕화면 바로가기, 설치된 앱 목록, 탐색기 우클릭("KSH Source 로 열기"). 예전 Hinamizawa Git 바로가기·우클릭 항목은 업데이트할 때 지워짐
+- **버전은 세 앱이 하나**: v0.7.1 다음이 v3.0.0 (KSH Note 와 같은 번호, 태그 `v*` 하나로 같이 릴리스)
+- **테마 10개**: 설정 > 테마에 시리즈별 두 줄 (쓰르라미 울 적에 / 걸즈 밴드 크라이). KSH Client 에서도 바꿀 수 있음: 켜져 있으면 바로, 꺼져 있으면 다음에 켤 때
 
 ## v0.7.1 에서 고친 것: git 이 없거나 오래된 PC
 
@@ -169,10 +177,10 @@ git 이 기억하는 로그인(Git Credential Manager, SourceTree)을 먼저 써
 
 - `HinamizawaGit.Core/` git 호출과 출력 해석 (상태, 로그, diff, 줄 단위 패치, 그래프, 3방향 병합 `Merge3.cs`, 마크다운 읽기/편집 `Markdown.cs`). 화면과 상관없는 net10.0 라이브러리
 - `HinamizawaGit.Tests/` Core 테스트. 임시 폴더에 진짜 저장소를 만들어 확인
-- `HinamizawaGit/` WPF 앱. 테마 그림은 `StickyTodo/Assets/Themes` 를 그대로 씀 (복사본 없음)
+- `HinamizawaGit/` WPF 앱. 테마 목록·색·그림은 세 앱 공용 `Shared/` (`KshThemes.cs`, `Themes/<캐릭터>/`), Client 가 보낸 테마는 `Shared/ThemeRequest.cs` 로 받음
 - `installer/` Inno Setup 설치 파일
 
 ## 빌드 / 배포
 
-- Actions `git-client.yml` 이 테스트 → 단일 exe → 점검 모드 실행(화면 캡처 + 동작 확인) → 설치 파일까지 만듦
-- `git-v0.5.1` 같은 태그를 올리면 Releases 에 설치 파일과 zip 이 붙음 (노트 앱 태그 `v*` 와 따로)
+- Actions `ksh.yml` 의 source 단계가 테스트 → 단일 exe → 점검 모드 실행(화면 캡처 + 동작 확인) → 설치 파일까지 만듦
+- 태그 `v3.0.0` 처럼 올리면 KSH Note, KSH Client 와 한 릴리스로 나감 (v3.0 부터. 원래는 `git-v0.5.1` 같은 따로 태그)
