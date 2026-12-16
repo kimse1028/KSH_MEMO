@@ -14,7 +14,9 @@ public sealed class RefChip
     public required string Text { get; init; }
     public required RefChipKind Kind { get; init; }
     public string Tip { get; init; } = "";
-    public string Glyph => Kind == RefChipKind.Tag ? "" : Kind == RefChipKind.Remote ? "" : "";
+    // 원격과 같은 커밋을 가리키는 내 브랜치: 원격 꼬리표를 따로 안 달고 구름 표시로 합침
+    public bool Synced { get; init; }
+    public string Glyph => Synced ? "\uE753" : Kind == RefChipKind.Tag ? "\uE8EC" : Kind == RefChipKind.Remote ? "\uE774" : "";
 }
 
 public sealed class CommitRow
@@ -41,6 +43,7 @@ public partial class HistoryView : UserControl
     private StashInfo? _stash;           // 스태시를 보는 중이면
     private CommitDetail? _detail;
     private bool _loadingMore;
+    private string _countText = "";
 
     public HistoryView()
     {
@@ -76,17 +79,21 @@ public partial class HistoryView : UserControl
             if (!chips.TryGetValue(sha, out var l)) chips[sha] = l = new List<RefChip>();
             l.Add(chip);
         }
+        // 같은 커밋에 같은 이름의 내 브랜치가 있는 원격 브랜치 (main + origin/main) -> 내 브랜치 꼬리표 하나로 합침
+        var synced = refs.Where(r => r.Kind == RefKind.RemoteBranch
+                                     && refs.Any(l => l.Kind == RefKind.LocalBranch && l.Name == r.ShortName && l.Target == r.Target))
+                         .ToList();
         foreach (var r in refs.Where(r => r.Kind == RefKind.LocalBranch).OrderByDescending(r => r.IsHead))
+        {
+            var same = synced.Where(x => x.ShortName == r.Name).Select(x => x.Name).ToList();
             AddChip(r.Target, new RefChip
             {
-                Text = r.Name, Kind = r.IsHead ? RefChipKind.Head : RefChipKind.Local,
-                Tip = r.IsHead ? $"{r.Name} (지금 브랜치)" : r.Name,
+                Text = r.Name, Kind = r.IsHead ? RefChipKind.Head : RefChipKind.Local, Synced = same.Count > 0,
+                Tip = (r.IsHead ? $"{r.Name} (지금 브랜치)" : r.Name) + (same.Count > 0 ? $"\n{string.Join(", ", same)} 과 같음" : ""),
             });
-        foreach (var r in refs.Where(r => r.Kind == RefKind.RemoteBranch))
-        {
-            // 같은 커밋에 같은 이름의 내 브랜치가 있으면 원격 꼬리표는 짧게 합침 (main + origin/main -> main 옆에 origin)
-            AddChip(r.Target, new RefChip { Text = r.Name, Kind = RefChipKind.Remote, Tip = $"원격 {r.Name}" });
         }
+        foreach (var r in refs.Where(r => r.Kind == RefKind.RemoteBranch && !synced.Contains(r)))
+            AddChip(r.Target, new RefChip { Text = r.Name, Kind = RefChipKind.Remote, Tip = $"원격 {r.Name}" });
         foreach (var r in refs.Where(r => r.Kind == RefKind.Tag))
             AddChip(r.Target, new RefChip { Text = r.Name, Kind = RefChipKind.Tag, Tip = $"태그 {r.Name}" + (r.Subject.Length > 0 ? $"\n{r.Subject}" : "") });
 
@@ -109,7 +116,8 @@ public partial class HistoryView : UserControl
         _rows = rows;
         _loadingMore = false;
         ApplyFilter(keep);
-        CountText.Text = commits.Count == 0 ? "" : reachedLimit ? $"커밋 {commits.Count:N0}개 (아래로 내리면 더)" : $"커밋 {commits.Count:N0}개";
+        _countText = commits.Count == 0 ? "" : reachedLimit ? $"커밋 {commits.Count:N0}개 (아래로 내리면 더)" : $"커밋 {commits.Count:N0}개";
+        CountText.Text = _countText;
         NoCommits.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         NoCommitsText.Text = status.IsUnborn ? "아직 커밋이 없음. 변경사항에서 첫 커밋을 만들면 여기 보임" : "커밋이 없음";
     }
@@ -137,7 +145,7 @@ public partial class HistoryView : UserControl
             var again = shown.FirstOrDefault(r => r.Commit.Sha == keepSha);
             if (again != null) Commits.SelectedItem = again;
         }
-        if (q.Length > 0) CountText.Text = $"찾은 커밋 {shown.Count:N0}개";
+        CountText.Text = q.Length > 0 ? $"찾은 커밋 {shown.Count:N0}개" : _countText;
     }
 
     private GridLength RestoreLength()

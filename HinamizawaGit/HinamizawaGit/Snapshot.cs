@@ -106,6 +106,8 @@ public static class Snapshot
                 throw new InvalidOperationException($"검색 결과 수가 이상함: {history.ShownRowCountForTest}/{history.RowCountForTest}");
             Save(w, dir, "05-history-search.png");
             history.SearchForTest("");
+            await Settle();
+            if (history.ShownRowCountForTest != history.RowCountForTest) throw new InvalidOperationException("검색어를 지워도 전체 목록으로 안 돌아옴");
 
             // ---------- 테마 ----------
             ThemeManager.Apply("rika", dark: true);
@@ -139,22 +141,26 @@ public static class Snapshot
             await sheetTask;
 
             // ---------- 충돌: 병합 -> 상태 띠 -> 그만두기 ----------
+            // README 만 커밋 (작업 중인 다른 변경은 그대로 둠)
             await Git(repoDir, "switch", "-q", "-c", "side");
             Write(repoDir, "README.md", "# Inspection App (side)\n\n검사 프로그램\n");
-            await Commit(repoDir, "README 제목 바꿈 (side)", 0, 9);
+            await Git(repoDir, "commit", "-q", "-m", "README 제목 바꿈 (side)", "--", "README.md");
             await Git(repoDir, "switch", "-q", "main");
             Write(repoDir, "README.md", "# Inspection App (main)\n\n검사 프로그램\n");
-            await Commit(repoDir, "README 제목 바꿈 (main)", 0, 10);
+            await Git(repoDir, "commit", "-q", "-m", "README 제목 바꿈 (main)", "--", "README.md");
             await view.RefreshAsync(full: true);
+            int changesBefore = view.Status.Unstaged.Count;
             if (await view.MergeForTest("side")) throw new InvalidOperationException("충돌이 나야 하는데 병합이 됨");
             await Settle();
             s = view.Status;
             if (s.State != RepoState.Merging || s.Conflicted.Count != 1) throw new InvalidOperationException($"충돌 상태가 다름: {s.State}, 충돌 {s.Conflicted.Count}");
             if (!view.IsBannerShownForTest || view.BannerTitleForTest != "병합 중") throw new InvalidOperationException("병합 중 띠가 안 보임");
+            if (s.Staged.Count != 0) throw new InvalidOperationException($"README 말고 다른 파일이 병합에 끼어듦: {string.Join(", ", s.Staged.Select(f => f.Path))}");
             Save(w, dir, "10-conflict.png");
             await view.AbortForTest();
             await Settle();
             if (view.Status.State != RepoState.Clean || view.IsBannerShownForTest) throw new InvalidOperationException("병합 그만두기 뒤에도 병합 중");
+            if (view.Status.Unstaged.Count != changesBefore) throw new InvalidOperationException("병합을 그만뒀는데 작업 중이던 변경이 달라짐");
 
             // ---------- 설정, 첫 화면(최근 목록) ----------
             w.ShowSettings();

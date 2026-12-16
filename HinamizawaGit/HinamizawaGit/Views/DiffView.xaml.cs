@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Threading;
 using HinamizawaGit.Core;
@@ -87,8 +88,19 @@ public partial class DiffView : UserControl
         Mode = mode;
         Empty.Visibility = Visibility.Collapsed;
         Header.Visibility = Visibility.Visible;
-        PathText.Text = title ?? (diff.IsRename ? $"{diff.OldPath} → {diff.Path}" : diff.Path);
-        PathText.ToolTip = PathText.Text;
+        // 파일 이름을 앞에 크게, 폴더는 뒤에 흐리게 (좁으면 폴더부터 잘림)
+        var full = title ?? (diff.IsRename ? $"{diff.OldPath} → {diff.Path}" : diff.Path);
+        PathText.Inlines.Clear();
+        int slash = diff.Path.LastIndexOf('/');
+        if (title == null && !diff.IsRename && slash > 0)
+        {
+            PathText.Inlines.Add(new Run(diff.Path[(slash + 1)..]));
+            var folder = new Run("   " + diff.Path[..slash]) { FontSize = 11, FontWeight = FontWeights.Normal };
+            folder.SetResourceReference(TextElement.ForegroundProperty, "WaitingBrush");
+            PathText.Inlines.Add(folder);
+        }
+        else PathText.Inlines.Add(new Run(full));
+        PathText.ToolTip = full;
 
         int added = diff.Added, removed = diff.Removed;
         AddedRun.Text = added > 0 || removed > 0 ? $"+{added}" : "";
