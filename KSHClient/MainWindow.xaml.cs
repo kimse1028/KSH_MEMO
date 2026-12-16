@@ -72,7 +72,12 @@ public partial class MainWindow : Window
 
         ThemeManager.Changed += OnThemeChanged;
         OnThemeChanged();
-        _feedTimer.Tick += (_, _) => UpdateFeedText();
+        // 원래: _feedTimer.Tick += (_, _) => UpdateFeedText();  (켤 때만 확인)
+        _feedTimer.Tick += (_, _) =>
+        {
+            UpdateFeedText();
+            RecheckIfStale(TimeSpan.FromHours(1));   // 켜 둔 채로 있어도 한 시간마다 새 버전 확인
+        };
     }
 
     public IReadOnlyList<ProductCard> CardsForTest => _cards;
@@ -98,7 +103,22 @@ public partial class MainWindow : Window
 
     private void Window_Activated(object? sender, EventArgs e)
     {
-        if (App.SnapshotDir == null) RefreshLocal();
+        if (App.SnapshotDir != null) return;
+        RefreshLocal();
+        RecheckIfStale(TimeSpan.FromMinutes(30));   // 오래 다른 창에 있다가 돌아오면 다시 확인
+    }
+
+    // 마지막 확인이 오래됐으면 조용히 다시 확인. 설치/업데이트 중이거나 이미 확인 중이면 건너뜀.
+    // 확인에 실패한 상태면 2분마다 다시 시도 (인터넷이 돌아오면 저절로 풀림)
+    private DateTime? _lastAttempt;
+    private void RecheckIfStale(TimeSpan maxAge)
+    {
+        if (App.SnapshotDir != null || _checking || _cards.Any(c => c.State.Busy)) return;
+        var now = DateTime.Now;
+        bool stale = _feed == ProductCard.FeedState.Failed
+            ? _lastAttempt is not DateTime a || now - a > TimeSpan.FromMinutes(2)
+            : _checkedAt is not DateTime c || now - c > maxAge;
+        if (stale) _ = CheckReleasesAsync(quiet: _feed == ProductCard.FeedState.Ready);
     }
 
     private void OnThemeChanged()
@@ -123,12 +143,20 @@ public partial class MainWindow : Window
         }
     }
 
-    public async Task CheckReleasesAsync()
+    // quiet: 뒤에서 다시 확인할 때. 카드를 "확인 중"으로 바꾸지 않고 (깜빡임 없음) 받으면 그때 바꿈, 실패하면 전에 받은 것 그대로
+    private bool _checking;
+    public async Task CheckReleasesAsync(bool quiet = false)
     {
-        _feed = ProductCard.FeedState.Loading;
-        RefreshButton.IsEnabled = false;
-        UpdateFeedText();
-        foreach (var card in _cards) card.Render(_feed);
+        if (_checking) return;
+        _checking = true;
+        _lastAttempt = DateTime.Now;
+        if (!quiet)
+        {
+            _feed = ProductCard.FeedState.Loading;
+            RefreshButton.IsEnabled = false;
+            UpdateFeedText();
+            foreach (var card in _cards) card.Render(_feed);
+        }
         try
         {
             _releases = await FetchReleases(_closing.Token);
@@ -141,7 +169,11 @@ public partial class MainWindow : Window
         }
         catch
         {
-            _feed = ProductCard.FeedState.Failed;
+            if (!quiet) _feed = ProductCard.FeedState.Failed;
+        }
+        finally
+        {
+            _checking = false;
         }
         RefreshButton.IsEnabled = true;
         ApplyReleases();
