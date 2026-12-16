@@ -48,9 +48,13 @@ public partial class App : Application
         else
         {
             // 하나만 실행: 이미 떠 있으면 그 창을 앞으로 부르고 끝냄
+            int u = Array.IndexOf(args, "--update");
+            string? update = u >= 0 && u + 1 < args.Length && Products.All.Any(p => p.Key == args[u + 1]) ? args[u + 1] : null;
             _instance = new Mutex(true, InstanceName, out bool first);
             if (!first)
             {
+                // 떠 있는 Client 에 [업데이트] 요청을 남기고 앞으로 부름
+                if (update != null) { try { Directory.CreateDirectory(ClientSettings.FolderPath); File.WriteAllText(RequestPath, update); } catch { } }
                 try
                 {
                     if (EventWaitHandle.TryOpenExisting(ShowName, out var show)) using (show) show.Set();
@@ -60,6 +64,7 @@ public partial class App : Application
                 return;
             }
             ListenForShow();
+            KshClient.MainWindow.PendingUpdate = update;
             int p = Array.IndexOf(args, "--packages");
             if (p >= 0 && p + 1 < args.Length) KshClient.MainWindow.LocalPackages = Path.GetFullPath(args[p + 1]);
             else if (Directory.Exists(Path.Combine(AppContext.BaseDirectory, "packages")))
@@ -85,8 +90,9 @@ public partial class App : Application
                     show.WaitOne();
                     Dispatcher.InvokeAsync(() =>
                     {
-                        if (MainWindow is not Window w) return;
+                        if (MainWindow is not KshClient.MainWindow w) return;
                         if (w.WindowState == WindowState.Minimized) w.WindowState = WindowState.Normal;
+                        if (TakeRequest() is { } key) w.RequestUpdate(key);
                         w.Activate();
                         w.Topmost = true;
                         w.Topmost = false;
@@ -97,6 +103,24 @@ public partial class App : Application
         catch
         {
             // 신호를 못 만들면 그냥 (두 번째 실행이 아무것도 안 하고 끝날 뿐)
+        }
+    }
+
+    // 두 번째로 켠 Client 가 남긴 [업데이트] 요청 ("note" / "source")
+    private static string RequestPath => Path.Combine(ClientSettings.FolderPath, "update-request.txt");
+
+    private static string? TakeRequest()
+    {
+        try
+        {
+            if (!File.Exists(RequestPath)) return null;
+            var key = File.ReadAllText(RequestPath).Trim();
+            File.Delete(RequestPath);
+            return Products.All.Any(p => p.Key == key) ? key : null;
+        }
+        catch
+        {
+            return null;
         }
     }
 

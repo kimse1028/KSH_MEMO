@@ -48,6 +48,7 @@
     <!-- v3.0: 캐릭터 테마 목록·색(ThemePalette)과 Client 가 테마를 바꿔 주는 편지함(ThemeRequest)은 세 앱 공용 코드 -->
     <Compile Include="..\Shared\KshThemes.cs" Link="Shared\KshThemes.cs" />
     <Compile Include="..\Shared\ThemeRequest.cs" Link="Shared\ThemeRequest.cs" />
+    <Compile Include="..\Shared\KshUpdate.cs" Link="Shared\KshUpdate.cs" />
     <Using Include="Ksh.Themes" />
   </ItemGroup>
 

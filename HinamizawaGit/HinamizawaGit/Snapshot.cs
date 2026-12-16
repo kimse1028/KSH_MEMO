@@ -597,6 +597,24 @@ public static class Snapshot
             await Settle();
             Save(w, dir, "15-welcome-recent.png");
 
+            // ---------- v3.0: 새 버전 알약 + 처음 한 번 알림 ----------
+            var updateCache = KshUpdate.CachePath;
+            KshUpdate.CachePath = Path.Combine(root, "update-check.json");
+            if (!KshUpdate.FirstNotice("KSHSource", "9.9.9") || KshUpdate.FirstNotice("KSHSource", "9.9.9"))
+                throw new InvalidOperationException("새 버전 알림이 버전마다 한 번만이 아님");
+            if (!KshUpdate.IsNewer("3.0.10", "3.0.9") || KshUpdate.IsNewer("3.0.0", "3.0.0+abc1234")) throw new InvalidOperationException("새 버전 비교 규칙이 다름");
+            w.ClearToastsForTest();
+            w.ShowUpdate("9.9.9");
+            w.ShowUpdateToast("9.9.9");
+            await Settle();
+            if (w.UpdateButton.Visibility != Visibility.Visible || !w.ToastTitlesForTest.Any(t => t.Contains("KSH Source 9.9.9")))
+                throw new InvalidOperationException("새 버전 알약이나 알림이 안 보임");
+            Save(w, dir, "15b-update.png");
+            w.ClearToastsForTest();
+            w.ShowUpdate(null);
+            KshUpdate.CachePath = updateCache;
+            await Settle();
+
             // ---------- 최대화: 작업 표시줄을 덮지 않고 작업 영역에 딱 맞는지 ----------
             var normalSize = (w.ActualWidth, w.ActualHeight);
             w.WindowState = WindowState.Maximized;

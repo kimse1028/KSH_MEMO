@@ -312,6 +312,22 @@ public static class Snapshot
             w.ClosePanel();
             await Settle();
 
+            // v3.0: 새 버전 알약 (켤 때 확인한 결과). 확인 규칙도 같이: 3.0.10 > 3.0.9, +커밋 무시, 이상한 글자는 아님
+            if (!KshUpdate.IsNewer("3.0.10", "3.0.9") || KshUpdate.IsNewer("3.0.0", "3.0.0+abc1234") || KshUpdate.IsNewer("x", "1.0.0") || !KshUpdate.IsNewer("v3.1.0", "3.0.5"))
+                throw new InvalidOperationException("새 버전 비교 규칙이 다름");
+            w.ShowUpdate("9.9.9");
+            await Settle();
+            if (w.UpdateButton.Visibility != Visibility.Visible || (w.UpdateButton.Content as string) != "9.9.9 업데이트")
+                throw new InvalidOperationException("새 버전 알약이 안 보임");
+            Save(w, dir, "18-update-pill.png");
+            w.SettingsView.SetDarkForTest(true);
+            await Settle();
+            Save(w, dir, "18b-update-pill-dark.png");
+            w.SettingsView.SetDarkForTest(false);
+            w.ShowUpdate(null);
+            await Settle();
+            if (w.UpdateButton.Visibility == Visibility.Visible) throw new InvalidOperationException("새 버전 알약이 안 숨음");
+
             File.WriteAllText(Path.Combine(dir, "layout.txt"), Layout.ToString());
             File.WriteAllText(Path.Combine(dir, "version.txt"), AppInfo.OneLine + " | title " + w.Title);
             File.WriteAllText(Path.Combine(dir, "ok.txt"), "ok");

@@ -31,6 +31,7 @@
     <Resource Include="..\Shared\Themes\**\*.ico" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\Shared\KshThemes.cs" Link="Shared\KshThemes.cs" />
     <Compile Include="..\Shared\ThemeRequest.cs" Link="Shared\ThemeRequest.cs" />
+    <Compile Include="..\Shared\KshUpdate.cs" Link="Shared\KshUpdate.cs" />
     <Using Include="Ksh.Themes" />
   </ItemGroup>
 

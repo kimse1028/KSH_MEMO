@@ -132,7 +132,37 @@ public partial class MainWindow : Window
             await FinishStartupAsync();
         }
         StartAutoFetch();
+        // v3.0: 새 버전 확인 (켜고 조금 뒤, 시작을 늦추지 않게)
+        await Task.Delay(3000);
+        await CheckUpdateAsync();
     }
+
+    // ===================== 새 버전 (v3.0) =====================
+    // 알약은 새 버전이 있는 동안 항상, 튀어나오는 알림은 버전마다 한 번만 (Shared/KshUpdate.cs)
+
+    public string? NewVersion { get; private set; }
+
+    private async Task CheckUpdateAsync()
+    {
+        var latest = await KshUpdate.CheckAsync("KSHSource", AppInfo.Version);
+        if (latest == null) return;
+        ShowUpdate(latest);
+        if (KshUpdate.FirstNotice("KSHSource", latest)) ShowUpdateToast(latest);
+    }
+
+    public void ShowUpdate(string? version)
+    {
+        NewVersion = version;
+        UpdateButton.Content = version != null ? $"{version} 업데이트" : null;
+        UpdateButton.ToolTip = version != null ? $"KSH Source {version} 이 나왔음 · KSH Client 에서 업데이트" : null;
+        UpdateButton.Visibility = version != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public void ShowUpdateToast(string version)
+        => ShowToast($"KSH Source {version} 이 나왔음", "KSH Client 에서 업데이트. 누르면 Client 가 열리고 바로 받음 (지금 연 저장소는 다시 열림)",
+                     ToastKind.Info, "업데이트", () => KshUpdate.OpenUpdater("source"));
+
+    private void Update_Click(object sender, RoutedEventArgs e) => KshUpdate.OpenUpdater("source");
 
     // 시작 화면 -> 본문 (저장소 화면이 살짝 커지며 나타나고 탭 줄도 같이)
     public Task FinishStartupAsync()
@@ -840,6 +870,7 @@ public partial class MainWindow : Window
     public Sheet? CurrentSheetForTest => IsSheetOpen ? _sheet : null;
 
     // 점검 모드: 지금 떠 있는 알림 제목들
+    public void ClearToastsForTest() => ToastLayer.Children.Clear();
     public IReadOnlyList<string> ToastTitlesForTest => ToastLayer.Children.OfType<Border>().Select(b => b.Tag as string ?? "").ToList();
 
     public bool IsSheetOpen => SheetLayer.Visibility == Visibility.Visible && _sheet != null;

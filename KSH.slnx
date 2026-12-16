@@ -4,6 +4,7 @@
     <File Path="Directory.Build.props" />
     <File Path="Shared/KshThemes.cs" />
     <File Path="Shared/ThemeRequest.cs" />
+    <File Path="Shared/KshUpdate.cs" />
   </Folder>
   <Project Path="StickyTodo/StickyTodo.csproj" />
   <Project Path="HinamizawaGit/HinamizawaGit/HinamizawaGit.csproj" />

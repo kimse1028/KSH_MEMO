@@ -115,7 +115,36 @@ public partial class MainWindow : Window
 
         // 커진 크기 때문에 화면 밖으로 나갔으면 안으로
         Dispatcher.BeginInvoke(new Action(KeepOnScreen), DispatcherPriority.Loaded);
+
+        // v3.0: 새 버전 확인. 켜고 조금 뒤에 한 번 (시작을 늦추지 않게), 그 뒤 12시간마다 (알림 영역에 며칠씩 떠 있으니)
+        _updateTimer.Tick += async (_, _) =>
+        {
+            _updateTimer.Interval = TimeSpan.FromHours(12);
+            await CheckUpdateAsync();
+        };
+        _updateTimer.Start();
     }
+
+    // ---------- 새 버전 (v3.0) ----------
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+    public string? NewVersion { get; private set; }
+
+    private async Task CheckUpdateAsync()
+    {
+        var latest = await KshUpdate.CheckAsync("KSHNote", AppInfo.Version);
+        if (latest != null) ShowUpdate(latest);
+    }
+
+    // 상단 바 오른쪽에 "3.0.1 업데이트" 알약 (null 이면 숨김)
+    public void ShowUpdate(string? version)
+    {
+        NewVersion = version;
+        UpdateButton.Content = version != null ? $"{version} 업데이트" : null;
+        UpdateButton.ToolTip = version != null ? $"KSH Note {version} 이 나왔음 · KSH Client 에서 업데이트" : null;
+        UpdateButton.Visibility = version != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Update_Click(object sender, RoutedEventArgs e) => KshUpdate.OpenUpdater("note");
 
     // ---------- 크기 (전체를 같은 비율로) ----------
     // 기본은 100% (글자·아이콘·간격 원래 크기). 위젯 자체가 패널 펼친 폭 1280 (달력 728 + 패널 548)으로 넓어짐.

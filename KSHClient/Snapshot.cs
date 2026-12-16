@@ -266,6 +266,18 @@ public static class Snapshot
             if (!source.StatusTextForTest.Contains("코드 5") || source.PrimaryTextForTest != "설치") throw new InvalidOperationException($"설치 실패가 안 보임: {source.StatusTextForTest}");
             Save(w, dir, "12-error.png");
 
+            // ---------- Note/Source 의 [업데이트] 알약으로 켜짐 (--update source) -> 릴리스를 받자마자 그 앱만 업데이트 ----------
+            FakeInstalled["source"] = Fake(Products.Source, "0.7.1");
+            w.RefreshLocal();
+            SetupRuns.Clear();
+            MainWindow.PendingUpdate = "source";
+            w.SetReleasesForTest(Releases(false), ProductCard.FeedState.Ready);
+            for (int i = 0; i < 40 && (SetupRuns.Count == 0 || source.State.Busy); i++) await Task.Delay(100);
+            await Settle();
+            if (SetupRuns.Count != 1 || !SetupRuns[0].Setup.Contains("KSHSource-Setup-") || SetupRuns[0].Args.Contains("MERGETASKS")
+                || MainWindow.PendingUpdate != null || source.PrimaryTextForTest != "열기")
+                throw new InvalidOperationException($"--update source 로 켰는데 Source 만 바로 업데이트하지 않음 ({SetupRuns.Count}, {source.PrimaryTextForTest})");
+
             // ---------- 캐릭터 테마 10개 전부 (색, 제목 줄 얼굴) ----------
             foreach (var theme in ThemePalette.All)
             {

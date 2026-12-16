@@ -32,6 +32,8 @@ public partial class MainWindow : Window
     public static Func<ReleaseAsset, IProgress<(long Done, long Total)>, CancellationToken, Task<string>> Download { get; set; } = Installer.DownloadAsync;
     // 설치 파일을 받지 않고 이 폴더에 있는 것을 씀 (KSHClient.exe --packages <폴더>, 인터넷 없는 PC 용)
     public static string? LocalPackages { get; set; }
+    // Note / Source 의 [업데이트] 알약을 누르면 "KSHClient.exe --update <note|source>" 로 켜짐 -> 릴리스를 받는 대로 그 앱을 바로 업데이트
+    public static string? PendingUpdate { get; set; }
 
     private readonly List<ProductCard> _cards = new();
     private ProductCard.FeedState _feed = ProductCard.FeedState.Loading;
@@ -192,6 +194,27 @@ public partial class MainWindow : Window
         ClientUpdateBanner.Visibility = _clientUpdate != null ? Visibility.Visible : Visibility.Collapsed;
         if (_clientUpdate is { } u) ClientUpdateText.Text = $"KSH Client {u.Release.VersionText} 업데이트";
         UpdateFeedText();
+        StartPendingUpdate();
+    }
+
+    // 앱에서 [업데이트]를 눌러 켜졌으면 (또는 켜져 있는데 다시 눌렀으면) 그 카드를 바로 업데이트
+    private void StartPendingUpdate()
+    {
+        if (PendingUpdate is not { } key || _feed != ProductCard.FeedState.Ready) return;
+        PendingUpdate = null;
+        var card = _cards.FirstOrDefault(c => c.State.Product.Key == key);
+        if (card == null || card.State.Busy) return;
+        if (card.State.HasUpdate) _ = InstallAsync(card, tasks: null, themeKey: null, dark: false);
+    }
+
+    // 이미 켜져 있는 Client 에 [업데이트] 요청이 옴 (App.xaml.cs, 두 번째로 켠 쪽이 남긴 요청)
+    public void RequestUpdate(string key)
+    {
+        PendingUpdate = key;
+        RefreshLocal();
+        if (_checking) return;   // 지금 확인 중이면 끝나는 대로 시작
+        if (_feed == ProductCard.FeedState.Ready && _checkedAt is DateTime t && DateTime.Now - t < TimeSpan.FromMinutes(1)) StartPendingUpdate();
+        else _ = CheckReleasesAsync(quiet: _feed == ProductCard.FeedState.Ready);
     }
 
     // 점검 모드: 받은 것처럼 릴리스 목록을 넣음

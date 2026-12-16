@@ -60,6 +60,24 @@
             </StackPanel>
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                <!-- v3.0: 새 버전이 있으면 알약 하나 (켤 때 확인, Shared/KshUpdate.cs). 누르면 KSH Client 가 열려 바로 업데이트 -->
+                <Button x:Name="UpdateButton" Visibility="Collapsed" Click="Update_Click" Margin="0,9,8,0"
+                        Cursor="Hand" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Top"
+                        Foreground="{DynamicResource AccentBrush}" ToolTip="KSH Client 에서 업데이트"
+                        WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Pill" Background="{DynamicResource AccentSoftBrush}" CornerRadius="10" Padding="10,3,10,4">
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Pill" Property="Opacity" Value="0.78"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
                 <!-- E81C 기록, E713 설정 -->
                 <Button x:Name="LogButton" Style="{StaticResource IconButton}" Content="&#xE81C;" Margin="0,6,2,0"
                         ToolTip="실행한 git 명령 기록 (Ctrl+L)" Click="Log_Click" WindowChrome.IsHitTestVisibleInChrome="True"/>
