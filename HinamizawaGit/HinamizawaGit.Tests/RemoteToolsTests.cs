@@ -108,4 +108,62 @@ public class RemoteToolsTests
         var none = await t.Repo.GetCommitsBetweenAsync("feature/x", "main");
         Assert.Empty(none);
     }
+
+    // v0.3 자동 페치: 다른 사람이 원격에 올리면 Changed + 뒤처짐이 보이고, 바뀐 게 없으면 Changed 아님
+    [Fact]
+    public async Task Background_fetch_sees_new_remote_commits()
+    {
+        using var t = await TestRepo.CreateAsync();
+        var bare = t.NewTempDir("origin");
+        var other = t.NewTempDir("other");
+        await TestRepo.ShIn(Path.GetTempPath(), "init", "-q", "--bare", "--initial-branch=main", bare);
+        await t.Sh("remote", "add", "origin", bare);
+        await t.Sh("push", "-q", "-u", "origin", "main");
+
+        var first = await t.Repo.FetchInBackgroundAsync();
+        Assert.True(first.Ok);
+        Assert.False(first.Changed);
+        Assert.NotNull(t.Repo.LastFetchTimeUtc);
+
+        await TestRepo.ShIn(Path.GetTempPath(), "clone", "-q", bare, other);
+        await TestRepo.ShIn(other, "config", "user.name", "Dev Lee");
+        await TestRepo.ShIn(other, "config", "user.email", "lee@example.com");
+        File.WriteAllText(Path.Combine(other, "new.txt"), "새 파일\n");
+        await TestRepo.ShIn(other, "add", "-A");
+        await TestRepo.ShIn(other, "commit", "-q", "-m", "다른 사람 커밋");
+        await TestRepo.ShIn(other, "push", "-q", "origin", "main");
+
+        var second = await t.Repo.FetchInBackgroundAsync();
+        Assert.True(second.Ok);
+        Assert.True(second.Changed);
+        Assert.False(second.NeedsLogin);
+        var status = await t.Repo.GetStatusAsync();
+        Assert.Equal(1, status.Behind);
+        // 작업 폴더/내 브랜치는 그대로
+        Assert.False(File.Exists(Path.Combine(t.Dir, "new.txt")));
+
+        var third = await t.Repo.FetchInBackgroundAsync();
+        Assert.False(third.Changed);
+    }
+
+    [Fact]
+    public async Task Background_fetch_reports_missing_remote_without_login()
+    {
+        using var t = await TestRepo.CreateAsync();
+        await t.Sh("remote", "add", "origin", Path.Combine(t.NewTempDir("gone"), "nope.git"));
+        var r = await t.Repo.FetchInBackgroundAsync();
+        Assert.False(r.Ok);
+        Assert.False(r.NeedsLogin);   // 주소가 없는 건 로그인 문제가 아님
+    }
+
+    [Theory]
+    [InlineData("remote: Invalid username or password.\nfatal: Authentication failed for 'https://bitbucket.org/ws/cas.git/'", true)]
+    [InlineData("fatal: could not read Username for 'https://bitbucket.org': terminal prompts disabled", true)]
+    [InlineData("git@bitbucket.org: Permission denied (publickey).\nfatal: Could not read from remote repository.", true)]
+    [InlineData("fatal: unable to access 'https://github.com/a/b.git/': The requested URL returned error: 403", true)]
+    [InlineData("FATAL ERROR: Cannot confirm a host key in batch mode\r\nfatal: Could not read from remote repository.", true)]
+    [InlineData("fatal: unable to access 'https://bitbucket.org/ws/cas.git/': Could not resolve host: bitbucket.org", false)]
+    [InlineData("ssh: connect to host bitbucket.org port 22: Connection timed out\nfatal: Could not read from remote repository.", false)]
+    public void Auth_failure_is_told_apart_from_network(string message, bool auth)
+        => Assert.Equal(auth, GitRunner.IsAuthFailure(message));
 }

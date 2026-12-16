@@ -8,29 +8,50 @@ using HinamizawaGit.Services;
 
 namespace HinamizawaGit.Views;
 
-// 설정 시트 안쪽: 캐릭터 테마 5개 (노트 앱 설정과 같은 카드) + 다크 모드 + 풀 방식 + git 위치
+// 설정 시트 안쪽: [일반] [테마] 탭 (v0.3, 사용자 "설정에서 바로 테마 변경이 아니라 테마 탭을 눌러서")
+//  - 일반: 원격(자동 페치, 풀 방식, 푸시 미리보기) + 연결(SSH, git 위치) + 버전
+//  - 테마: 캐릭터 5명 (노트 앱 설정과 같은 카드) + 다크 모드
+// 탭 줄은 시트의 Pinned 자리 (본문을 스크롤해도 늘 보임). 탭을 바꾸면 맨 위부터, 시트 높이는 그대로 (짧은 쪽은 아래가 빔)
 public sealed class SettingsContent : StackPanel
 {
     private readonly List<(CharacterTheme Theme, Border Card, Ellipse Ring, Border Check)> _cards = new();
     private readonly ToggleButton _dark;
+    private readonly StackPanel _general = new(), _theme = new();
+    private readonly Grid _pages = new();
+    private readonly RadioButton _generalTab, _themeTab;
 
-    public SettingsContent()
+    // 시트 제목 아래 고정 줄에 넣을 [일반][테마]
+    public Border TabBar { get; }
+
+    public SettingsContent(string? tab = null)
     {
-        Children.Add(Header("캐릭터 테마"));
-        var grid = new UniformGrid { Columns = 5, Margin = new Thickness(-4, 0, -4, 0) };
-        foreach (var theme in ThemeManager.All) grid.Children.Add(BuildCard(theme));
-        Children.Add(grid);
-        Children.Add(Muted("색, 그림, 창 아이콘이 같이 바뀜. 노트 앱(Hinamizawa Note)과 같은 캐릭터 색", new Thickness(0, 8, 0, 0)));
+        // ---------- 탭 ----------
+        _generalTab = TabButton("일반", () => ShowTab("general"));
+        _themeTab = TabButton("테마", () => ShowTab("theme"));
+        var tabs = new StackPanel { Orientation = Orientation.Horizontal };
+        tabs.Children.Add(_generalTab);
+        tabs.Children.Add(_themeTab);
+        TabBar = new Border
+        {
+            CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = tabs, HorizontalAlignment = HorizontalAlignment.Center,
+        };
+        TabBar.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
 
-        Children.Add(Header("화면", 22));
-        _dark = new ToggleButton { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
-        _dark.SetResourceReference(StyleProperty, "Switch");
-        _dark.Click += (_, _) => SetDark(_dark.IsChecked == true);
-        Children.Add(Row("다크 모드", "캐릭터 그림은 그대로, 색만 어두운 노트 앱 원래 모습으로", _dark, () => SetDark(!ThemeManager.IsDark)));
+        _pages.Children.Add(_general);
+        _pages.Children.Add(_theme);
+        Children.Add(_pages);
 
-        Children.Add(Header("Git", 22));
-        var rebase = new ToggleButton { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, IsChecked = AppSettings.Current.PullRebase };
-        rebase.SetResourceReference(StyleProperty, "Switch");
+        // ---------- 일반 ----------
+        _general.Children.Add(Header("원격"));
+        var autoFetch = Segments(new[] { ("끔", 0), ("5분", 5), ("10분", 10), ("30분", 30) }, AppSettings.Current.AutoFetchMinutes, minutes =>
+        {
+            AppSettings.Current.AutoFetchMinutes = minutes;
+            AppSettings.Save();
+            MainWindow.Current.AutoFetchSettingChanged();
+        });
+        _general.Children.Add(Row("자동 페치", "열어 둔 저장소를 뒤에서 페치해서 원격에 새 커밋이 오면 알려줌. 내 브랜치와 파일은 그대로, 로그인 창은 안 띄움", autoFetch, null));
+
+        var rebase = Switch(AppSettings.Current.PullRebase);
         void SetRebase(bool on)
         {
             AppSettings.Current.PullRebase = on;
@@ -38,10 +59,9 @@ public sealed class SettingsContent : StackPanel
             AppSettings.Save();
         }
         rebase.Click += (_, _) => SetRebase(rebase.IsChecked == true);
-        Children.Add(Row("풀 할 때 리베이스", "끄면 병합(merge). 켜면 내 커밋을 받아온 커밋 위로 다시 올림 (기록이 한 줄로)", rebase, () => SetRebase(!AppSettings.Current.PullRebase)));
+        _general.Children.Add(Spaced(Row("풀 할 때 리베이스", "끄면 병합(merge). 켜면 내 커밋을 받아온 커밋 위로 다시 올림 (기록이 한 줄로)", rebase, () => SetRebase(!AppSettings.Current.PullRebase))));
 
-        var preview = new ToggleButton { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, IsChecked = AppSettings.Current.PushPreview };
-        preview.SetResourceReference(StyleProperty, "Switch");
+        var preview = Switch(AppSettings.Current.PushPreview);
         void SetPreview(bool on)
         {
             AppSettings.Current.PushPreview = on;
@@ -49,40 +69,101 @@ public sealed class SettingsContent : StackPanel
             AppSettings.Save();
         }
         preview.Click += (_, _) => SetPreview(preview.IsChecked == true);
-        var previewRow = Row("푸시 전에 올라갈 커밋 보기", "IntelliJ 처럼 푸시를 누르면 목록을 먼저 보여줌. Ctrl+Shift+K 는 이 설정과 상관없이 항상 보여줌", preview, () => SetPreview(!AppSettings.Current.PushPreview));
-        previewRow.Margin = new Thickness(0, 8, 0, 0);
-        Children.Add(previewRow);
+        _general.Children.Add(Spaced(Row("푸시 전에 올라갈 커밋 보기", "IntelliJ 처럼 푸시를 누르면 목록을 먼저 보여줌. Ctrl+Shift+K 는 이 설정과 상관없이 항상 보여줌", preview, () => SetPreview(!AppSettings.Current.PushPreview))));
 
+        _general.Children.Add(Header("연결", 22));
         // SSH: 자동 / OpenSSH / PuTTY
         var plink = App.Git?.PlinkPath;
-        var segments = new StackPanel { Orientation = Orientation.Horizontal };
         var current = App.Git?.Ssh ?? Core.SshClient.Auto;
-        foreach (var (label, value) in new[] { ("자동", Core.SshClient.Auto), ("OpenSSH", Core.SshClient.OpenSsh), ("PuTTY", Core.SshClient.Putty) })
-        {
-            var rb = new RadioButton { Content = new TextBlock { Text = label }, GroupName = "ssh", IsChecked = value == current, IsEnabled = value != Core.SshClient.Putty || plink != null };
-            rb.SetResourceReference(StyleProperty, "Segment");
-            rb.Checked += (_, _) => App.ApplySsh(value);
-            segments.Children.Add(rb);
-        }
-        var segmentFrame = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = segments, VerticalAlignment = VerticalAlignment.Center };
-        segmentFrame.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
+        var ssh = Segments(new[] { ("자동", Core.SshClient.Auto), ("OpenSSH", Core.SshClient.OpenSsh), ("PuTTY", Core.SshClient.Putty) }, current,
+            App.ApplySsh, value => value != Core.SshClient.Putty || plink != null);
         var sshText = "자동: 보통은 OpenSSH(~/.ssh 키). 키가 거절되면 SourceTree 처럼 PuTTY(Pageant 키)로 다시 해봄. "
                       + (plink != null ? $"plink: {plink}" : "plink 를 못 찾음 (SourceTree 나 PuTTY 를 깔면 생김)");
-        var sshRow = Row("SSH 연결", sshText, segmentFrame, null);
-        sshRow.Margin = new Thickness(0, 8, 0, 0);
-        Children.Add(sshRow);
+        _general.Children.Add(Row("SSH 연결", sshText, ssh, null));
 
         var gitPath = App.Git?.GitPath ?? "찾지 못함 · Git for Windows 를 설치해야 함";
-        var gitRow = Row("git 위치", gitPath, null, null);
-        gitRow.Margin = new Thickness(0, 8, 0, 0);
-        Children.Add(gitRow);
+        _general.Children.Add(Spaced(Row("git 위치", gitPath, null, null)));
 
-        var version = Muted($"{AppInfo.Name} {AppInfo.Version} · {AppInfo.BuildLine}", new Thickness(2, 18, 0, 0));
-        Children.Add(version);
+        _general.Children.Add(Muted($"{AppInfo.Name} {AppInfo.Version} · {AppInfo.BuildLine}", new Thickness(2, 18, 0, 0)));
 
+        // ---------- 테마 ----------
+        _theme.Children.Add(Header("캐릭터"));
+        var grid = new UniformGrid { Columns = 5, Margin = new Thickness(-4, 0, -4, 0) };
+        foreach (var theme in ThemeManager.All) grid.Children.Add(BuildCard(theme));
+        _theme.Children.Add(grid);
+        _theme.Children.Add(Muted("색, 그림, 창 아이콘이 같이 바뀜. 기본은 하뉴 (노트 앱 Hinamizawa Note 는 미온)", new Thickness(0, 8, 0, 0)));
+
+        _theme.Children.Add(Header("화면", 22));
+        _dark = Switch(false);
+        _dark.Click += (_, _) => SetDark(_dark.IsChecked == true);
+        _theme.Children.Add(Row("다크 모드", "캐릭터 그림은 그대로, 색만 어두운 노트 앱 원래 모습으로", _dark, () => SetDark(!ThemeManager.IsDark)));
+
+        ShowTab(tab ?? "general");
         ThemeManager.Changed += Sync;
         Unloaded += (_, _) => ThemeManager.Changed -= Sync;
         Sync();
+    }
+
+    public string CurrentTab => _theme.Visibility == Visibility.Visible ? "theme" : "general";
+
+    public void ShowTab(string tab)
+    {
+        bool theme = tab == "theme";
+        var scroll = FindParent<ScrollViewer>(this);
+        // 지금 보이는 높이를 최소 높이로 잡아 둠: 짧은 탭으로 바꿔도 시트가 줄어들며 탭 줄이 움직이지 않게.
+        // 화면에 보이는 만큼만 잡아서 빈 곳까지 스크롤되지는 않음
+        if (_pages.IsLoaded)
+        {
+            double visible = scroll != null ? Math.Min(_pages.ActualHeight, scroll.ViewportHeight) : _pages.ActualHeight;
+            _pages.MinHeight = Math.Max(_pages.MinHeight, visible);
+        }
+        _general.Visibility = theme ? Visibility.Collapsed : Visibility.Visible;
+        _theme.Visibility = theme ? Visibility.Visible : Visibility.Collapsed;
+        _generalTab.IsChecked = !theme;
+        _themeTab.IsChecked = theme;
+        scroll?.ScrollToTop();
+    }
+
+    private static RadioButton TabButton(string text, Action show)
+    {
+        var rb = new RadioButton { Content = new TextBlock { Text = text, HorizontalAlignment = HorizontalAlignment.Center }, GroupName = "settings-tab", MinWidth = 84 };
+        rb.SetResourceReference(StyleProperty, "Segment");
+        rb.Checked += (_, _) => show();
+        return rb;
+    }
+
+    // 고르기 칸 (자동 페치 간격, SSH 방식). 고르는 즉시 바뀜
+    private static Border Segments<T>(IEnumerable<(string Label, T Value)> items, T current, Action<T> pick, Func<T, bool>? enabled = null)
+    {
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        string group = "seg-" + Guid.NewGuid().ToString("N");
+        foreach (var (label, value) in items)
+        {
+            var rb = new RadioButton
+            {
+                Content = new TextBlock { Text = label }, GroupName = group,
+                IsChecked = EqualityComparer<T>.Default.Equals(value, current), IsEnabled = enabled?.Invoke(value) ?? true,
+            };
+            rb.SetResourceReference(StyleProperty, "Segment");
+            rb.Checked += (_, _) => pick(value);
+            panel.Children.Add(rb);
+        }
+        var frame = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = panel, VerticalAlignment = VerticalAlignment.Center };
+        frame.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
+        return frame;
+    }
+
+    private static ToggleButton Switch(bool on)
+    {
+        var t = new ToggleButton { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right, IsChecked = on };
+        t.SetResourceReference(StyleProperty, "Switch");
+        return t;
+    }
+
+    private static Border Spaced(Border row)
+    {
+        row.Margin = new Thickness(0, 8, 0, 0);
+        return row;
     }
 
     private static TextBlock Header(string text, double top = 0)

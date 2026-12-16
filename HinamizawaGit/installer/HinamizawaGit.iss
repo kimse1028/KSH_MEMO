@@ -34,9 +34,10 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; 바로가기 아이콘은 리카 (기본 캐릭터). 앱 안 창/작업표시줄 아이콘은 고른 테마를 따라감
-UninstallDisplayIcon={app}\hinamizawa-git.ico
-SetupIconFile=..\..\StickyTodo\Assets\Themes\rika\icon.ico
+; 바로가기 아이콘은 하뉴 (기본 캐릭터, v0.3. v0.1~0.2 는 리카). 앱 안 창/작업표시줄 아이콘은 고른 테마를 따라감
+; 아이콘 파일 이름을 바꿈 (hinamizawa-git.ico -> hinamizawa-git-hanyu.ico): 같은 이름이면 Windows 아이콘 캐시가 옛 리카를 계속 보여줌
+UninstallDisplayIcon={app}\hinamizawa-git-hanyu.ico
+SetupIconFile=..\..\StickyTodo\Assets\Themes\hanyu\icon.ico
 ChangesAssociations=yes
 CloseApplications=yes
 
@@ -49,20 +50,24 @@ Name: "explorer"; Description: "탐색기 폴더 우클릭에 'Hinamizawa Git �
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\..\StickyTodo\Assets\Themes\rika\icon.ico"; DestDir: "{app}"; DestName: "hinamizawa-git.ico"; Flags: ignoreversion
+Source: "..\..\StickyTodo\Assets\Themes\hanyu\icon.ico"; DestDir: "{app}"; DestName: "hinamizawa-git-hanyu.ico"; Flags: ignoreversion
+
+[InstallDelete]
+; v0.3: v0.1~0.2 가 깔아 둔 리카 아이콘
+Type: files; Name: "{app}\hinamizawa-git.ico"
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\hinamizawa-git.ico"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\hinamizawa-git-hanyu.ico"
 Name: "{group}\{#MyAppName} 제거"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\hinamizawa-git.ico"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\hinamizawa-git-hanyu.ico"; Tasks: desktopicon
 
 [Registry]
 ; 폴더 우클릭 / 폴더 안 빈 곳 우클릭 -> Hinamizawa Git 으로 열기 (제거하면 같이 지워짐)
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\HinamizawaGit"; ValueType: string; ValueName: ""; ValueData: "Hinamizawa Git 으로 열기"; Flags: uninsdeletekey; Tasks: explorer
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\HinamizawaGit"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\hinamizawa-git.ico"; Tasks: explorer
+Root: HKCU; Subkey: "Software\Classes\Directory\shell\HinamizawaGit"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\hinamizawa-git-hanyu.ico"; Tasks: explorer
 Root: HKCU; Subkey: "Software\Classes\Directory\shell\HinamizawaGit\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: explorer
 Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\HinamizawaGit"; ValueType: string; ValueName: ""; ValueData: "Hinamizawa Git 으로 열기"; Flags: uninsdeletekey; Tasks: explorer
-Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\HinamizawaGit"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\hinamizawa-git.ico"; Tasks: explorer
+Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\HinamizawaGit"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\hinamizawa-git-hanyu.ico"; Tasks: explorer
 Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\HinamizawaGit\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%V"""; Tasks: explorer
 
 [Run]

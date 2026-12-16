@@ -14,20 +14,20 @@
         <!-- diff, 해시: 고정폭. 한글은 맑은 고딕으로 대체 -->
         <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, D2Coding, Malgun Gothic</FontFamily>
 
-        <!-- 기본값 = 리카 밝은 테마 (실제 값은 켤 때 ThemeManager 가 넣음) -->
-        <SolidColorBrush x:Key="BgBrush" Color="#F1F3FC"/>
-        <SolidColorBrush x:Key="SurfaceBrush" Color="#FCFCFE"/>
-        <SolidColorBrush x:Key="HoverBrush" Color="#E6E9F8"/>
-        <SolidColorBrush x:Key="PressedBrush" Color="#D3D7EA"/>
-        <SolidColorBrush x:Key="GridLineBrush" Color="#DFE0EC"/>
-        <SolidColorBrush x:Key="LineBrush" Color="#D5D6E3"/>
-        <SolidColorBrush x:Key="TextBrush" Color="#292447"/>
-        <SolidColorBrush x:Key="SecondaryBrush" Color="#55526F"/>
-        <SolidColorBrush x:Key="MutedBrush" Color="#716F88"/>
-        <SolidColorBrush x:Key="WaitingBrush" Color="#9594A9"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#4F4A9A"/>
-        <SolidColorBrush x:Key="AccentSoftBrush" Color="#DEDFF0"/>
-        <SolidColorBrush x:Key="AccentLineBrush" Color="#9896C6"/>
+        <!-- 기본값 = 하뉴 밝은 테마 (v0.2 까지는 리카. 실제 값은 켤 때 ThemeManager 가 넣음) -->
+        <SolidColorBrush x:Key="BgBrush" Color="#F8F2FB"/>
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#FDFCFE"/>
+        <SolidColorBrush x:Key="HoverBrush" Color="#F1E6F6"/>
+        <SolidColorBrush x:Key="PressedBrush" Color="#E2D3E8"/>
+        <SolidColorBrush x:Key="GridLineBrush" Color="#E7E0EB"/>
+        <SolidColorBrush x:Key="LineBrush" Color="#DED6E2"/>
+        <SolidColorBrush x:Key="TextBrush" Color="#3E2848"/>
+        <SolidColorBrush x:Key="SecondaryBrush" Color="#67546F"/>
+        <SolidColorBrush x:Key="MutedBrush" Color="#817188"/>
+        <SolidColorBrush x:Key="WaitingBrush" Color="#A295A9"/>
+        <SolidColorBrush x:Key="AccentBrush" Color="#7A4A93"/>
+        <SolidColorBrush x:Key="AccentSoftBrush" Color="#E9DEEF"/>
+        <SolidColorBrush x:Key="AccentLineBrush" Color="#B396C2"/>
         <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFCF5"/>
         <SolidColorBrush x:Key="ProgressBrush" Color="#E3A31F"/>
         <SolidColorBrush x:Key="ProgressTextBrush" Color="#9C6A00"/>
@@ -35,7 +35,7 @@
         <SolidColorBrush x:Key="DoneTextBrush" Color="#2E7A49"/>
         <SolidColorBrush x:Key="HoldBrush" Color="#D9584A"/>
         <SolidColorBrush x:Key="HoldTextBrush" Color="#B5402F"/>
-        <SolidColorBrush x:Key="OnStatusBrush" Color="#1F1B35"/>
+        <SolidColorBrush x:Key="OnStatusBrush" Color="#2E1E36"/>
         <SolidColorBrush x:Key="DangerBrush" Color="#D9534A"/>
         <SolidColorBrush x:Key="SunBrush" Color="#CC5A4C"/>
         <SolidColorBrush x:Key="SatBrush" Color="#3D72B4"/>

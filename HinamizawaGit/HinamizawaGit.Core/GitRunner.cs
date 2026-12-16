@@ -84,6 +84,23 @@ public sealed class GitRunner
            || message.Contains("Host key verification failed", StringComparison.Ordinal)
            || message.Contains("no such identity", StringComparison.OrdinalIgnoreCase);
 
+    // 로그인/키 문제로 실패했나 (자동 페치가 조용히 쉬고 사용자에게 한 번만 알릴 때). 네트워크 끊김은 여기 안 들어감
+    public static bool IsAuthFailure(string message)
+        => IsSshKeyFailure(message)
+           || message.Contains("Authentication failed", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("could not read Username", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("could not read Password", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("terminal prompts disabled", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("Invalid username or password", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("HTTP Basic: Access denied", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("returned error: 401", StringComparison.Ordinal)
+           || message.Contains("returned error: 403", StringComparison.Ordinal)
+           || message.Contains("Enter passphrase", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("incorrect passphrase", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("No supported authentication methods", StringComparison.OrdinalIgnoreCase)
+           || message.Contains("Server refused our key", StringComparison.OrdinalIgnoreCase)          // plink
+           || message.Contains("Cannot confirm a host key", StringComparison.OrdinalIgnoreCase);      // plink -batch, 처음 보는 서버
+
     // plink 를 git 의 SSH 로: 경로는 / 로 (git 이 sh 로 실행해서 \ 가 섞이면 깨질 수 있음), -batch = 묻지 말고 실패
     public static string PlinkCommand(string plinkPath) => "\"" + plinkPath.Replace('\\', '/') + "\" -batch";
 
@@ -155,6 +172,8 @@ public sealed class GitRunner
             psi.Environment["GCM_INTERACTIVE"] = "never";
             psi.Environment.Remove("GIT_ASKPASS");
             psi.Environment.Remove("SSH_ASKPASS");
+            // OpenSSH 8.4+: 키 암호/호스트 확인 창(askpass)을 띄우지 말고 바로 실패 (자동 페치가 창을 띄우면 안 됨)
+            psi.Environment["SSH_ASKPASS_REQUIRE"] = "never";
         }
         if (putty && PlinkPath != null)
         {
