@@ -959,21 +959,26 @@ public partial class MergeView : UserControl
     public Task SaveForTest() => SaveAsync(resolved: true);
 
     // 결과 칸 글상자 줄 높이가 양옆 글자(20)와 같은지 (줄이 어긋나지 않는지).
-    // 빈 줄은 글자 칸 위치가 줄 맨 위로 잡혀서 글자가 있는 두 줄 사이 거리로 잼 (원래: 0번 줄과 1번 줄 차이)
+    // 글상자가 원하는 높이 / 줄 수로 잼. 원래: GetRectFromCharacterIndex 로 두 줄 위치 차이
+    // (글자 칸 위치는 BlockLineHeight 줄에서 실제 그려진 줄과 달라서 15, 13.3 처럼 틀리게 나옴. 캡처로는 20 으로 맞음)
     public double ResultLineHeightForTest
     {
         get
         {
-            foreach (var p in _pieces.Where(x => x.Box != null && !x.Folded))
-            {
-                var full = Enumerable.Range(0, p.Lines.Length).Where(i => p.Lines[i].Trim().Length > 0).ToList();
-                if (full.Count < 2) continue;
-                int i0 = full[0], i1 = full[^1];
-                var a = p.Box!.GetRectFromCharacterIndex(p.Box.GetCharacterIndexFromLineIndex(i0));
-                var b = p.Box.GetRectFromCharacterIndex(p.Box.GetCharacterIndexFromLineIndex(i1));
-                return (b.Y - a.Y) / (i1 - i0);
-            }
-            return 0;
+            var p = _pieces.FirstOrDefault(x => x.Box != null && !x.Folded && x.Lines.Length >= 2);
+            if (p?.Box == null || p.Box.LineCount <= 0) return 0;
+            return p.Box.DesiredSize.Height / p.Box.LineCount;
+        }
+    }
+
+    public string LineDiagForTest
+    {
+        get
+        {
+            var p = _pieces.FirstOrDefault(x => x.Box != null && !x.Folded && x.Lines.Length >= 2);
+            if (p?.Box == null) return "글상자 없음";
+            var b = p.Box;
+            return $"줄 {b.LineCount}, 원하는 높이 {b.DesiredSize.Height}, 실제 높이 {b.ActualHeight}, 전체 {b.ExtentHeight}";
         }
     }
 }

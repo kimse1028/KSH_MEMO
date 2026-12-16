@@ -382,7 +382,7 @@ public static class Snapshot
             if (!merge3.IsOpen || merge3.ConflictCountForTest != 2) throw new InvalidOperationException($"3단 화면 충돌 수가 다름: {merge3.ConflictCountForTest}");
             if (merge3.AutoCountForTest != 2) throw new InvalidOperationException($"자동으로 합친 곳 수가 다름: {merge3.AutoCountForTest}");
             if (merge3.SidesForTest != "main|feature/plc-retry") throw new InvalidOperationException($"3단 양쪽 이름이 다름: {merge3.SidesForTest}");
-            if (Math.Abs(merge3.ResultLineHeightForTest - 20) > 0.6) throw new InvalidOperationException($"결과 칸 줄 높이가 양옆과 다름: {merge3.ResultLineHeightForTest}");
+            if (Math.Abs(merge3.ResultLineHeightForTest - 20) > 0.6) throw new InvalidOperationException($"결과 칸 줄 높이가 양옆과 다름: {merge3.ResultLineHeightForTest} ({merge3.LineDiagForTest})");
             Save(w, dir, "12c-merge.png");
             merge3.TakeForTest(0, ours: true);                 // Port: main
             merge3.TakeForTest(1, ours: false);                // Name: feature 다음에
