@@ -50,24 +50,13 @@ public partial class App : Application
 
         AppSettings.Load();
         ThemeManager.Apply(AppSettings.Current.Theme, AppSettings.Current.DarkMode);
-        // 시작 화면 (v0.6): 지난번 창 자리 가운데에 (처음이면 화면 가운데). 저장소 탭까지 열리면 MainWindow 가 닫음
-        if (SnapshotDir == null) Views.Splash.Show(LastWindowRect());
+        // 원래(v0.6.0): 여기서 따로 뜨는 시작 창(Splash)을 띄웠음 -> v0.6.1 부터 큰 창 안의 시작 화면 (MainWindow.Cover)
         var gitPath = GitLocator.Find(AppSettings.Current.GitPath);
         if (gitPath != null) Git = Configure(new GitRunner(gitPath));
 
         var window = new MainWindow();
         MainWindow = window;
         window.Show();
-    }
-
-    // 지난번 창 자리 (화면 밖이면 null -> 화면 가운데)
-    private static Rect? LastWindowRect()
-    {
-        var s = AppSettings.Current;
-        if (s.WindowLeft is not double left || s.WindowTop is not double top || s.WindowWidth is not double width || s.WindowHeight is not double height) return null;
-        var rect = new Rect(left, top, width, height);
-        var screen = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
-        return screen.Contains(new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2)) ? rect : null;
     }
 
     private static Mutex? _instance;
@@ -144,7 +133,7 @@ public partial class App : Application
     private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
         e.Handled = true;
-        Views.Splash.Close();   // 시작 중 오류여도 시작 화면이 오류 창을 가리지 않게
+        if (MainWindow is MainWindow main && main.IsStartupCoverVisible) _ = main.FinishStartupAsync();   // 시작 중 오류여도 오류가 보이게
         try
         {
             Directory.CreateDirectory(AppSettings.FolderPath);

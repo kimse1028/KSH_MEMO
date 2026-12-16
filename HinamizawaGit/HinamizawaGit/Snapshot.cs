@@ -31,19 +31,21 @@ public static class Snapshot
             if (w.Title != $"{AppInfo.Name} {AppInfo.Version}") throw new InvalidOperationException($"창 제목이 다름: {w.Title}");
             var shownTitle = string.Concat(w.AppTitle.Inlines.OfType<Run>().Select(r => r.Text));
             if (shownTitle != $"{AppInfo.Name}  v{AppInfo.Version}") throw new InvalidOperationException($"왼쪽 위 이름/버전 표시가 다름: {shownTitle}");
+            // ---------- 시작 화면 (v0.6.1): 큰 창 안에서 보였다가 본문으로 넘어감. 원래(v0.6.0): 따로 뜨는 창 ----------
+            if (!w.IsStartupCoverVisible) throw new InvalidOperationException("켜자마자 시작 화면이 안 보임");
+            Save(w, dir, "00-startup.png");
+            ThemeManager.Apply("rika", dark: true);
+            w.Cover.SetStatus("inspection-app 여는 중");   // 1.2초 넘게 걸리면 무엇을 하는지 흐리게 보임
+            await Settle();
+            Save(w, dir, "00b-startup-rika-dark.png");
+            ThemeManager.Apply(ThemeManager.DefaultKey, dark: false);
+            await w.FinishStartupAsync();
+            if (w.IsStartupCoverVisible || w.TabHost.Opacity < 1 || w.TabArea.Opacity < 1 || w.TabHost.RenderTransform is ScaleTransform)
+                throw new InvalidOperationException($"시작 화면에서 본문으로 덜 넘어감: 덮개 {w.IsStartupCoverVisible}, 본문 {w.TabHost.Opacity}, 탭 줄 {w.TabArea.Opacity}");
+
             w.ShowWelcome();
             await Settle();
             Save(w, dir, "01-welcome.png");
-
-            // ---------- 시작 화면 (v0.6): 카드를 그려서 캡처 + 진짜 창(따로 스레드)이 뜨고 닫히는지 ----------
-            SaveSplash(dir, "00-splash.png");
-            ThemeManager.Apply("rika", dark: true);
-            SaveSplash(dir, "00b-splash-rika-dark.png");
-            ThemeManager.Apply(ThemeManager.DefaultKey, dark: false);
-            Splash.Show(null);
-            await WaitUntil(() => Splash.IsOpenForTest, "시작 화면이 안 뜸");
-            Splash.Close();
-            await WaitUntil(() => !Splash.IsOpenForTest, "시작 화면이 안 닫힘");
 
             var root = Path.Combine(Path.GetTempPath(), "HinamizawaGitSnap_" + Guid.NewGuid().ToString("N")[..8]);
             var repoDir = Path.Combine(root, "inspection-app");
@@ -807,17 +809,6 @@ public static class Snapshot
         w.UpdateLayout();
         CheckLayout(w, Path.GetFileNameWithoutExtension(name));
         SaveElement(w, dir, name);
-    }
-
-    private static void SaveSplash(string dir, string name)
-    {
-        var card = Splash.BuildCard(Splash.FromResources(), animate: false);
-        var host = new Border { Child = card, Padding = new Thickness(30) };
-        host.SetResourceReference(Border.BackgroundProperty, "BgBrush");   // 큰 창 바탕 위에 뜬 모습
-        host.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        host.Arrange(new Rect(host.DesiredSize));
-        host.UpdateLayout();
-        SaveElement(host, dir, name);
     }
 
     private static void SaveElement(FrameworkElement w, string dir, string name)
