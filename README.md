@@ -178,16 +178,17 @@
 3. 새 코드가 맞게 떴는지는 왼쪽 위 이름/버전에 마우스를 올려 커밋 번호로 확인 (`git log -1 --oneline` 앞 7자리와 같아야 함)
 
 ### 배포 (새 버전 올리기)
-- 태그 하나를 올리면 GitHub Actions(`ksh.yml`)가 네 앱을 빌드·점검해서 한 릴리스에 설치 파일 넷과 zip 셋을 붙임
+- 태그 하나를 올리면 GitHub Actions(`ksh.yml`)가 네 앱 설치 파일을 만들어 한 릴리스에 설치 파일 넷과 zip 셋을 붙임 (화면 점검은 PR 때 이미 했으니 다시 안 함)
   ```
   git pull
   git tag v3.1.0
   git push origin v3.1.0
   ```
 - 태그 번호가 모든 앱의 버전이 됨. 로컬 빌드 버전은 저장소 맨 위 `Directory.Build.props` 의 `<Version>` 한 곳 (새 버전 낼 때 같이 올림. v2.10.1 까지는 앱마다 csproj, Git 앱은 `git-v*` 태그 따로)
-- `main`에 push만 하면 빌드 + 화면 점검 + 진짜 설치 점검만 함 (Actions > 실행 > Artifacts에서 설치파일과 화면 캡처를 받을 수 있음)
-  - note / source / usage / client: 단일 exe -> 점검 모드로 실제 실행(화면 캡처 + 동작) -> 설치 파일
-  - integration: 진짜 설치 파일로 `KSHClient.exe --selftest` (옛 Hinamizawa 설치 위에 업데이트하면 이름·바로가기가 바뀌는지, 옵션, 테마 편지, 종료 후 업데이트, 제거)
+- PR 과 `main` push 는 **바뀐 앱만** 테스트 + 빌드 + 점검 모드 실행(화면 캡처 + 동작). 앱 하나만 고치면 그 앱만 돌아서 몇 분이면 끝남
+  - `Shared/`, `Directory.Build.props`, `tools/ci/`, `ksh.yml` 이 바뀌면 넷 다. 설치 스크립트(`.iss`)를 고친 앱은 설치 파일도 만들어 봄
+  - 어느 앱을 돌릴지는 `tools/ci/plan.py` 한 곳에서 정함
+- 진짜 설치 점검(integration)은 손으로만: Actions > ksh > Run workflow (`selftest` 켜짐). 설치 파일로 `KSHClient.exe --selftest` (옛 Hinamizawa 설치 위 업데이트, 옵션, 테마 편지, 종료 후 업데이트, 제거). 설치 쪽을 고쳤을 때 태그 전에 한 번 돌리면 됨
 - 설치 프로그램 스크립트: `installer/StickyTodo.iss` (Note), `HinamizawaGit/installer/HinamizawaGit.iss` (Source), `KSHUsage/installer/KSHUsage.iss` (Usage), `KSHClient/installer/KSHClient.iss` (Client). Inno Setup 6
 
 ## 아이콘이 옛날 것(체크 아이콘, 하루)으로 보이면

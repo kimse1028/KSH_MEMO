@@ -72,5 +72,5 @@ KSHUsage/
 ```
 
 - 테스트: `dotnet test KSHUsage/KSHUsage.Tests`
-- 점검 모드: `KSHUsage.exe --snapshot <폴더>` (로그인 → 세션 키 → 사용량 → 높은 사용량/알림 → 오프라인 → 업데이트 알약 → 설정 → 테마 10개 → 다크 → 조직 바꾸기 → 로그인 만료 → WebView2 없음). CI 가 매 빌드 실행
+- 점검 모드: `KSHUsage.exe --snapshot <폴더>` (로그인 → 세션 키 → 사용량 → 높은 사용량/알림 → 오프라인 → 업데이트 알약 → 설정 → 테마 10개 → 다크 → 조직 바꾸기 → 로그인 만료 → WebView2 없음). Usage 를 고친 PR 마다 CI 가 실행
 - 하나만 실행 (Mutex `KSHUsage.Instance`, 두 번째로 켜면 떠 있는 위젯을 앞으로). Client 가 업데이트할 때는 이벤트 `KSHUsage.Quit` 으로 닫음

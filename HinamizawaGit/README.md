@@ -183,5 +183,5 @@ git 이 기억하는 로그인(Git Credential Manager, SourceTree)을 먼저 써
 
 ## 빌드 / 배포
 
-- Actions `ksh.yml` 의 source 단계가 테스트 → 단일 exe → 점검 모드 실행(화면 캡처 + 동작 확인) → 설치 파일까지 만듦
+- Actions `ksh.yml`: Source 를 고친 PR 이면 테스트 → 빌드 → 점검 모드 실행(화면 캡처 + 동작 확인). 설치 파일은 태그 때 (`.iss` 를 고친 PR 이면 그때도)
 - 태그 `v3.0.0` 처럼 올리면 KSH Note, KSH Client 와 한 릴리스로 나감 (v3.0 부터. 원래는 `git-v0.5.1` 같은 따로 태그)
