@@ -614,7 +614,8 @@ public partial class RepoView : UserControl, IDisposable
         {
             ShowHistory();
             if (!History.SelectCommit(r.Target))
-                Main.ShowToast("목록에 없는 Commit", $"{r.Name} 은 불러온 Commit {_commits.Count:N0}개 밖에 있음. History를 아래로 내리면 더 불러옴", say: KshVoice.SayOrNull("source.notListed"));
+                // 원래 설명: $"{r.Name} 은 불러온 Commit {n:N0}개 밖에 있음. History를 아래로 내리면 더 불러옴"
+                Main.ShowToast("목록에 없는 Commit", $"{r.Name} 은 " + KshVoice.Say("source.tip.outOfList", _commits.Count.ToString("N0")), say: KshVoice.SayOrNull("source.notListed"));
         }
     }
 
@@ -869,8 +870,9 @@ public partial class RepoView : UserControl, IDisposable
             Main.ShowGitError("Fetch 실패", r, say: KshVoice.SayOrNull("source.failed", "Fetch"));
             return;
         }
-        var detail = Status.Behind > 0 ? $"{Status.Upstream} 에 받을 Commit {Status.Behind}개. Pull 하면 합쳐짐"
-            : Status.Behind == behindBefore && r.Message.Trim().Length == 0 ? "새 Commit 없음" : null;
+        // 원래: $"{Status.Upstream} 에 받을 Commit {Status.Behind}개. Pull 하면 합쳐짐" / "새 Commit 없음"
+        var detail = Status.Behind > 0 ? KshVoice.Say("source.tip.fetchBehind", Status.Upstream ?? "", Status.Behind)
+            : Status.Behind == behindBefore && r.Message.Trim().Length == 0 ? KshVoice.Say("source.tip.fetchNone") : null;
         Main.ShowToast("Fetch 완료", detail, ToastKind.Success, say: KshVoice.SayOrNull("source.fetch"));
     }
 
@@ -901,7 +903,8 @@ public partial class RepoView : UserControl, IDisposable
         if (r.Ok)
         {
             bool upToDate = r.Output.Contains("Already up to date") || r.Output.Contains("Already up-to-date") || r.Message.Contains("is up to date");
-            Main.ShowToast(upToDate ? "이미 최신" : "Pull 완료", upToDate ? null : $"{s.Upstream} 의 Commit을 {(rebase ? "Rebase로" : "Merge로")} 합침", ToastKind.Success,
+            // 원래 설명: $"{s.Upstream} 의 Commit을 {Rebase로|Merge로} 합침"
+            Main.ShowToast(upToDate ? "이미 최신" : "Pull 완료", upToDate ? null : KshVoice.Say("source.tip.pulledInto", s.Upstream ?? "", rebase ? "Rebase로" : "Merge로"), ToastKind.Success,
                 say: KshVoice.SayOrNull(upToDate ? "source.latest" : "source.pull"));
         }
         else ReportFailure("Pull", r);
@@ -937,7 +940,7 @@ public partial class RepoView : UserControl, IDisposable
         var g = sheet.Check("이 PC 의 모든 저장소에 같이 쓰기", true);
         sheet.OnConfirm = async () =>
         {
-            if (n.Text.Trim().Length == 0 || m.Text.Trim().Length == 0) return "이름과 이메일을 둘 다 써야 함";
+            if (n.Text.Trim().Length == 0 || m.Text.Trim().Length == 0) return KshVoice.Say("source.err.identity");   // 원래: "이름과 이메일을 둘 다 써야 함"
             await Repo.SetIdentityAsync(n.Text.Trim(), m.Text.Trim(), g.IsChecked == true);
             return null;
         };
@@ -1007,7 +1010,7 @@ public partial class RepoView : UserControl, IDisposable
         sheet.OnConfirm = () =>
         {
             picked = (list.SelectedItem as FrameworkElement)?.Tag as GitRef;
-            return Task.FromResult<string?>(picked == null ? "고를 Branch가 없음" : null);
+            return Task.FromResult<string?>(picked == null ? KshVoice.Say("source.err.noBranch") : null);   // 원래: "고를 Branch가 없음"
         };
         bool doubleClicked = false;
         list.MouseDoubleClick += (_, _) =>
@@ -1059,7 +1062,8 @@ public partial class RepoView : UserControl, IDisposable
             return;
         }
         if (await RunAsync("Branch 만들기", () => Repo.CheckoutTrackingAsync(remote.Name, remote.ShortName)))
-            Main.ShowToast($"{remote.ShortName} Branch를 만듦", $"{remote.Name} 을 따라감", ToastKind.Success, say: KshVoice.SayOrNull("source.branch", remote.ShortName));
+            // 원래 설명: $"{remote.Name} 을 따라감"
+            Main.ShowToast($"{remote.ShortName} Branch를 만듦", KshVoice.Say("source.tip.tracks", remote.Name), ToastKind.Success, say: KshVoice.SayOrNull("source.branch", remote.ShortName));
     }
 
     // 히스토리 우클릭: 커밋으로 이동 (그 커밋을 가리키는 브랜치가 하나면 그 브랜치로)
@@ -1092,9 +1096,10 @@ public partial class RepoView : UserControl, IDisposable
         sheet.OnConfirm = async () =>
         {
             var n = name.Text.Trim().Replace(' ', '-');
-            if (n.Length == 0) return "이름을 써야 함";
-            if (Refs.Any(r => r.Kind == RefKind.LocalBranch && r.Name == n)) return "같은 이름의 Branch가 이미 있음";
-            if (!await Repo.IsValidBranchNameAsync(n)) return "쓸 수 없는 이름 (~ ^ : ? * [ \\ 와 .. 은 못 씀)";
+            // 원래: "이름을 써야 함" / "같은 이름의 Branch가 이미 있음" / "쓸 수 없는 이름 (~ ^ : ? * [ \\ 와 .. 은 못 씀)" (괄호 안은 그대로)
+            if (n.Length == 0) return KshVoice.Say("source.err.needName");
+            if (Refs.Any(r => r.Kind == RefKind.LocalBranch && r.Name == n)) return KshVoice.Say("source.err.exists", "Branch");
+            if (!await Repo.IsValidBranchNameAsync(n)) return KshVoice.Say("source.err.badName") + " (~ ^ : ? * [ \\ 와 .. 은 못 씀)";
             var r = await Repo.CreateBranchAsync(n, startPoint, go.IsChecked == true);
             if (!r.Ok) return Ui.Explain(r.Message);
             made = n;
@@ -1113,9 +1118,10 @@ public partial class RepoView : UserControl, IDisposable
         sheet.OnConfirm = async () =>
         {
             var n = name.Text.Trim().Replace(' ', '-');
-            if (n.Length == 0) return "이름을 써야 함";
+            // 원래: "이름을 써야 함" / "쓸 수 없는 이름"
+            if (n.Length == 0) return KshVoice.Say("source.err.needName");
             if (n == branch.Name) return null;
-            if (!await Repo.IsValidBranchNameAsync(n)) return "쓸 수 없는 이름";
+            if (!await Repo.IsValidBranchNameAsync(n)) return KshVoice.Say("source.err.badName");
             var r = await Repo.RenameBranchAsync(branch.Name, n);
             return r.Ok ? null : Ui.Explain(r.Message);
         };
@@ -1136,7 +1142,7 @@ public partial class RepoView : UserControl, IDisposable
         {
             var r = await Repo.DeleteBranchAsync(branch.Name, force.IsChecked == true);
             if (!r.Ok)
-                return r.Message.Contains("not fully merged") ? "아직 Merge 안 된 Commit이 있음. 그래도 지우려면 위 체크를 켜야 함" : Ui.Explain(r.Message);
+                return r.Message.Contains("not fully merged") ? KshVoice.Say("source.err.notMerged") : Ui.Explain(r.Message);   // 원래: "아직 Merge 안 된 Commit이 있음. 그래도 지우려면 위 체크를 켜야 함"
             return null;
         };
         if (!await Main.ShowSheetAsync(sheet)) return;
@@ -1172,9 +1178,10 @@ public partial class RepoView : UserControl, IDisposable
     {
         var target = Status.Branch ?? "HEAD";
         var sheet = new Sheet("Merge") { Message = KshVoice.Say("source.msg.merge", reference, target), PrimaryText = "Merge" };
-        var normal = sheet.Choice("기본", "앞으로 감기만 되면 감고, 아니면 Merge Commit을 만듦", true, "merge");
-        var noff = sheet.Choice("항상 Merge Commit 만들기 (--no-ff)", "합친 흔적이 그래프에 남음", false, "merge");
-        var squash = sheet.Choice("하나로 묶기 (--squash)", "변경만 가져와서 Stage에 올림. Commit은 직접", false, "merge");
+        // 원래 설명: "앞으로 감기만 되면 감고, 아니면 Merge Commit을 만듦" / "합친 흔적이 그래프에 남음" / "변경만 가져와서 Stage에 올림. Commit은 직접"
+        var normal = sheet.Choice("기본", KshVoice.Say("source.sheet.mergeFf"), true, "merge");
+        var noff = sheet.Choice("항상 Merge Commit 만들기 (--no-ff)", KshVoice.Say("source.sheet.mergeNoff"), false, "merge");
+        var squash = sheet.Choice("하나로 묶기 (--squash)", KshVoice.Say("source.sheet.mergeSquash"), false, "merge");
         if (!await Main.ShowSheetAsync(sheet)) return;
         var mode = noff.IsChecked == true ? MergeMode.NoFastForward : squash.IsChecked == true ? MergeMode.Squash : MergeMode.Default;
         if (await RunAsync("Merge", () => Repo.MergeAsync(reference, mode)))
@@ -1197,7 +1204,8 @@ public partial class RepoView : UserControl, IDisposable
             PrimaryText = "Rebase",
         };
         if (!await Main.ShowSheetAsync(sheet)) return;
-        if (await RunAsync("Rebase", () => Repo.RebaseAsync(onto))) Main.ShowToast("Rebase 완료", $"{branch} 가 {onto} 위로 옮겨짐", ToastKind.Success, say: KshVoice.SayOrNull("source.rebase"));
+        // 원래 설명: $"{branch} 가 {onto} 위로 옮겨짐"
+        if (await RunAsync("Rebase", () => Repo.RebaseAsync(onto))) Main.ShowToast("Rebase 완료", KshVoice.Say("source.tip.rebased", branch, onto), ToastKind.Success, say: KshVoice.SayOrNull("source.rebase"));
     }
 
     // ===================== 히스토리 우클릭 =====================
@@ -1212,9 +1220,10 @@ public partial class RepoView : UserControl, IDisposable
         sheet.OnConfirm = async () =>
         {
             var n = name.Text.Trim();
-            if (n.Length == 0) return "이름을 써야 함";
-            if (Refs.Any(r => r.Kind == RefKind.Tag && r.Name == n)) return "같은 이름의 Tag가 이미 있음";
-            if (n.Contains(' ') || !await Repo.IsValidBranchNameAsync(n)) return "쓸 수 없는 이름";
+            // 원래: "이름을 써야 함" / "같은 이름의 Tag가 이미 있음" / "쓸 수 없는 이름"
+            if (n.Length == 0) return KshVoice.Say("source.err.needName");
+            if (Refs.Any(r => r.Kind == RefKind.Tag && r.Name == n)) return KshVoice.Say("source.err.exists", "Tag");
+            if (n.Contains(' ') || !await Repo.IsValidBranchNameAsync(n)) return KshVoice.Say("source.err.badName");
             var r = await Repo.CreateTagAsync(n, c.Sha, message.Text.Trim().Length > 0 ? message.Text.Trim() : null);
             if (!r.Ok) return Ui.Explain(r.Message);
             made = n;
@@ -1272,9 +1281,10 @@ public partial class RepoView : UserControl, IDisposable
     {
         var branch = Status.Branch ?? "HEAD";
         var sheet = new Sheet("여기로 Reset") { Message = KshVoice.Say("source.msg.reset", branch, $"{c.ShortSha}  {c.Subject}"), PrimaryText = "Reset" };
-        var soft = sheet.Choice("Commit만 되돌리기 (soft)", "그 뒤 Commit들의 변경은 Stage에 그대로 남음", false, "reset");
-        var mixed = sheet.Choice("Commit과 Stage 되돌리기 (mixed, 기본)", "변경은 작업 폴더에 남음. 다시 골라서 Commit할 때", true, "reset");
-        var hard = sheet.Choice("전부 되돌리기 (hard)", "Commit 안 한 변경까지 지워짐. 되돌리기 어려움", false, "reset");
+        // 원래 설명: "그 뒤 Commit들의 변경은 Stage에 그대로 남음" / "변경은 작업 폴더에 남음. 다시 골라서 Commit할 때" / "Commit 안 한 변경까지 지워짐. 되돌리기 어려움"
+        var soft = sheet.Choice("Commit만 되돌리기 (soft)", KshVoice.Say("source.sheet.resetSoft"), false, "reset");
+        var mixed = sheet.Choice("Commit과 Stage 되돌리기 (mixed, 기본)", KshVoice.Say("source.sheet.resetMixed"), true, "reset");
+        var hard = sheet.Choice("전부 되돌리기 (hard)", KshVoice.Say("source.sheet.resetHard"), false, "reset");
         if (!await Main.ShowSheetAsync(sheet)) return;
         var mode = soft.IsChecked == true ? ResetMode.Soft : hard.IsChecked == true ? ResetMode.Hard : ResetMode.Mixed;
         if (mode == ResetMode.Hard && !Status.IsClean)
@@ -1367,9 +1377,10 @@ public partial class RepoView : UserControl, IDisposable
         {
             var u = url.Text.Trim();
             var n = name.Text.Trim();
-            if (u.Length == 0) return "주소를 써야 함";
-            if (n.Length == 0 || n.Contains(' ')) return "이름을 써야 함 (띄어쓰기 없이)";
-            if (Remotes.Any(r => r.Name == n)) return "같은 이름의 Remote가 이미 있음";
+            // 원래: "주소를 써야 함" / "이름을 써야 함 (띄어쓰기 없이)" / "같은 이름의 Remote가 이미 있음"
+            if (u.Length == 0) return KshVoice.Say("source.err.needUrl");
+            if (n.Length == 0 || n.Contains(' ')) return KshVoice.Say("source.err.needName") + " (띄어쓰기 없이)";
+            if (Remotes.Any(r => r.Name == n)) return KshVoice.Say("source.err.exists", "Remote");
             var r = await Repo.AddRemoteAsync(n, u);
             return r.Ok ? null : Ui.Explain(r.Message);
         };

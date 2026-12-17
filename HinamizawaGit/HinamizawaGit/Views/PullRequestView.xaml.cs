@@ -287,7 +287,7 @@ public partial class PullRequestView : UserControl
         RouteTarget.Text = pr.Target;
         MetaRest.Text = $"      #{pr.Number}" + (pr.Author.Length > 0 ? $" · {pr.Author}" : "") + (pr.Updated is { } u ? $" · {Ui.When(u)}" : "");
         MetaText.ToolTip = $"{pr.Source} → {pr.Target}" + (pr.Updated is { } t ? $"\n마지막 수정 {Ui.FullTime(t)}" : "");
-        LoadingText.Text = _loading ? "불러오는 중…" : "";
+        LoadingText.Text = _loading ? KshVoice.Say("source.hint.prLoading") : "";   // 원래: "불러오는 중…"
         RenderPills(d);
 
         BrowserButton.IsEnabled = pr.Url.Length > 0;
@@ -308,7 +308,7 @@ public partial class PullRequestView : UserControl
         CommitsCount.Text = _local.Missing ? "" : _local.Commits.Count > 250 ? "250+" : _local.Commits.Count.ToString("N0");
         FilesCount.Text = _local.Missing ? "" : _local.Files.Count.ToString("N0");
 
-        StaleText.Text = $"Remote {pr.Source} 에 내 PC 에 없는 새 Commit이 있음. Fetch하면 맞춰짐";
+        StaleText.Text = KshVoice.Say("source.hint.prStale", pr.Source);   // 원래: $"Remote {pr.Source} 에 내 PC 에 없는 새 Commit이 있음. Fetch하면 맞춰짐"
         RenderTalk();
         RenderCommits();
         RenderFiles();
@@ -334,7 +334,8 @@ public partial class PullRequestView : UserControl
         {
             if (_review == null && !_loading && _error != null)
             {
-                note = _needsLogin ? $"{_owner.Host?.Name} 에 로그인하면 대화를 보고 댓글을 달 수 있음" : $"{Word} 를 못 읽음\n{_error}";
+                // 원래: $"{Host.Name} 에 로그인하면 대화를 보고 댓글을 달 수 있음" / $"{Word} 를 못 읽음\n{_error}"
+                note = _needsLogin ? KshVoice.Say("source.hint.prLoginTalk", _owner.Host?.Name) : KshVoice.Say("source.err.read", $"{Word} 를") + "\n" + _error;
                 button = _needsLogin ? "로그인" : "다시 시도";
                 act = _needsLogin ? async () => { if (await _owner.SignInAsync()) await ReloadAsync(); } : () => _ = ReloadAsync();
             }
@@ -429,13 +430,13 @@ public partial class PullRequestView : UserControl
         var d = _review?.Detail;
 
         // 설명 (맨 위)
-        string desc = d == null ? (_loading ? "불러오는 중…" : "") : d.Description.Trim();
+        string desc = d == null ? (_loading ? KshVoice.Say("source.hint.prLoading") : "") : d.Description.Trim();   // 원래: "불러오는 중…"
         TalkPanel.Children.Add(Entry(pr.Author.Length > 0 ? pr.Author : "?", null, desc.Length > 0 ? desc : "설명 없음", null, reply: false,
             label: "설명", muted: desc.Length == 0 || d == null));
         if (_review == null) return;
 
         var comments = _review.Comments;
-        if (_review.CommentsError != null) TalkPanel.Children.Add(Muted($"댓글을 못 읽음: {_review.CommentsError}", 8));
+        if (_review.CommentsError != null) TalkPanel.Children.Add(Muted(KshVoice.Say("source.err.read", "댓글을") + "\n" + _review.CommentsError, 8));   // 원래: $"댓글을 못 읽음: {err}"
         else if (comments.Count == 0) TalkPanel.Children.Add(Muted(KshVoice.Say("source.hint.noComments"), 14));   // 원래: "아직 댓글이 없음. 아래에 첫 댓글을 남기면 됨"
 
         // 답글은 첫 댓글 밑에 모음 (답글의 답글도 한 단계로)
@@ -705,7 +706,7 @@ public partial class PullRequestView : UserControl
         }
         catch (Exception ex)
         {
-            Diff.Clear("diff 를 읽지 못함: " + ex.Message);
+            Diff.Clear(KshVoice.Say("source.err.read", "diff 를") + "\n" + ex.Message);   // 원래: "diff 를 읽지 못함: " + 메시지
         }
     }
 

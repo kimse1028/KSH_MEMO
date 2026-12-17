@@ -153,7 +153,7 @@ public partial class ChangesView : UserControl
         }
         catch (Exception ex)
         {
-            Diff.Clear("diff 를 읽지 못함: " + (ex is GitException ge ? Ui.Explain(ge.Result.Message) : ex.Message));
+            Diff.Clear(KshVoice.Say("source.err.read", "diff 를") + "\n" + (ex is GitException ge ? Ui.Explain(ge.Result.Message) : ex.Message));   // 원래: "diff 를 읽지 못함: " + 메시지
         }
     }
 
@@ -254,7 +254,7 @@ public partial class ChangesView : UserControl
         var sheet = new Sheet(KshVoice.Say("source.ask.discard", what))
         {
             Message = KshVoice.Say("source.msg.discard")
-                      + (untracked > 0 ? $"\n새 파일 {untracked}개는 휴지통으로 감." : ""),
+                      + (untracked > 0 ? "\n" + KshVoice.Say("source.msg.discardNew", untracked) : ""),   // 원래 덧붙임: $"\n새 파일 {untracked}개는 휴지통으로 감."
             PrimaryText = "버리기",
             Danger = true,
         };
@@ -453,15 +453,17 @@ public partial class ChangesView : UserControl
         if (f.Folder.Length > 0) Text(f.Folder, 12, "WaitingBrush", 2);
 
         string o = sides.Ours, t = sides.Theirs;
+        // v3.3.1 말투. 원래: "양쪽에서 같은 이름의 파일을 따로 만들었음" / $"{o} 쪽에서는 지웠고, {t} 쪽에서는 고쳤음" / $"{o} 쪽에서는 고쳤고, {t} 쪽에서는 지웠음"
+        //   / $"{o|t} 쪽에만 있는 파일 (다른 쪽에서 이름을 바꾸거나 지움)" / "양쪽에서 지웠음 (이름을 서로 다르게 바꿨을 수 있음)" / "양쪽에서 같은 곳을 다르게 고쳤음"
         Text(f.Conflict switch
         {
-            ConflictKind.BothAdded => "양쪽에서 같은 이름의 파일을 따로 만들었음",
-            ConflictKind.DeletedByUs => $"{o} 쪽에서는 지웠고, {t} 쪽에서는 고쳤음",
-            ConflictKind.DeletedByThem => $"{o} 쪽에서는 고쳤고, {t} 쪽에서는 지웠음",
-            ConflictKind.AddedByUs => $"{o} 쪽에만 있는 파일 (다른 쪽에서 이름을 바꾸거나 지움)",
-            ConflictKind.AddedByThem => $"{t} 쪽에만 있는 파일 (다른 쪽에서 이름을 바꾸거나 지움)",
-            ConflictKind.BothDeleted => "양쪽에서 지웠음 (이름을 서로 다르게 바꿨을 수 있음)",
-            _ => "양쪽에서 같은 곳을 다르게 고쳤음",
+            ConflictKind.BothAdded => KshVoice.Say("source.kind.bothAdded"),
+            ConflictKind.DeletedByUs => KshVoice.Say("source.kind.deletedByUs", o, t),
+            ConflictKind.DeletedByThem => KshVoice.Say("source.kind.deletedByThem", o, t),
+            ConflictKind.AddedByUs => KshVoice.Say("source.kind.onlyOne", o),
+            ConflictKind.AddedByThem => KshVoice.Say("source.kind.onlyOne", t),
+            ConflictKind.BothDeleted => KshVoice.Say("source.kind.bothDeleted"),
+            _ => KshVoice.Say("source.kind.bothModified"),
         }, 13, "SecondaryBrush", 14);
         if (cf != null)
         {
@@ -572,7 +574,7 @@ public partial class ChangesView : UserControl
         // 안내
         // v3.3.1 말투. 원래: "충돌 풀기에서 덩어리마다 ... 직접 고칠 수 있음" / "한쪽을 고르면 해결됨으로 표시됨"
         string help = KshVoice.Say(cf is { CanMerge: true } ? "source.hint.conflictHelp" : "source.hint.conflictPickOne");
-        if (Status.State == RepoState.Rebasing) help += $"\nRebase 중이라 왼쪽이 이미 반영된 {o}, 오른쪽이 옮기는 내 Commit";
+        if (Status.State == RepoState.Rebasing) help += "\n" + KshVoice.Say("source.hint.conflictRebase", o);   // 원래: $"\nRebase 중이라 왼쪽이 이미 반영된 {o}, 오른쪽이 옮기는 내 Commit"
         var note = Text(help, 11.5, "WaitingBrush", 16);
         note.TextAlignment = TextAlignment.Center;
     }
@@ -586,8 +588,9 @@ public partial class ChangesView : UserControl
         var what = files.Count == 1 ? files[0].FileName : $"파일 {files.Count}개";
         var sheet = new Sheet($"{what}을 {who} 쪽 그대로 둘까?")
         {
-            Message = files.All(f => DeletedOn(f, ours)) ? $"{who} 쪽처럼 지움. {other} 쪽에서 고친 내용은 이 파일에 안 남음"
-                : $"{other} 쪽에서 바꾼 내용은 이 파일에 안 들어감. 덩어리마다 고르려면 충돌 풀기를 쓰면 됨",
+            // 원래: $"{who} 쪽처럼 지움. {other} 쪽에서 고친 내용은 이 파일에 안 남음" / $"{other} 쪽에서 바꾼 내용은 이 파일에 안 들어감. 덩어리마다 고르려면 충돌 풀기를 쓰면 됨"
+            Message = files.All(f => DeletedOn(f, ours)) ? KshVoice.Say("source.msg.keepDeleted", who, other)
+                : KshVoice.Say("source.msg.keepOther", other),
             PrimaryText = $"{who} 쪽 그대로",
         };
         return await MainWindow.Current.ShowSheetAsync(sheet);
@@ -607,7 +610,7 @@ public partial class ChangesView : UserControl
         var first = left[0].File;
         var sheet = new Sheet("아직 충돌 표시가 남아 있음")
         {
-            Message = $"{names} 에 <<<<<<< 표시가 {left.Sum(x => x.Count)}곳 있음. 이대로 해결됨으로 하면 표시가 코드에 그대로 Commit됨",
+            Message = KshVoice.Say("source.msg.markers", names, left.Sum(x => x.Count)),   // 원래: $"{names} 에 <<<<<<< 표시가 {n}곳 있음. 이대로 해결됨으로 하면 표시가 코드에 그대로 Commit됨"
             PrimaryText = "그래도 해결됨 표시", Danger = true,
             ExtraText = MergeView.CanOpen(first) ? "충돌 풀기" : null,
             OnExtra = () =>

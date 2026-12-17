@@ -253,7 +253,7 @@ public partial class HistoryView : UserControl
         }
         catch (Exception ex)
         {
-            ShowNothing("Commit을 읽지 못함: " + ex.Message);
+            ShowNothing(KshVoice.Say("source.err.read", "Commit을") + "\n" + ex.Message);   // 원래: "Commit을 읽지 못함: " + 메시지
         }
     }
 
@@ -277,7 +277,7 @@ public partial class HistoryView : UserControl
         }
         catch (Exception ex)
         {
-            ShowNothing("Stash를 읽지 못함: " + ex.Message);
+            ShowNothing(KshVoice.Say("source.err.read", "Stash를") + "\n" + ex.Message);   // 원래: "Stash를 읽지 못함: " + 메시지
         }
     }
 
@@ -305,7 +305,7 @@ public partial class HistoryView : UserControl
         }
         catch (Exception ex)
         {
-            Diff.Clear("diff 를 읽지 못함: " + ex.Message);
+            Diff.Clear(KshVoice.Say("source.err.read", "diff 를") + "\n" + ex.Message);   // 원래: "diff 를 읽지 못함: " + 메시지
         }
     }
 

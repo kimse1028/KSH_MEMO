@@ -156,7 +156,8 @@ public partial class MergeView : UserControl
         {
             if (_change != file) return;
             StatusText.Text = "";
-            ShowEmpty("충돌 파일을 읽지 못함\n" + (ex is GitException ge ? Ui.Explain(ge.Result.Message) : ex.Message));
+            // 원래: "충돌 파일을 읽지 못함\n" + 메시지
+            ShowEmpty(KshVoice.Say("source.err.read", "충돌 파일을") + "\n" + (ex is GitException ge ? Ui.Explain(ge.Result.Message) : ex.Message));
             return;
         }
         if (_change != file) return;   // 그사이 다른 파일을 엶
@@ -166,7 +167,8 @@ public partial class MergeView : UserControl
         {
             Close();
             _owner.ShowConflict(file);
-            Main.ShowToast("한쪽을 골라야 하는 충돌", cf.IsBinary ? "바이너리 파일이라 줄 단위로 합칠 수 없음" : cf.TooLarge ? "파일이 너무 커서 3단으로 열지 않음" : "한쪽에서 파일을 지웠음", say: KshVoice.SayOrNull("source.pick.conflict"));
+            // 원래 설명: "바이너리 파일이라 줄 단위로 합칠 수 없음" / "파일이 너무 커서 3단으로 열지 않음" / "한쪽에서 파일을 지웠음"
+            Main.ShowToast("한쪽을 골라야 하는 충돌", cf.IsBinary ? KshVoice.Say("source.tip.pickBinary") : cf.TooLarge ? KshVoice.Say("source.tip.pickLarge") : KshVoice.Say("source.tip.pickDeleted"), say: KshVoice.SayOrNull("source.pick.conflict"));
             return;
         }
         BuildPieces();
@@ -780,7 +782,8 @@ public partial class MergeView : UserControl
         if (rest.Count > 0)
         {
             _owner.ShowConflict(rest[0]);
-            Main.ShowToast($"{name} 해결함", $"남은 {rest.Count}개는 한쪽을 골라야 하는 충돌", ToastKind.Success, say: KshVoice.SayOrNull("source.fileSolved", name));
+            // 원래 설명: $"남은 {rest.Count}개는 한쪽을 골라야 하는 충돌"
+            Main.ShowToast($"{name} 해결함", KshVoice.Say("source.tip.leftPick", rest.Count), ToastKind.Success, say: KshVoice.SayOrNull("source.fileSolved", name));
         }
         else if (_owner.Status.State != RepoState.Clean)
             Main.ShowToast("충돌을 다 풀었음", KshVoice.Say("source.tip.solved"), ToastKind.Success, "이어가기", () => _ = _owner.ContinueOperationAsync(), say: KshVoice.SayOrNull("source.solved"));
@@ -848,9 +851,11 @@ public partial class MergeView : UserControl
     private void ShowHelp()
     {
         var sheet = new Sheet("충돌 푸는 법") { CancelText = null, PrimaryText = "알겠음", Width = 520 };
-        sheet.Note($"왼쪽은 {_sides.Ours} ({_sides.OursRole}), 오른쪽은 {_sides.Theirs} ({_sides.TheirsRole}), 가운데는 저장될 결과.", muted: false);
-        sheet.Note("빨간 곳 = 양쪽이 같은 곳을 다르게 고친 충돌. 화살표로 한쪽을 받고, 반대쪽 + 를 누르면 그 아래에 이어 붙여서 둘 다 남김. 가운데를 직접 고쳐도 됨.");
-        sheet.Note("파란 곳 = 한쪽만 바꾼 곳이라 자동으로 받아 둠. 빼고 싶으면 반대쪽 화살표를 누르면 원래대로 돌아감.");
+        // v3.3.1 말투 (단축키 줄은 그대로). 원래: $"왼쪽은 {Ours} ({OursRole}), 오른쪽은 {Theirs} ({TheirsRole}), 가운데는 저장될 결과."
+        //   / "빨간 곳 = 양쪽이 같은 곳을 다르게 고친 충돌. ... 가운데를 직접 고쳐도 됨." / "파란 곳 = 한쪽만 바꾼 곳이라 자동으로 받아 둠. ... 원래대로 돌아감."
+        sheet.Note(KshVoice.Say("source.sheet.helpSides", _sides.Ours, _sides.OursRole, _sides.Theirs, _sides.TheirsRole), muted: false);
+        sheet.Note(KshVoice.Say("source.sheet.helpRed"));
+        sheet.Note(KshVoice.Say("source.sheet.helpBlue"));
         sheet.Note("F7 / Shift+F7 다음·이전 충돌 · Alt+← / Alt+→ 지금 덩어리에서 왼쪽·오른쪽 받기 · Ctrl+Z 고른 것 되돌리기 · Ctrl+S 저장");
         _ = Main.ShowSheetAsync(sheet);
     }

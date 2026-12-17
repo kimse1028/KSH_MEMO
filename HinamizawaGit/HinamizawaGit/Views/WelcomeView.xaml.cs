@@ -147,10 +147,10 @@ public partial class WelcomeView : UserControl
         sheet.OnConfirm = async () =>
         {
             var u = url.Text.Trim();
-            if (u.Length == 0) return "주소를 넣어야 함";
+            if (u.Length == 0) return KshVoice.Say("source.err.needUrl");   // 원래: "주소를 넣어야 함"
             var name = RepoNameFromUrl(u);
             var dir = Path.Combine(parent.Text.Trim(), name);
-            if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) return "그 폴더가 이미 있고 비어 있지 않음: " + dir;
+            if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) return KshVoice.Say("source.err.folderUsed", dir);   // 원래: "그 폴더가 이미 있고 비어 있지 않음: " + dir
             var r = await GitRepo.CloneAsync(App.Git, u, dir, line => Dispatcher.BeginInvoke(() =>
             {
                 var (stage, pct) = Ui.ParseProgress(line);

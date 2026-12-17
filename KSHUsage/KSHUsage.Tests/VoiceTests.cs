@@ -137,6 +137,16 @@ public class VoiceTests
         //  Client 카드 상태 줄 12pt 한 줄 233px ~19.9 (CI 캡처 12-error 에서 잼), 시트 설명은 감싸서 여러 줄
         ("client.card.", 19.9), ("client.err.", 13), ("client.install.", 60), ("client.theme.", 40), ("client.settings.", 70), ("client.dark", 40),
         ("client.remove.note", 60), ("client.data.", 60), ("client.opt.", 40), ("client.self.", 60), ("client.busy.detail", 40),
+        //  v3.3.1 마지막 훑기 (캡처 10b·10f·14·09a4·12b 에서 잼). 감싸는 글은 여러 줄이라 넉넉히, 한 줄 글은 원래 자리만큼
+        //   로그인 상자·설정 설명·PR Merge 고르는 법·Merge 방식 카드는 감쌈 / 창 아래 입력 확인 줄 12pt 한 줄 ~35 (긴 것만 두 줄)
+        //   Pull 창 Merge·Rebase 한 줄은 잘림 (원래 글 + 2 까지) / Merge·Reset 고르기 설명 11pt 한 줄 ~36.8
+        ("source.auth.", 260), ("source.auth.why", 70), ("source.auth.need", 34), ("source.auth.retry", 34),
+        ("source.err.", 34), ("source.err.notMerged", 70), ("source.err.nothing", 70), ("source.err.rejected", 80), ("source.err.folderUsed", 80),
+        ("source.sheet.", 130), ("source.sheet.push", 43), ("source.sheet.bodyHint", 43), ("source.sheet.squashHint", 40),
+        ("source.sheet.pullMerge", 38.5), ("source.sheet.pullRebase", 31), ("source.sheet.merge", 36), ("source.sheet.reset", 36),
+        ("source.check.", 90), ("source.guide.", 120), ("source.mergeKind.", 80), ("source.hint.prStale", 60), ("source.hint.prLoginTalk", 50),
+        ("source.kind.", 60), ("source.hint.tooLong", 80), ("source.hint.timelineMore", 60),
+        ("source.set.", 130), ("source.set.noPlink", 60), ("source.set.gitMissing", 60),
     };
 
     [Fact]
@@ -168,6 +178,12 @@ public class VoiceTests
         ("source.git.needText", 37), ("source.git.oldText", 37),
         //  왼쪽 목록 안내 11pt (폭 ~204px) ~19, 충돌 카드 안내 12pt ~29
         ("source.hint.noRemote", 19), ("source.hint.prLoginSide", 19), ("source.hint.conflict", 29),
+        //  v3.3.1 마지막 훑기: 로그인 창 500 토큰 상자 12pt (424px) ~36.5, 창 아래 입력 확인 줄 ~35.5, PR Merge 상태 12.5pt (528px) ~40.6,
+        //  Merge 방식 카드 11.5pt ~31 (캡처 10f 줄바꿈), 충돌 카드 종류 줄 13pt (~300px) ~23, 푸는 법 창 520 12pt ~40.7, Merge·Reset 고르기 11pt ~36.8
+        //  설정 설명 11pt: 스위치 줄 ~40, 자동 Fetch 줄(오른쪽 칸 버튼) ~26, 테마 아래 글 ~48, git 위치 줄 ~34 (캡처 14 줄바꿈). SSH 줄은 plink 경로가 붙어서 안 봄
+        ("source.auth.", 36.5), ("source.err.", 35.5), ("source.check.", 40.6), ("source.mergeKind.", 31), ("source.kind.", 23),
+        ("source.sheet.help", 40.7), ("source.sheet.merge", 36.8), ("source.sheet.reset", 36.8),
+        ("source.set.", 40), ("source.set.autoFetch", 26), ("source.set.ssh", 200), ("source.set.noPlink", 200), ("source.set.theme", 48), ("source.set.gitMissing", 34),
     };
 
     [Fact]
@@ -223,14 +239,16 @@ public class VoiceTests
     public void WarningsSurvive()
     {
         Assert.NotEmpty(KshVoice.Must);
+        // v3.3.1: & 로 묶은 낱말은 다 있어야 함 (토큰 만드는 길처럼 하나라도 빠지면 안 되는 것). 원래: must.Split('|') 하나만
         foreach (var (key, must) in KshVoice.Must)
+        foreach (var group in must.Split('&'))
         {
-            var words = must.Split('|');
-            Assert.True(words.Any(KshVoice.PlainLines[key].Contains), $"원래 글자 {key} 에 {must} 없음");
+            var words = group.Split('|');
+            Assert.True(words.Any(KshVoice.PlainLines[key].Contains), $"원래 글자 {key} 에 {group} 없음");
             foreach (var character in KshVoice.Characters)
             {
                 var line = KshVoice.Lines[character][key];
-                Assert.True(words.Any(line.Contains), $"{character} {key}: 경고 낱말 '{must}' 가 빠짐 -> {line}");
+                Assert.True(words.Any(line.Contains), $"{character} {key}: 경고 낱말 '{group}' 가 빠짐 -> {line}");
             }
         }
     }

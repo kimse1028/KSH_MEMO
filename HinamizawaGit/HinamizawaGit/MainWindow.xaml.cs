@@ -159,7 +159,8 @@ public partial class MainWindow : Window
     }
 
     public void ShowUpdateToast(string version)
-        => ShowToast($"KSH Source {version} 이 나왔음", "KSH Client 에서 업데이트. 누르면 Client 가 열리고 바로 받음 (지금 연 저장소는 다시 열림)",
+        // 원래 설명: "KSH Client 에서 업데이트. 누르면 Client 가 열리고 바로 받음 (지금 연 저장소는 다시 열림)"
+        => ShowToast($"KSH Source {version} 이 나왔음", KshVoice.Say("source.tip.update"),
                      ToastKind.Info, "업데이트", () => KshUpdate.OpenUpdater("source"), say: KshVoice.SayOrNull("update.title", $"KSH Source {version}"));
 
     private void Update_Click(object sender, RoutedEventArgs e) => KshUpdate.OpenUpdater("source");
@@ -269,7 +270,8 @@ public partial class MainWindow : Window
         if (found.Count == 1)
         {
             var only = await OpenRepoAsync(found[0]);
-            if (only != null) ShowToast("안쪽 저장소를 열었음", $"{folder} 는 저장소가 아니라서 안에 있는 {Path.GetFileName(found[0])} 를 엶", say: KshVoice.SayOrNull("source.inner"));
+            // 원래 설명: $"{folder} 는 저장소가 아니라서 안에 있는 {이름} 를 엶"
+            if (only != null) ShowToast("안쪽 저장소를 열었음", KshVoice.Say("source.tip.innerRepo", folder, Path.GetFileName(found[0])), say: KshVoice.SayOrNull("source.inner"));
             return true;
         }
 
@@ -321,7 +323,7 @@ public partial class MainWindow : Window
         sheet.OnConfirm = () =>
         {
             chosen = checks.Where(c => c.Box.IsChecked == true).Select(c => c.Path).ToList();
-            return Task.FromResult<string?>(chosen.Count == 0 ? "하나 이상 골라야 함" : null);
+            return Task.FromResult<string?>(chosen.Count == 0 ? KshVoice.Say("source.err.pickOne") : null);   // 원래: "하나 이상 골라야 함"
         };
         _lastScanSheet = sheet;
         if (!await ShowSheetAsync(sheet)) return true;

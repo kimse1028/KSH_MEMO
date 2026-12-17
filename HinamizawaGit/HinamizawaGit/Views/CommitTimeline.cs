@@ -90,7 +90,8 @@ public sealed class CommitTimeline : Grid
         foreach (var it in _items) _stack.Children.Add(it.Card);
         if (total > commits.Count)
         {
-            var more = new TextBlock { Text = $"그 밖에 {total - commits.Count:N0}개 더 · 받은 뒤 History에서 볼 수 있음", FontSize = 11.5, Margin = new Thickness(Rail, 8, 0, 6) };
+            // 원래: $"그 밖에 {n:N0}개 더 · 받은 뒤 History에서 볼 수 있음"
+            var more = new TextBlock { Text = KshVoice.Say("source.hint.timelineMore", (total - commits.Count).ToString("N0")), FontSize = 11.5, Margin = new Thickness(Rail, 8, 0, 6) };
             more.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
             _stack.Children.Add(more);
         }
@@ -423,7 +424,8 @@ public sealed class CommitTimeline : Grid
         box.Children.Clear();
         if (data == null)
         {
-            box.Children.Add(MoreText(loading ? "불러오는 중…" : "내용을 읽지 못함", margin: new Thickness(0, 0, 0, 2)));
+            // 원래: "불러오는 중…" / "내용을 읽지 못함"
+            box.Children.Add(MoreText(loading ? KshVoice.Say("source.hint.prLoading") : KshVoice.Say("source.err.read", "내용을"), margin: new Thickness(0, 0, 0, 2)));
             return;
         }
         it.Filled = true;

@@ -171,7 +171,7 @@ public partial class DiffView : UserControl
             }
         }
         if (diff.Truncated)
-            rows.Add(new DiffRow { RowKind = DiffRowKind.Notice, Text = $"너무 길어서 앞부분 {DiffParser.MaxLines:N0}줄만 보여줌. 이 파일은 통째로만 올리고 내릴 수 있음" });
+            rows.Add(new DiffRow { RowKind = DiffRowKind.Notice, Text = KshVoice.Say("source.hint.tooLong", DiffParser.MaxLines.ToString("N0")) });   // 원래: $"너무 길어서 앞부분 {N:N0}줄만 보여줌. 이 파일은 통째로만 올리고 내릴 수 있음"
         return rows;
     }
 

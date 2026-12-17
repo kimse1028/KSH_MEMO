@@ -227,7 +227,7 @@ public partial class RepoView
             remote = Refs.FirstOrDefault(r => r.Kind == RefKind.RemoteBranch && r.Remote == _hostRemote && r.ShortName == pr.Source);
         }
         if (remote != null) await CheckoutRemoteAsync(remote);
-        else Main.ShowToast("Branch를 못 찾음", $"{pr.Source} 가 Remote에 없음 (다른 저장소에서 온 PR 일 수 있음)", say: KshVoice.SayOrNull("source.pr.noBranch"));
+        else Main.ShowToast("Branch를 못 찾음", KshVoice.Say("source.tip.prNoBranch", pr.Source), say: KshVoice.SayOrNull("source.pr.noBranch"));   // 원래 설명: $"{pr.Source} 가 Remote에 없음 (다른 저장소에서 온 PR 일 수 있음)"
     }
 
     // ===================== 로그인 =====================
@@ -243,16 +243,18 @@ public partial class RepoView
         sheet.Into = group;
         try
         {
+            // v3.3.1 말투. 원래: "GitHub 토큰이 필요함. 'repo' 권한으로 ..." / "Bitbucket API 토큰이 필요함 (...)" / "Bitbucket 의 HTTP 액세스 토큰이 필요함. ..."
+            //   + " 한 번 넣으면 Windows 자격 증명 관리자에 저장해 둠" (지금은 키마다 끝 문장까지 한 대사)
             var explain = host.Kind switch
             {
-                HostKind.GitHub => "GitHub 토큰이 필요함. 'repo' 권한으로 만든 토큰을 넣으면 됨.",
-                HostKind.BitbucketCloud => "Bitbucket API 토큰이 필요함 (앱 비밀번호는 2026년 6월에 끝남). Atlassian 계정 > 보안 > API 토큰에서 Bitbucket 권한(pull request 읽기·쓰기, repository 읽기)으로 만들면 됨.",
-                _ => "Bitbucket 의 HTTP 액세스 토큰이 필요함. 프로필 > 계정 관리 > HTTP 액세스 토큰에서 '저장소 쓰기' 권한으로 만들면 됨.",
+                HostKind.GitHub => KshVoice.Say("source.auth.github"),
+                HostKind.BitbucketCloud => KshVoice.Say("source.auth.bitbucket"),
+                _ => KshVoice.Say("source.auth.server"),
             };
             var box = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 12, 14, 12) };
             box.SetResourceReference(Border.BackgroundProperty, "HunkBgBrush");
             var inner = new StackPanel();
-            var t = new TextBlock { Text = explain + " 한 번 넣으면 Windows 자격 증명 관리자에 저장해 둠", FontSize = 12, TextWrapping = TextWrapping.Wrap, LineHeight = 18 };
+            var t = new TextBlock { Text = explain, FontSize = 12, TextWrapping = TextWrapping.Wrap, LineHeight = 18 };
             t.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
             inner.Children.Add(t);
             if (host.TokenPageUrl is { } page)
@@ -285,15 +287,16 @@ public partial class RepoView
         if (host == null || !host.HasApi) return false;
         var sheet = new Sheet($"{host.Name} 로그인")
         {
-            Message = $"{host.Host} 의 열린 PR 을 보고, 앱에서 PR 을 만들 때 씀", PrimaryText = "로그인", Width = 500,
+            Message = KshVoice.Say("source.auth.why", host.Host), PrimaryText = "로그인", Width = 500,   // 원래: $"{host.Host} 의 열린 PR 을 보고, 앱에서 PR 을 만들 때 씀"
         };
         var auth = BuildAuth(sheet, host, visible: true);
         sheet.Focus(auth.User != null && host.Kind == HostKind.BitbucketCloud ? auth.User : auth.Token);
         sheet.OnConfirm = async () =>
         {
             var cred = auth.Read();
-            if (cred == null) return "토큰을 넣어야 함";
-            if (host.Kind == HostKind.BitbucketCloud && cred.User.Length == 0) return "Atlassian 계정 이메일도 넣어야 함";
+            // 원래: "토큰을 넣어야 함" / "Atlassian 계정 이메일도 넣어야 함"
+            if (cred == null) return KshVoice.Say("source.auth.needToken");
+            if (host.Kind == HostKind.BitbucketCloud && cred.User.Length == 0) return KshVoice.Say("source.auth.needEmail");
             try
             {
                 var list = await new PullRequestClient(host, cred).ListOpenAsync();
@@ -410,8 +413,9 @@ public partial class RepoView
         pushNote.SetResourceReference(TextBlock.ForegroundProperty, "ProgressTextBrush");
         void UpdatePushNote()
         {
-            pushNote.Text = !onRemote ? $"아직 {remote} 에 없는 Branch. 만들 때 같이 Push함"
-                : unpushed.Count > 0 ? $"올리지 않은 Commit {unpushed.Count}개를 먼저 Push함" : "";
+            // 원래: $"아직 {remote} 에 없는 Branch. 만들 때 같이 Push함" / $"올리지 않은 Commit {n}개를 먼저 Push함"
+            pushNote.Text = !onRemote ? KshVoice.Say("source.sheet.pushNew", remote)
+                : unpushed.Count > 0 ? KshVoice.Say("source.sheet.pushFirst", unpushed.Count) : "";
             pushNote.Visibility = pushNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         UpdatePushNote();
@@ -423,7 +427,7 @@ public partial class RepoView
         // 원래: sheet.Field("설명", body, "무엇을 왜 바꿨는지", multiline: true) (높이 76~160 고정, 서식 없음)
         // -> GitHub 식 글쓰기 칸. 처음 높이는 창 높이를 따라가고, 손잡이로 바꾸면 기억함
         double fitted = Math.Clamp(Main.ActualHeight - 520, 160, 340);
-        var bodyBox = sheet.Markdown("설명", body, "무엇을 왜 바꿨는지 · 마크다운으로 꾸밀 수 있음", fitted);
+        var bodyBox = sheet.Markdown("설명", body, KshVoice.Say("source.sheet.bodyHint"), fitted);   // 원래 힌트: "무엇을 왜 바꿨는지 · 마크다운으로 꾸밀 수 있음"
         bodyBox.MaxEditorHeight = Math.Max(240, Main.ActualHeight - 340);
         bodyBox.EditorHeight = AppSettings.Current.PrBodyHeight ?? fitted;
         bodyBox.HeightCommitted += h =>
@@ -519,7 +523,7 @@ public partial class RepoView
             if (!r.Ok)
             {
                 return r.Message.Contains("[rejected]") || r.Message.Contains("non-fast-forward") || r.Message.Contains("fetch first")
-                    ? $"Push가 거절됨: {remote}/{remoteBranch} 에 내 PC 에 없는 Commit이 있음. Pull 한 뒤 다시 해야 함"
+                    ? KshVoice.Say("source.err.rejected", $"{remote}/{remoteBranch}")   // 원래: $"Push가 거절됨: {remote}/{remoteBranch} 에 내 PC 에 없는 Commit이 있음. Pull 한 뒤 다시 해야 함"
                     : "Push 실패: " + Ui.Explain(r.Message);
             }
             needPush = false;
@@ -543,17 +547,19 @@ public partial class RepoView
         sheet.OnConfirm = async () =>
         {
             var t = titleBox.Text.Trim();
-            if (t.Length == 0) return "제목을 써야 함";
-            if (target == remoteBranch) return "보내는 Branch와 받는 Branch가 같음";
-            if (commits.Count == 0) return $"{branch} 에 {target} 에 없는 Commit이 없음. 보낼 내용이 없음";
+            // 원래: "제목을 써야 함" / "보내는 Branch와 받는 Branch가 같음" / $"{branch} 에 {target} 에 없는 Commit이 없음. 보낼 내용이 없음"
+            if (t.Length == 0) return KshVoice.Say("source.err.needTitle");
+            if (target == remoteBranch) return KshVoice.Say("source.err.sameBranch");
+            if (commits.Count == 0) return KshVoice.Say("source.err.nothing", branch, target);
 
             HostCredential? useCred = cred;
             bool typed = auth != null && auth.Group.Visibility == Visibility.Visible;
             if (typed)
             {
                 useCred = auth!.Read();
-                string? missing = useCred == null ? "토큰을 넣어야 함 (아래 칸)"
-                    : host.Kind == HostKind.BitbucketCloud && useCred.User.Length == 0 ? "Atlassian 계정 이메일도 넣어야 함 (아래 칸)" : null;
+                // 원래: "토큰을 넣어야 함 (아래 칸)" / "Atlassian 계정 이메일도 넣어야 함 (아래 칸)"
+                string? missing = useCred == null ? KshVoice.Say("source.auth.needToken") + " (아래 칸)"
+                    : host.Kind == HostKind.BitbucketCloud && useCred.User.Length == 0 ? KshVoice.Say("source.auth.needEmail") + " (아래 칸)" : null;
                 if (missing != null)
                 {
                     // 아래로 스크롤해서 빈 칸에 커서
@@ -595,7 +601,7 @@ public partial class RepoView
             {
                 auth.Group.Visibility = Visibility.Visible;
                 auth.Group.BringIntoView();
-                return ex.Message + (typed ? "" : "\n아래에 토큰을 넣고 다시 누르면 됨");
+                return ex.Message + (typed ? "" : "\n" + KshVoice.Say("source.auth.retry"));   // 원래: "\n아래에 토큰을 넣고 다시 누르면 됨"
             }
             catch (HostApiException ex)
             {
@@ -671,7 +677,7 @@ public partial class RepoView
             var commits = await Repo.GetOutgoingAsync(branch, up, 101);
             if (commits.Count == 0)
             {
-                Main.ShowToast("올릴 Commit이 없음", $"{up} 와 같음", say: KshVoice.SayOrNull("source.push.none"));
+                Main.ShowToast("올릴 Commit이 없음", KshVoice.Say("source.tip.sameAs", up), say: KshVoice.SayOrNull("source.push.none"));   // 원래 설명: $"{up} 와 같음"
                 return null;
             }
             // v0.7: Pull 과 같은 큰 창 (Commit 을 누르면 메시지·바뀐 파일이 펼쳐짐). 원래: 560 너비 시트에 한 줄씩 목록
@@ -711,7 +717,7 @@ public partial class RepoView
         first.OnConfirm = () =>
         {
             var n = name.Text.Trim();
-            if (n.Length == 0) return Task.FromResult<string?>("이름을 써야 함");
+            if (n.Length == 0) return Task.FromResult<string?>(KshVoice.Say("source.err.needName"));   // 원래: "이름을 써야 함"
             chosenRemote = choices.FirstOrDefault(c => c.Button.IsChecked == true).Name ?? DefaultRemote;
             chosenName = n;
             return Task.FromResult<string?>(null);
@@ -741,7 +747,7 @@ public partial class RepoView
         if (incoming.Count == 0)
         {
             if (s.Ahead > 0) Main.ShowToast("이미 최신", KshVoice.Say("source.tip.aheadOnly", s.Ahead), ToastKind.Success, "Push", () => _ = PushAsync(), say: KshVoice.SayOrNull("source.latest"));
-            else Main.ShowToast("이미 최신", $"{up} 와 같음", ToastKind.Success, say: KshVoice.SayOrNull("source.latest"));
+            else Main.ShowToast("이미 최신", KshVoice.Say("source.tip.sameAs", up), ToastKind.Success, say: KshVoice.SayOrNull("source.latest"));   // 원래 설명: $"{up} 와 같음"
             return;
         }
         // v0.7 큰 창: [Commit | 파일] 탭 + 타임라인 (누르면 메시지·작성자·바뀐 파일이 아래로 펼쳐짐).
@@ -771,7 +777,8 @@ public partial class RepoView
         sheet.Into = sheet.Footer;
         if (overlap.Count > 0)
         {
-            var warn = sheet.Note($"작업 중인 파일 {overlap.Count}개가 받는 Commit에서도 바뀜 (파일 탭 맨 위에 표시). Commit 안 한 변경은 잠깐 치웠다가 다시 꺼내는데, 같은 곳을 고쳤으면 충돌이 날 수 있음", muted: false);
+            // 원래: $"작업 중인 파일 {n}개가 받는 Commit에서도 바뀜 (파일 탭 맨 위에 표시). Commit 안 한 변경은 잠깐 치웠다가 다시 꺼내는데, 같은 곳을 고쳤으면 충돌이 날 수 있음"
+            var warn = sheet.Note(KshVoice.Say("source.sheet.overlap", overlap.Count), muted: false);
             warn.SetResourceReference(TextBlock.ForegroundProperty, "ProgressTextBrush");
             warn.Margin = new Thickness(0);
         }
@@ -796,7 +803,8 @@ public partial class RepoView
         await RefreshAsync(full: true);
         if (r.Ok)
         {
-            Main.ShowToast("Pull 완료", diverged ? $"Commit {total:N0}개를 {(rebase ? "Rebase로" : "Merge로")} 합침" : $"{up} 에서 Commit {total:N0}개 받음", ToastKind.Success,
+            // 원래 설명: $"Commit {total:N0}개를 {Rebase로|Merge로} 합침" / $"{up} 에서 Commit {total:N0}개 받음"
+            Main.ShowToast("Pull 완료", diverged ? KshVoice.Say("source.tip.pulledMode", total.ToString("N0"), rebase ? "Rebase로" : "Merge로") : KshVoice.Say("source.tip.pulledFrom", up, total.ToString("N0")), ToastKind.Success,
                 say: KshVoice.SayOrNull("source.pull"));
         }
         else ReportFailure("Pull", r);
@@ -867,8 +875,9 @@ public partial class RepoView
     // [Merge | Rebase] + 고른 쪽 한 줄 설명. 고르면 주 버튼 글자도 "Pull · Merge" / "Pull · Rebase" 로 바뀜
     private static (FrameworkElement Bar, RadioButton Rebase) PullModeBar(int ahead, bool rebase, Sheet sheet)
     {
-        string mergeText = $"받은 Commit과 내 Commit {ahead}개를 Merge Commit 하나로 묶음 · 기록이 있는 그대로 남음";
-        string rebaseText = $"내 Commit {ahead}개를 받은 Commit 위로 다시 쌓음 · 기록이 한 줄로 남음";
+        // 원래: $"받은 Commit과 내 Commit {ahead}개를 Merge Commit 하나로 묶음 · 기록이 있는 그대로 남음" / $"내 Commit {ahead}개를 받은 Commit 위로 다시 쌓음 · 기록이 한 줄로 남음"
+        string mergeText = KshVoice.Say("source.sheet.pullMerge", ahead);
+        string rebaseText = KshVoice.Say("source.sheet.pullRebase", ahead);
         RadioButton Seg(string text, bool on)
         {
             var r = new RadioButton { Content = new TextBlock { Text = text }, IsChecked = on, GroupName = "pull-mode" };
