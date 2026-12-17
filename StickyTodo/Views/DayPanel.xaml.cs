@@ -44,6 +44,7 @@ public partial class DayPanel : UserControl
         InitializeComponent();
         Items.CollectionChanged += Items_CollectionChanged;
         CarriedItems.CollectionChanged += (_, _) => UpdateSummary();
+        KshVoice.Changed += UpdateSummary;   // v3.2: 빈 날·다 끝냄 글자도 캐릭터 말투 (패널은 앱 내내 하나라 떼지 않음)
         _undoTimer.Tick += (_, _) => HideUndo();
 
         ListStack.PreviewMouseMove += ListStack_PreviewMouseMove;
@@ -196,6 +197,7 @@ public partial class DayPanel : UserControl
         ProgressArea.Visibility = total > 0 ? Visibility.Visible : Visibility.Collapsed;
         SummaryText.Visibility = ProgressArea.Visibility;
         EmptyState.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyText.Text = KshVoice.Say(Date == DateOnly.FromDateTime(DateTime.Today) ? "note.empty.today" : "note.empty");
         Mascot.Visibility = total == 0 ? Visibility.Collapsed : Visibility.Visible;   // v2.8.1: 다시 보임 (v2.2~2.8: 주석 처리로 숨김)
 
         if (total > 0)
@@ -205,7 +207,7 @@ public partial class DayPanel : UserControl
             HoldCol.Width = new GridLength(held, GridUnitType.Star);
             RestCol.Width = new GridLength(total - done - doing - held, GridUnitType.Star);
 
-            string text = done == total ? $"{total}개 모두 완료" : $"{total}개 중 {done}개 완료";
+            string text = done == total ? KshVoice.Say("note.allDone", total) : $"{total}개 중 {done}개 완료";
             if (doing > 0) text += $" · {doing}개 진행 중";
             if (held > 0) text += $" · {held}개 홀드";
             SummaryText.Text = text;
@@ -414,7 +416,7 @@ public partial class DayPanel : UserControl
     {
         _undo = (item, wasOwn, ownIndex, origin);
         var title = item.Title.Length > 14 ? item.Title[..14] + "…" : item.Title;
-        UndoText.Text = $"'{title}' 삭제함";
+        UndoText.Text = KshVoice.Say("note.undo", title);
         UndoToast.Visibility = Visibility.Visible;
         UndoToast.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(150)));
         _undoTimer.Stop();

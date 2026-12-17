@@ -160,7 +160,7 @@ public partial class MainWindow : Window
 
     public void ShowUpdateToast(string version)
         => ShowToast($"KSH Source {version} 이 나왔음", "KSH Client 에서 업데이트. 누르면 Client 가 열리고 바로 받음 (지금 연 저장소는 다시 열림)",
-                     ToastKind.Info, "업데이트", () => KshUpdate.OpenUpdater("source"));
+                     ToastKind.Info, "업데이트", () => KshUpdate.OpenUpdater("source"), say: KshVoice.SayOrNull("update.title", $"KSH Source {version}"));
 
     private void Update_Click(object sender, RoutedEventArgs e) => KshUpdate.OpenUpdater("source");
 
@@ -567,7 +567,7 @@ public partial class MainWindow : Window
     private void FindGitAgain()
     {
         if (App.Git != null) { _gitWatch?.Stop(); return; }
-        if (App.TryFindGit()) ShowToast("git 찾음", App.Git!.GitPath, ToastKind.Success);
+        if (App.TryFindGit()) ShowToast("git 찾음", App.Git!.GitPath, ToastKind.Success, say: KshVoice.SayOrNull("source.git.found"));
     }
 
     // Windows 11: 창 모서리 둥글게 (테두리 없는 창은 직접 요청해야 함)
@@ -668,8 +668,10 @@ public partial class MainWindow : Window
 
     // ===================== 알림 =====================
 
+    // say: v3.2 캐릭터 말투로 보일 제목 (없으면 title). title 은 그대로 Tag 로 남아서 같은 알림 바꾸기·닫기·점검이 말투와 상관없이 맞음
+    //   오류 알림은 제목 앞에 캐릭터 감탄사 (KshVoice "oops")
     public void ShowToast(string title, string? detail = null, ToastKind kind = ToastKind.Info,
-        string? actionText = null, Action? action = null, string? fullText = null)
+        string? actionText = null, Action? action = null, string? fullText = null, string? say = null)
     {
         var icon = new TextBlock
         {
@@ -680,7 +682,8 @@ public partial class MainWindow : Window
         icon.SetResourceReference(TextBlock.ForegroundProperty, kind switch { ToastKind.Success => "DoneBrush", ToastKind.Error => "DangerBrush", _ => "AccentBrush" });
 
         var text = new StackPanel();
-        var t = new TextBlock { Text = title, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        var shown = say ?? (kind == ToastKind.Error ? KshVoice.Say("oops", title) : title);   // 원래: Text = title
+        var t = new TextBlock { Text = shown, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         t.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         text.Children.Add(t);
         if (!string.IsNullOrWhiteSpace(detail))
@@ -872,6 +875,10 @@ public partial class MainWindow : Window
     // 점검 모드: 지금 떠 있는 알림 제목들
     public void ClearToastsForTest() => ToastLayer.Children.Clear();
     public IReadOnlyList<string> ToastTitlesForTest => ToastLayer.Children.OfType<Border>().Select(b => b.Tag as string ?? "").ToList();
+    // 화면에 보이는 제목 (v3.2 캐릭터 말투. Tag 는 원래 제목)
+    public IReadOnlyList<string> ToastTextsForTest => ToastLayer.Children.OfType<Border>()
+        .Select(b => b.Child is Grid g && g.Children.OfType<StackPanel>().FirstOrDefault() is { } text && text.Children.OfType<TextBlock>().FirstOrDefault() is { } t ? t.Text : "")
+        .ToList();
 
     public bool IsSheetOpen => SheetLayer.Visibility == Visibility.Visible && _sheet != null;
     public void CancelSheetForTest() => _sheetCancel?.Invoke();

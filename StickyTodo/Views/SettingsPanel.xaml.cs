@@ -8,7 +8,7 @@ using StickyTodo.Services;
 
 namespace StickyTodo.Views;
 
-// 설정 패널 (v2.10): 캐릭터 테마 고르기 + 다크 모드. 고르는 즉시 적용하고 저장 (TodoStore.Data.Theme / DarkMode)
+// 설정 패널 (v2.10): 캐릭터 테마 고르기 + 다크 모드 (+ v3.2 캐릭터 말투). 고르는 즉시 적용하고 저장 (TodoStore.Data.Theme / DarkMode)
 // 색은 전부 SetResourceReference / DynamicResource 라 테마를 바꾸면 이 패널도 같이 바뀜
 public partial class SettingsPanel : UserControl
 {
@@ -131,7 +131,13 @@ public partial class SettingsPanel : UserControl
     {
         foreach (var c in _cards) PaintCard(c.Theme);
         DarkSwitch.IsChecked = ThemeManager.IsDark;
+        VoiceSwitch.IsChecked = KshVoice.Enabled;
+        VoiceDetail.Text = VoiceText(KshVoice.Enabled, ThemeManager.Current.Key);
     }
+
+    // 켜짐: “부활동 회칙! ...” (지금 캐릭터 한 마디) / 꺼짐: 무엇이 바뀌는지
+    public static string VoiceText(bool on, string character)
+        => on ? $"“{KshVoice.Sample(character)}”" : "빈 날, 다 끝냈을 때, 알림 글을 캐릭터 말투로";
 
     // ---------- 바꾸기 + 저장 ----------
 
@@ -160,6 +166,22 @@ public partial class SettingsPanel : UserControl
     public bool IsCheckShownForTest(string key) => _cards.First(c => c.Theme.Key == key).Check.Visibility == Visibility.Visible;
 
     private void DarkSwitch_Click(object sender, RoutedEventArgs e) => SetDark(DarkSwitch.IsChecked == true);
+
+    // v3.2 캐릭터 말투 켜고 끄기 (KshVoice.Changed 가 할 일 패널·툴팁 글자를 다시 그림)
+    private void SetVoice(bool on)
+    {
+        KshVoice.Use(ThemeManager.Current.Key, on);
+        TodoStore.Data.Voice = on;
+        TodoStore.Save();
+        Sync();
+    }
+
+    public void SetVoiceForTest(bool on) => SetVoice(on);
+    public string VoiceDetailForTest => VoiceDetail.Text;
+
+    private void VoiceSwitch_Click(object sender, RoutedEventArgs e) => SetVoice(VoiceSwitch.IsChecked == true);
+    // 줄 아무 데나 눌러도 켜고 끔 (다크 모드 줄과 같이. 스위치 자체를 누르면 스위치가 이벤트를 먹어서 두 번 안 바뀜)
+    private void VoiceRow_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => SetVoice(!KshVoice.Enabled);
 
     // 줄 아무 데나 눌러도 켜고 끔 (스위치만 누르기엔 작음)
     private void DarkRow_MouseLeftButtonUp(object sender, MouseButtonEventArgs e) => SetDark(!ThemeManager.IsDark);

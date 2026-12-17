@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- claude.ai 응답 예시로 Core 를 점검. dotnet test KSHUsage/KSHUsage.Tests -->
+  <!-- claude.ai 응답 예시로 Core 를 점검 + 공용 캐릭터 말투(Shared/Voice) 점검. dotnet test KSHUsage/KSHUsage.Tests -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
@@ -17,6 +17,11 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\KSHUsage.Core\KSHUsage.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 네 앱 공용 캐릭터 말투 대사표도 여기서 점검 (WPF 없이 도는 코드라 컨테이너·CI 리눅스에서도 됨) -->
+    <Compile Include="..\..\Shared\Voice\*.cs" Link="Shared\Voice\%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

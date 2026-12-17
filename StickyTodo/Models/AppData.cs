@@ -30,6 +30,9 @@ public class AppData
     public string? Theme { get; set; }
     public bool DarkMode { get; set; }
 
+    // v3.2 캐릭터 말투 (빈 날, 다 끝냈을 때, 삭제 알림, 알림 영역 툴팁 ...). 기본 켬, 끄면 v3.1 글자 그대로
+    public bool Voice { get; set; } = true;
+
     // 키: "2026-12-10" 형식 날짜
     public Dictionary<string, DayNote> Days { get; set; } = new();
 

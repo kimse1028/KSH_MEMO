@@ -100,8 +100,9 @@
                                 <StackPanel Grid.Column="1">
                                     <TextBlock x:Name="SummaryHeadline" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
                                                TextTrimming="CharacterEllipsis"/>
+                                    <!-- 3.2: 캐릭터 말투는 한 마디가 붙어 길어져서 두 줄까지 (원래 한 줄 + 말줄임) -->
                                     <TextBlock x:Name="SummaryDetail" FontSize="12" Margin="0,3,0,0" Foreground="{DynamicResource SecondaryBrush}"
-                                               TextTrimming="CharacterEllipsis"/>
+                                               TextWrapping="Wrap" MaxHeight="34" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </Grid>
 

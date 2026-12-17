@@ -88,6 +88,7 @@ public partial class SearchPanel : UserControl
 
         TipsText.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
         NoResult.Visibility = hits.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        NoResultText.Text = KshVoice.Say("note.search.none");   // v3.2 캐릭터 말투
         InfoText.Text = (empty, total) switch
         {
             (true, 0) => "아직 기록이 없음",

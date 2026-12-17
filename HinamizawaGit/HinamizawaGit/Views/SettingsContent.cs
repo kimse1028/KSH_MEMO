@@ -15,7 +15,8 @@ namespace HinamizawaGit.Views;
 public sealed class SettingsContent : StackPanel
 {
     private readonly List<(CharacterTheme Theme, Border Card, Ellipse Ring, Border Check)> _cards = new();
-    private readonly ToggleButton _dark;
+    private readonly ToggleButton _dark, _voice;
+    private readonly TextBlock _voiceDetail = new();
     private readonly StackPanel _general = new(), _theme = new();
     private readonly Grid _pages = new();
     private readonly RadioButton _generalTab, _themeTab;
@@ -113,10 +114,15 @@ public sealed class SettingsContent : StackPanel
         _dark = Switch(false);
         _dark.Click += (_, _) => SetDark(_dark.IsChecked == true);
         _theme.Children.Add(Row("다크 모드", "캐릭터 그림은 그대로, 색만 어두운 노트 앱 원래 모습으로", _dark, () => SetDark(!ThemeManager.IsDark)));
+        // v3.2 캐릭터 말투: 켜져 있으면 아래 줄이 지금 캐릭터의 한 마디, 꺼져 있으면 설명
+        _voice = Switch(KshVoice.Enabled);
+        _voice.Click += (_, _) => SetVoice(_voice.IsChecked == true);
+        _theme.Children.Add(Spaced(Row("캐릭터 말투", "", _voice, () => SetVoice(!KshVoice.Enabled), _voiceDetail)));
 
         ShowTab(tab ?? "general");
         ThemeManager.Changed += Sync;
-        Unloaded += (_, _) => ThemeManager.Changed -= Sync;
+        KshVoice.Changed += Sync;
+        Unloaded += (_, _) => { ThemeManager.Changed -= Sync; KshVoice.Changed -= Sync; };
         Sync();
     }
 
@@ -228,12 +234,17 @@ public sealed class SettingsContent : StackPanel
         return t;
     }
 
-    private static Border Row(string title, string description, FrameworkElement? right, Action? click)
+    // detail: 아래 줄 글자를 나중에 바꿔야 하는 줄이면 그 TextBlock 을 넘김 (v3.2 캐릭터 말투)
+    private static Border Row(string title, string description, FrameworkElement? right, Action? click, TextBlock? detail = null)
     {
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
         var t = new TextBlock { Text = title, FontSize = 13 };
         t.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-        var d = new TextBlock { Text = description, FontSize = 11, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
+        var d = detail ?? new TextBlock();   // 원래: new TextBlock { Text = description, FontSize = 11, ... }
+        if (detail == null) d.Text = description;
+        d.FontSize = 11;
+        d.Margin = new Thickness(0, 3, 0, 0);
+        d.TextWrapping = TextWrapping.Wrap;
         d.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         text.Children.Add(t);
         text.Children.Add(d);
@@ -338,7 +349,19 @@ public sealed class SettingsContent : StackPanel
     {
         foreach (var c in _cards) Paint(c.Theme);
         _dark.IsChecked = ThemeManager.IsDark;
+        _voice.IsChecked = KshVoice.Enabled;
+        _voiceDetail.Text = KshVoice.Enabled ? $"“{KshVoice.Sample(ThemeManager.Current.Key)}”" : "알림, 빈 화면 글을 캐릭터 말투로. Commit · Push 같은 단추와 이름은 그대로";
     }
+
+    public void SetVoice(bool on)
+    {
+        KshVoice.Use(ThemeManager.Current.Key, on);
+        AppSettings.Current.Voice = on;
+        AppSettings.Save();
+        Sync();
+    }
+
+    public string VoiceDetailForTest => _voiceDetail.Text;
 
     public void Choose(string key)
     {

@@ -62,6 +62,7 @@ public partial class App : Application
         AppSettings.Load();
         // v3.0: 꺼져 있는 동안 KSH Client 에서 테마를 바꿨으면 그걸로 (Shared/ThemeRequest.cs)
         if (ThemeRequest.Take(ThemeRequest.Source) is { } letter) ApplyThemeLetter(letter);
+        KshVoice.Use(null, AppSettings.Current.Voice);   // v3.2 캐릭터 말투 켜고 끄기
         ThemeManager.Apply(AppSettings.Current.Theme, AppSettings.Current.DarkMode);
         // 켜져 있는 동안 Client 에서 바꾸면 바로 (설정 화면에서 고른 것과 같게 저장)
         _themeWatch = ThemeRequest.Watch(ThemeRequest.Source, l =>

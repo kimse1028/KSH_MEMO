@@ -45,6 +45,7 @@ public static class ThemeManager
         Current = theme;
         IsDark = dark;
         _applied = true;
+        KshVoice.Use(theme.Key, KshVoice.Enabled);   // 3.2: 말투도 캐릭터를 따라감 (켜고 끄기는 설정 Voice)
         if (changed) Changed?.Invoke();
     }
 

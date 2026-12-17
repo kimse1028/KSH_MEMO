@@ -142,19 +142,31 @@ public static class Snapshot
             Expect(w.RowsForTest["five_hour"].SubText.EndsWith("3시간 44분 남음"), "세션 남은 시간: " + w.RowsForTest["five_hour"].SubText);
             Expect(w.RowsForTest["seven_day_fable"].Level == UsageLevel.Warn, "77% 는 노랑이어야 함");
             // 이번 주 69% · Fable 77% 라도 이 속도면 초기화 전에 100% 안 됨 -> claude.ai 처럼 "순조로움" (3.1.2, 원래 "여유 있음")
-            Expect(w.SummaryForTest.StartsWith("순조로움 / ") && w.SummaryForTest.EndsWith("초기화까지 여유 있게 쓸 수 있을 것 같음"), "요약: " + w.SummaryForTest);
+            // 3.2: 기본 캐릭터 레나 말투 (모든 캐릭터의 순조로움 설명은 "{날} 초기화까지 ..." 로 시작)
+            Expect(KshVoice.Enabled && KshVoice.Character == "rena", $"말투 기본값이 다름 ({KshVoice.Character}, {KshVoice.Enabled})");
+            Expect(w.SummaryForTest.StartsWith(KshVoice.Say("usage.ok.title") + " / ") && w.SummaryForTest.Contains("초기화까지"), "요약: " + w.SummaryForTest);
             Expect(w.UpdatedForTest == "방금 업데이트", "머리 오른쪽: " + w.UpdatedForTest);
             Expect(w.FooterForTest == "", "잘 읽었는데 아래 줄이 보임: " + w.FooterForTest);
             Expect(w.VersionForTest == AppInfo.Version, "머리 버전: " + w.VersionForTest);
             Expect(UsageSettings.LoadLastUsage("me-1") is { } cached && cached.Snapshot.Limits.Count == 3, "마지막 사용량을 저장 안 함");
             Save(w, dir, "02-usage.png");
 
+            // 캐릭터 말투 끄면 3.1 글자 그대로
+            w.SetVoice(false);
+            await Settle();
+            Expect(!KshVoice.Enabled && w.SummaryForTest.StartsWith("순조로움 / ") && w.SummaryForTest.EndsWith("초기화까지 여유 있게 쓸 수 있을 것 같음"), "말투 끔 요약: " + w.SummaryForTest);
+            Expect(!UsageSettings.Current.Voice, "말투 끔이 저장 안 됨");
+            Save(w, dir, "02c-voice-off.png");
+            w.SetVoice(true);
+            await Settle();
+            Expect(w.SummaryForTest.StartsWith(KshVoice.Say("usage.ok.title") + " / "), "말투를 다시 켰는데 글자가 그대로: " + w.SummaryForTest);
+
             // 사용자 캡처와 같은 값 (2026-12-17): 세션 2%, 이번 주 82%, Fable 94%, 주 초기화 6시간 49분 전
             // claude.ai 는 "순조롭습니다" -> 우리도 순조로움 (원래 "이번 주 사용량 주의 / 지금 속도면 초기화 때 약 85%")
             Fake.Body = Usage(2, 269, 82, 6 + 49 / 60.0, fable: 94);
             await w.RefreshAsync(userAsked: true);
             await Settle();
-            Expect(w.SummaryForTest.StartsWith("순조로움 / "), "높아도 이 속도면 괜찮은데 요약: " + w.SummaryForTest);
+            Expect(w.SummaryForTest.StartsWith(KshVoice.Say("usage.ok.title") + " / "), "높아도 이 속도면 괜찮은데 요약: " + w.SummaryForTest);
             Expect(w.RowsForTest["seven_day"].Level == UsageLevel.Warn && w.RowsForTest["seven_day_fable"].Level == UsageLevel.Danger, "막대 색은 그대로 노랑/빨강이어야 함");
             Save(w, dir, "02b-usage-on-pace.png");
 
@@ -164,7 +176,7 @@ public static class Snapshot
             await Settle();
             Expect(w.RowsForTest["five_hour"].Level == UsageLevel.Danger && w.RowsForTest["seven_day"].Level == UsageLevel.Warn, "단계 색이 다름");
             Expect(w.RowsForTest.ContainsKey("extra_usage") && w.RowsForTest["extra_usage"].SubText.StartsWith("$12.30 / $50.00"), "추가 사용량 줄이 다름");
-            Expect(w.SummaryForTest.StartsWith("Fable 한도를 다 씀"), "요약: " + w.SummaryForTest);
+            Expect(w.SummaryForTest.StartsWith(KshVoice.Say("usage.maxed.title", "Fable") + " / "), "요약: " + w.SummaryForTest);
             Expect(s.Alerted.TryGetValue("five_hour", out var a) && a.EndsWith("|2"), "세션 90% 알림 기록이 없음");
             Expect(s.Alerted.TryGetValue("seven_day", out var b) && b.EndsWith("|1"), "이번 주 75% 알림 기록이 없음");
             Save(w, dir, "03-usage-high.png");
@@ -179,7 +191,7 @@ public static class Snapshot
             await w.RefreshAsync(userAsked: true);
             await Settle();
             Expect(w.Showing == MainWindow.Screen.Usage && w.RowsForTest.ContainsKey("five_hour"), "인터넷이 끊겼다고 값을 지움");
-            Expect(w.FooterForTest.StartsWith("인터넷 연결을 확인해 줘"), "아래 줄: " + w.FooterForTest);
+            Expect(w.FooterForTest == KshVoice.Say("usage.err.network"), "아래 줄: " + w.FooterForTest);
             Save(w, dir, "04-usage-offline.png");
             Fake.Failure = null;
 
@@ -204,6 +216,7 @@ public static class Snapshot
             Expect(!w.SettingsForTest.OnThemePage && w.TitleForTest == "설정", "설정이 첫 화면부터 안 열림");
             Expect(w.SettingsForTest.ThemeRowForTest == "레나 / 쓰르라미 울 적에", "설정 테마 줄: " + w.SettingsForTest.ThemeRowForTest);
             Expect(w.SettingsForTest.ThemeSelectedForTest("rena"), "설정에서 기본 테마 레나가 선택돼 있지 않음");
+            Expect(w.SettingsForTest.VoiceDetailForTest == $"“{KshVoice.Sample("rena")}”", "설정 말투 줄: " + w.SettingsForTest.VoiceDetailForTest);
             Expect(w.Top + w.ActualHeight - 16 <= area.Bottom - 3, $"설정이 화면 아래로 넘침 (top {w.Top:0}, 높이 {w.ActualHeight:0}, 작업 영역 아래 {area.Bottom:0})");
             Layout.AppendLine($"[position] usage top {lowTop:0} -> settings top {w.Top:0} (height {w.ActualHeight:0}, work area bottom {area.Bottom:0})");
             Save(w, dir, "06-settings.png");
@@ -262,6 +275,21 @@ public static class Snapshot
                 Save(w, dir, $"08-theme-{theme.Key}.png");
             }
 
+            // ---------- 8b) 캐릭터 말투: 많이 쓴 날(Fable 다 씀) + 아래 오류 줄 (3.2) ----------
+            Fake.Body = Usage(92, 48, 81, 50, fable: 100, opus: 41);
+            await w.RefreshAsync(userAsked: true);
+            Fake.Failure = new UsageFetchException(FetchErrorKind.RateLimited, "test");
+            await w.RefreshAsync(userAsked: true);
+            Fake.Failure = null;
+            foreach (var theme in ThemePalette.All)
+            {
+                w.SetTheme(theme.Key, false);
+                await Task.Delay(120);
+                Expect(w.SummaryForTest.StartsWith(KshVoice.Line(theme.Key, "usage.maxed.title", "Fable")), $"{theme.Key} 말투 요약: " + w.SummaryForTest);
+                Expect(w.FooterForTest == KshVoice.Line(theme.Key, "usage.err.rate"), $"{theme.Key} 말투 아래 줄: " + w.FooterForTest);
+                Save(w, dir, $"08v-voice-{theme.Key}.png");
+            }
+
             // ---------- 9) KSH Client 테마 편지 ----------
             ThemeRequest.Write(ThemeRequest.Usage, "satoko", true);
             Expect(ThemeRequest.Take(ThemeRequest.Usage) is { } letter && letter.Theme == "satoko", "편지를 못 읽음");
@@ -288,7 +316,7 @@ public static class Snapshot
             Fake.Failure = new UsageFetchException(FetchErrorKind.SignedOut, "test");
             await w.RefreshAsync(userAsked: true);
             await Settle();
-            Expect(w.Showing == MainWindow.Screen.Login && w.LoginStatusForTest.Contains("만료"), "로그인 만료인데 로그인 화면이 아님");
+            Expect(w.Showing == MainWindow.Screen.Login && w.LoginStatusForTest == KshVoice.Say("usage.login.expired"), "로그인 만료인데 로그인 화면이 아님: " + w.LoginStatusForTest);
             Save(w, dir, "10-signed-out.png");
             Fake.Failure = null;
 

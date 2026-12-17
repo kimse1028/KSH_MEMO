@@ -783,8 +783,8 @@ public partial class MergeView : UserControl
             Main.ShowToast($"{name} 해결함", $"남은 {rest.Count}개는 한쪽을 골라야 하는 충돌", ToastKind.Success);
         }
         else if (_owner.Status.State != RepoState.Clean)
-            Main.ShowToast("충돌을 다 풀었음", "위의 '이어가기'를 누르면 끝남", ToastKind.Success, "이어가기", () => _ = _owner.ContinueOperationAsync());
-        else Main.ShowToast("충돌을 다 풀었음", null, ToastKind.Success);
+            Main.ShowToast("충돌을 다 풀었음", "위의 '이어가기'를 누르면 끝남", ToastKind.Success, "이어가기", () => _ = _owner.ContinueOperationAsync(), say: KshVoice.SayOrNull("source.solved"));
+        else Main.ShowToast("충돌을 다 풀었음", null, ToastKind.Success, say: KshVoice.SayOrNull("source.solved"));
     }
 
     // 저장 단추: 안 고른 충돌이 남았으면 그리로 가고, 다 골랐으면 저장

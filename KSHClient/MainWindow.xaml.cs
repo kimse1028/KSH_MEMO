@@ -74,6 +74,8 @@ public partial class MainWindow : Window
 
         ThemeManager.Changed += OnThemeChanged;
         OnThemeChanged();
+        KshVoice.Changed += ShowVoice;
+        HelloText.Text = KshVoice.Say("client.hello");
         // 원래: _feedTimer.Tick += (_, _) => UpdateFeedText();  (켤 때만 확인)
         _feedTimer.Tick += (_, _) =>
         {
@@ -122,6 +124,17 @@ public partial class MainWindow : Window
             : _checkedAt is not DateTime c || now - c > maxAge;
         if (stale) _ = CheckReleasesAsync(quiet: _feed == ProductCard.FeedState.Ready);
     }
+
+    // v3.2 캐릭터 말투: 머리 한 줄, 새 버전 확인 줄, 카드 오류 글 (캐릭터나 켜고 끄기가 바뀌면 바로)
+    private void ShowVoice()
+    {
+        HelloText.Text = KshVoice.Say("client.hello");
+        UpdateFeedText();
+        foreach (var c in _cards) c.Render(_feed);
+    }
+
+    public string HelloTextForTest => HelloText.Text;
+    public string FeedTextForTest => FeedText.Text;
 
     private void OnThemeChanged()
     {
@@ -232,7 +245,7 @@ public partial class MainWindow : Window
         FeedText.Text = _feed switch
         {
             ProductCard.FeedState.Loading => "새 버전 확인 중…",
-            ProductCard.FeedState.Failed => "새 버전을 확인하지 못함 · 인터넷 연결을 확인한 뒤 새로 확인",
+            ProductCard.FeedState.Failed => KshVoice.Say("client.feed.failed"),   // 원래: "새 버전을 확인하지 못함 · 인터넷 연결을 확인한 뒤 새로 확인"
             _ => (_releases.Count > 0 ? $"최신 릴리스 v{_releases[0].VersionText}" : "올라온 릴리스 없음") + " · " + Ago(_checkedAt),
         };
     }
@@ -533,6 +546,14 @@ public partial class MainWindow : Window
             ThemeManager.Apply(ThemeManager.Current.Key, on);
             Save();
         }));
+        // v3.2 캐릭터 말투: 켜져 있으면 아래 줄이 지금 캐릭터의 한 마디
+        var voice = SheetFrame.Switch(KshVoice.Enabled);
+        var voiceRow = SheetFrame.SwitchRow("캐릭터 말투", VoiceDetail(), voice, SetVoice);
+        var voiceDetail = ((StackPanel)((Grid)voiceRow.Child).Children[0]).Children.OfType<TextBlock>().Last();
+        void SyncVoice() { voice.IsChecked = KshVoice.Enabled; voiceDetail.Text = VoiceDetail(); }
+        KshVoice.Changed += SyncVoice;
+        voiceRow.Unloaded += (_, _) => KshVoice.Changed -= SyncVoice;
+        sheet.Body.Children.Add(voiceRow);
         var version = SheetFrame.Note($"{AppInfo.Name} {AppInfo.Version} · {AppInfo.BuildLine}", 14);
         version.FontSize = 11;
         version.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
@@ -542,10 +563,20 @@ public partial class MainWindow : Window
         return sheet;
     }
 
+    private static string VoiceDetail()
+        => KshVoice.Enabled ? $"“{KshVoice.Sample(ThemeManager.Current.Key)}”" : "인사, 오류, 확인 글을 캐릭터 말투로";
+
+    public void SetVoice(bool on)
+    {
+        KshVoice.Use(ThemeManager.Current.Key, on);
+        ClientSettings.Current.Voice = on;
+        ClientSettings.Save();
+    }
+
     public SheetFrame ShowUninstallSheet(ProductCard card)
     {
         var p = card.State.Product;
-        var sheet = new SheetFrame($"{p.Name} 를 제거할까?", p.DataNote, 460, ProductCard.AppIcon(p.DefaultTheme));
+        var sheet = new SheetFrame(KshVoice.Say("client.remove.ask", p.Name), p.DataNote, 460, ProductCard.AppIcon(p.DefaultTheme));   // 원래 제목: $"{p.Name} 를 제거할까?"
         sheet.Body.Children.Add(SheetFrame.Note("켜져 있으면 닫고 지움. 바로가기와 시작 메뉴도 같이 없어짐"));
         sheet.AddButton("취소", "SecondaryButton", CloseSheet, isDefault: true);
         sheet.AddButton("제거", "DangerButton", () =>
@@ -632,7 +663,7 @@ public partial class MainWindow : Window
         if (App.SnapshotDir == null && _cards.Any(c => c.State.Busy && !c.State.Waiting))
         {
             e.Cancel = true;
-            var sheet = new SheetFrame("작업이 끝나면 닫을 수 있음", "설치나 제거가 진행 중", 420);
+            var sheet = new SheetFrame(KshVoice.Say("client.busy"), "설치나 제거가 진행 중", 420);   // 원래 제목: "작업이 끝나면 닫을 수 있음"
             sheet.AddButton("확인", "PrimaryButton", CloseSheet, isDefault: true);
             ShowSheet(sheet);
             return;

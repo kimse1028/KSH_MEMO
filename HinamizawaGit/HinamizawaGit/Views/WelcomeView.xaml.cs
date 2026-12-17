@@ -15,8 +15,16 @@ public partial class WelcomeView : UserControl
     public WelcomeView()
     {
         InitializeComponent();
-        Loaded += (_, _) => Refresh();
+        Loaded += (_, _) => { Refresh(); KshVoice.Changed -= ShowSubtitle; KshVoice.Changed += ShowSubtitle; };
+        Unloaded += (_, _) => KshVoice.Changed -= ShowSubtitle;
     }
+
+    private bool _hasRecent;
+
+    // v3.2 캐릭터 말투 (원래: Subtitle.Text = recent.Count > 0 ? "최근 저장소를 고르거나 새로 열기" : "저장소를 열어서 시작";)
+    private void ShowSubtitle() => Subtitle.Text = KshVoice.Say(_hasRecent ? "source.welcome.recent" : "source.welcome.first");
+
+    public string SubtitleForTest => Subtitle.Text;
 
     public void Refresh()
     {
@@ -27,7 +35,8 @@ public partial class WelcomeView : UserControl
         var recent = AppSettings.Current.Recent.Where(r => Directory.Exists(r.Path)).Take(12).ToList();
         foreach (var r in recent) RecentList.Children.Add(BuildRecentRow(r));
         RecentEmpty.Visibility = recent.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Subtitle.Text = recent.Count > 0 ? "최근 저장소를 고르거나 새로 열기" : "저장소를 열어서 시작";
+        _hasRecent = recent.Count > 0;
+        ShowSubtitle();
     }
 
     // 최근 저장소 한 줄: 이름 / 경로 ......... 언제 [x]
@@ -182,7 +191,7 @@ public partial class WelcomeView : UserControl
             MainWindow.Current.ShowGitError("새 저장소를 만들지 못함", r);
             return;
         }
-        MainWindow.Current.ShowToast("새 저장소 만듦", dir, ToastKind.Success);
+        MainWindow.Current.ShowToast("새 저장소 만듦", dir, ToastKind.Success, say: KshVoice.SayOrNull("source.repo.made"));
         OpenRequested?.Invoke(dir);
     }
 

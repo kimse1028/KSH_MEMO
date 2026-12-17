@@ -55,7 +55,8 @@
         <Grid Grid.Row="1" Margin="44,18,44,26">
             <StackPanel>
                 <TextBlock Text="필요한 앱만 골라 설치" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
-                <TextBlock Text="업데이트, 실행, 제거, 앱별 테마까지 여기서 한 번에" FontSize="13" Margin="1,6,0,0"
+                <!-- v3.2: 글자는 캐릭터 말투 (MainWindow.ShowVoice). 원래 이 글자 그대로 -->
+                <TextBlock x:Name="HelloText" Text="업데이트, 실행, 제거, 앱별 테마까지 여기서 한 번에" FontSize="13" Margin="1,6,0,0"
                            Foreground="{DynamicResource SecondaryBrush}"/>
             </StackPanel>
             <Border x:Name="ClientUpdateBanner" HorizontalAlignment="Right" VerticalAlignment="Center" CornerRadius="16"

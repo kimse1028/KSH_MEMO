@@ -32,6 +32,7 @@ public sealed class TrayHost : IDisposable
         };
         UpdateTooltip();
         TodoStore.Changed += UpdateTooltip;
+        KshVoice.Changed += UpdateTooltip;   // v3.2: 툴팁 한 줄도 캐릭터 말투
         _icon.ForceCreate(false);   // false: 효율 모드(Efficiency mode) 끔. 켜면 위젯이 느려짐
     }
 
@@ -92,9 +93,9 @@ public sealed class TrayHost : IDisposable
         int left = all.Count(i => i.Status != TodoStatus.Done);
         int doing = all.Count(i => i.Status == TodoStatus.InProgress);
         int held = all.Count(i => i.Status == TodoStatus.Hold);
-        string line = all.Count == 0 ? "오늘 할 일 없음"
-            : left == 0 ? $"오늘 {all.Count}개 모두 완료"
-            : $"오늘 남은 일 {left}개";
+        string line = all.Count == 0 ? KshVoice.Say("note.tray.none")
+            : left == 0 ? KshVoice.Say("note.tray.allDone", all.Count)
+            : KshVoice.Say("note.tray.left", left);
         if (doing > 0) line += $" · 진행 중 {doing}개";
         if (held > 0) line += $" · 홀드 {held}개";
         _icon.ToolTipText = $"{AppInfo.Name}\n{line}";
@@ -103,6 +104,7 @@ public sealed class TrayHost : IDisposable
     public void Dispose()
     {
         TodoStore.Changed -= UpdateTooltip;
+        KshVoice.Changed -= UpdateTooltip;
         _icon.Dispose();
     }
 

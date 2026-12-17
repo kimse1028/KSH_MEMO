@@ -222,7 +222,8 @@ public partial class RepoView : UserControl, IDisposable
             ShowChanges();
             // 원래: 안내만 ("파일마다 정리하고 위의 '이어가기'를 누르면 됨") -> 바로 3단 화면으로 가는 [충돌 풀기]
             Main.ShowToast($"충돌 {Status.Conflicted.Count}개", "양쪽에서 같은 곳을 고쳤음. 충돌을 다 풀면 위에서 이어가면 됨",   // 원래: "...충돌을 풀고 위의 '이어가기'를 누르면 됨"
-                ToastKind.Error, "충돌 풀기", () => _ = OpenMergeAsync(), fullText: $"$ {r.CommandLine}\n\n{r.Output}\n{r.Message}".Trim());
+                ToastKind.Error, "충돌 풀기", () => _ = OpenMergeAsync(), fullText: $"$ {r.CommandLine}\n\n{r.Output}\n{r.Message}".Trim(),
+                say: KshVoice.SayOrNull("source.conflict", Status.Conflicted.Count));   // 제목(Tag)은 "충돌 n개" 그대로 (아래 DismissToasts 가 찾음)
             return;
         }
         Main.ShowGitError($"{title} 실패", r);
@@ -440,11 +441,12 @@ public partial class RepoView : UserControl, IDisposable
         {
             var done = state switch { RepoState.Merging => "Merge 완료", RepoState.Rebasing => Status.State == RepoState.Clean ? "Rebase 완료" : null, _ => "완료" };
             if (done == null) return;
+            var say = state switch { RepoState.Merging => KshVoice.SayOrNull("source.merge"), RepoState.Rebasing => KshVoice.SayOrNull("source.rebase"), _ => null };
             // 원격보다 앞섰으면 바로 푸시할 수 있게 (PR 브랜치면 PR 에 반영된다고 알려줌)
             var pr = Status.Branch is { } b ? _prs.FirstOrDefault(p => p.Source == b) : null;
             if (Status.Ahead > 0 && Status.HasUpstream && state != RepoState.Rebasing)
-                Main.ShowToast(done, pr != null ? $"Push하면 #{pr.Number} PR 에 반영됨" : "Push하면 Remote에도 올라감", ToastKind.Success, "Push", () => _ = PushAsync());
-            else Main.ShowToast(done, null, ToastKind.Success);
+                Main.ShowToast(done, pr != null ? $"Push하면 #{pr.Number} PR 에 반영됨" : "Push하면 Remote에도 올라감", ToastKind.Success, "Push", () => _ = PushAsync(), say: say);
+            else Main.ShowToast(done, null, ToastKind.Success, say: say);
         }
     }
 
@@ -482,7 +484,7 @@ public partial class RepoView : UserControl, IDisposable
             PrimaryText = "그만두기", Danger = true,
         };
         if (!await Main.ShowSheetAsync(sheet)) return;
-        if (await RunAsync("그만두기", () => Repo.AbortAsync(state))) Main.ShowToast($"{what} 그만둠", null, ToastKind.Info);
+        if (await RunAsync("그만두기", () => Repo.AbortAsync(state))) Main.ShowToast($"{what} 그만둠", null, ToastKind.Info, say: KshVoice.SayOrNull("source.abort", what));
     }
 
     // ===================== 사이드바 =====================
@@ -864,7 +866,7 @@ public partial class RepoView : UserControl, IDisposable
         }
         var detail = Status.Behind > 0 ? $"{Status.Upstream} 에 받을 Commit {Status.Behind}개. Pull 하면 합쳐짐"
             : Status.Behind == behindBefore && r.Message.Trim().Length == 0 ? "새 Commit 없음" : null;
-        Main.ShowToast("Fetch 완료", detail, ToastKind.Success);
+        Main.ShowToast("Fetch 완료", detail, ToastKind.Success, say: KshVoice.SayOrNull("source.fetch"));
     }
 
     // preview: null = 설정 따름 (기본 켜짐: 먼저 받을 커밋을 보여줌), false = 바로 git pull
@@ -894,7 +896,8 @@ public partial class RepoView : UserControl, IDisposable
         if (r.Ok)
         {
             bool upToDate = r.Output.Contains("Already up to date") || r.Output.Contains("Already up-to-date") || r.Message.Contains("is up to date");
-            Main.ShowToast(upToDate ? "이미 최신" : "Pull 완료", upToDate ? null : $"{s.Upstream} 의 Commit을 {(rebase ? "Rebase로" : "Merge로")} 합침", ToastKind.Success);
+            Main.ShowToast(upToDate ? "이미 최신" : "Pull 완료", upToDate ? null : $"{s.Upstream} 의 Commit을 {(rebase ? "Rebase로" : "Merge로")} 합침", ToastKind.Success,
+                say: KshVoice.SayOrNull(upToDate ? "source.latest" : "source.pull"));
         }
         else ReportFailure("Pull", r);
     }
@@ -1052,7 +1055,7 @@ public partial class RepoView : UserControl, IDisposable
             return;
         }
         if (await RunAsync("Branch 만들기", () => Repo.CheckoutTrackingAsync(remote.Name, remote.ShortName)))
-            Main.ShowToast($"{remote.ShortName} Branch를 만듦", $"{remote.Name} 을 따라감", ToastKind.Success);
+            Main.ShowToast($"{remote.ShortName} Branch를 만듦", $"{remote.Name} 을 따라감", ToastKind.Success, say: KshVoice.SayOrNull("source.branch", remote.ShortName));
     }
 
     // 히스토리 우클릭: 커밋으로 이동 (그 커밋을 가리키는 브랜치가 하나면 그 브랜치로)
@@ -1095,7 +1098,7 @@ public partial class RepoView : UserControl, IDisposable
         };
         if (!await Main.ShowSheetAsync(sheet)) return;
         await RefreshAsync(full: true);
-        if (made != null && go.IsChecked != true) Main.ShowToast($"{made} Branch를 만듦", null, ToastKind.Success);
+        if (made != null && go.IsChecked != true) Main.ShowToast($"{made} Branch를 만듦", null, ToastKind.Success, say: KshVoice.SayOrNull("source.branch", made));
     }
 
     private async Task RenameBranchAsync(GitRef branch)
@@ -1177,7 +1180,7 @@ public partial class RepoView : UserControl, IDisposable
                 ShowChanges();
                 Main.ShowToast("변경을 가져옴", "Changes에서 메시지를 쓰고 Commit하면 끝", ToastKind.Success);
             }
-            else Main.ShowToast("Merge 완료", $"{reference} → {target}", ToastKind.Success);
+            else Main.ShowToast("Merge 완료", $"{reference} → {target}", ToastKind.Success, say: KshVoice.SayOrNull("source.merge"));
         }
     }
 
@@ -1190,7 +1193,7 @@ public partial class RepoView : UserControl, IDisposable
             PrimaryText = "Rebase",
         };
         if (!await Main.ShowSheetAsync(sheet)) return;
-        if (await RunAsync("Rebase", () => Repo.RebaseAsync(onto))) Main.ShowToast("Rebase 완료", $"{branch} 가 {onto} 위로 옮겨짐", ToastKind.Success);
+        if (await RunAsync("Rebase", () => Repo.RebaseAsync(onto))) Main.ShowToast("Rebase 완료", $"{branch} 가 {onto} 위로 옮겨짐", ToastKind.Success, say: KshVoice.SayOrNull("source.rebase"));
     }
 
     // ===================== 히스토리 우클릭 =====================
@@ -1313,7 +1316,7 @@ public partial class RepoView : UserControl, IDisposable
         };
         if (!await Main.ShowSheetAsync(sheet)) return;
         await RefreshAsync(full: false);
-        Main.ShowToast("Stash에 넣음", "사이드바 Stash에서 다시 꺼낼 수 있음", ToastKind.Success);
+        Main.ShowToast("Stash에 넣음", "사이드바 Stash에서 다시 꺼낼 수 있음", ToastKind.Success, say: KshVoice.SayOrNull("source.stash"));
     }
 
     private async Task ApplyStashAsync(StashInfo stash, bool pop)

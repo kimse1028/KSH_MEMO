@@ -72,6 +72,7 @@ public partial class App : Application
         }
 
         ClientSettings.Load();
+        KshVoice.Use(null, ClientSettings.Current.Voice);   // v3.2 캐릭터 말투 켜고 끄기
         ThemeManager.Apply(ClientSettings.Current.Theme, ClientSettings.Current.DarkMode);
         var window = new MainWindow();
         MainWindow = window;

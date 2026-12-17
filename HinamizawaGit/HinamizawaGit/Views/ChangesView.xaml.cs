@@ -30,15 +30,26 @@ public partial class ChangesView : UserControl
     private bool _raw;                    // 충돌 파일을 요약 카드 말고 <<<<<<< 표시 그대로 봄
     private string? _cardKey;             // 지금 그려 둔 요약 카드 (새로 읽기마다 다시 안 그리게)
 
+    private bool _unborn;
+
     public ChangesView()
     {
         InitializeComponent();
+        // v3.2 캐릭터 말투: 바뀐 파일 없을 때 한 줄 (설정에서 말투·캐릭터를 바꾸면 바로)
+        Loaded += (_, _) => { KshVoice.Changed -= ShowCleanText; KshVoice.Changed += ShowCleanText; ShowCleanText(); };
+        Unloaded += (_, _) => KshVoice.Changed -= ShowCleanText;
         PushCheck.IsChecked = AppSettings.Current.PushAfterCommit;
         LeftPane.SizeChanged += (_, _) => FitDescription();
         Diff.OnAction = OnDiffAction;
     }
 
     public void Attach(RepoView owner) => _owner = owner;
+
+    // 원래: CleanSub.Text = s.IsUnborn ? "아직 Commit이 없음. 파일을 만들면 여기 보임" : "작업 폴더가 마지막 Commit과 같음";
+    private void ShowCleanText()
+        => CleanSub.Text = _unborn ? "아직 Commit이 없음. 파일을 만들면 여기 보임" : KshVoice.Say("source.clean");
+
+    public string CleanTextForTest => CleanSub.Text;
 
     private GitRepo Repo => _owner.Repo;
     private RepoStatus Status => _owner.Status;
@@ -65,7 +76,8 @@ public partial class ChangesView : UserControl
         StageAllButton.Visibility = s.Unstaged.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         StagedEmpty.Visibility = s.Staged.Count == 0 && s.Unstaged.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         CleanState.Visibility = s.IsClean ? Visibility.Visible : Visibility.Collapsed;
-        CleanSub.Text = s.IsUnborn ? "아직 Commit이 없음. 파일을 만들면 여기 보임" : "작업 폴더가 마지막 Commit과 같음";
+        _unborn = s.IsUnborn;
+        ShowCleanText();
 
         if (s.Conflicted.Count > 0)
         {
@@ -797,7 +809,8 @@ public partial class ChangesView : UserControl
             _amendLoaded = null;
             await _owner.RefreshAsync(full: true);
             var head = Status.HeadSha is { } sha ? sha[..Math.Min(7, sha.Length)] : "";
-            MainWindow.Current.ShowToast(amend ? "Commit 고침" : "Commit 완료", $"{head}  {message.Split('\n')[0]}", ToastKind.Success);
+            MainWindow.Current.ShowToast(amend ? "Commit 고침" : "Commit 완료", $"{head}  {message.Split('\n')[0]}", ToastKind.Success,
+                say: KshVoice.SayOrNull(amend ? "source.amend" : "source.commit"));
             if (PushCheck.IsChecked == true) await _owner.PushAsync(preview: false);   // 커밋하면서 이미 골랐으니 미리보기 없이
             return true;
         }

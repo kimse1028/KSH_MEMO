@@ -46,6 +46,9 @@ public static class Snapshot
             w.ShowWelcome();
             await Settle();
             Save(w, dir, "01-welcome.png");
+            // v3.2 캐릭터 말투: 첫 화면 한 줄이 하뉴 말투 (최근 저장소가 있고 없고에 따라 둘 중 하나)
+            if (w.Welcome.SubtitleForTest != KshVoice.Line("hanyu", "source.welcome.first") && w.Welcome.SubtitleForTest != KshVoice.Line("hanyu", "source.welcome.recent"))
+                throw new InvalidOperationException("첫 화면 한 줄이 하뉴 말투가 아님: " + w.Welcome.SubtitleForTest);
 
             // ---------- git 이 없을 때 / 오래됐을 때 (v0.7.1): 안내 카드, 동작 막힘, 다시 찾으면 바로 풀림 ----------
             await WaitUntil(() => App.GitState != GitHealth.Unknown, "git 버전 확인이 안 끝남");
@@ -263,6 +266,9 @@ public static class Snapshot
             if (!w.ToastTitlesForTest.Any(t => t.Contains("새 Commit 1개")))
                 throw new InvalidOperationException("새 Commit 알림이 안 뜸: " + string.Join(" / ", w.ToastTitlesForTest));
             if (view.FetchAgeForTest != "방금 확인") throw new InvalidOperationException($"마지막 확인 표시가 다름: '{view.FetchAgeForTest}'");
+            // v3.2: 보이는 제목은 캐릭터 말투, 숫자·Branch 는 그대로 (Tag 는 원래 제목이라 위 점검이 그대로 맞음)
+            if (!w.ToastTextsForTest.Contains(KshVoice.Say("source.newCommits", "origin/main", 1)))
+                throw new InvalidOperationException("새 Commit 알림이 캐릭터 말투가 아님: " + string.Join(" / ", w.ToastTextsForTest));
             Save(w, dir, "09b-auto-fetch.png");
             await view.PullAsync(preview: false);   // 미리보기 끈 흐름 (바로 git pull)
             await Settle();
@@ -589,6 +595,8 @@ public static class Snapshot
             if (ThemeManager.Current.Key != "momoka" || AppSettings.Current.Theme != "momoka" || ThemeManager.IsDark
                 || File.Exists(ThemeRequest.PathFor(ThemeRequest.Source)))
                 throw new InvalidOperationException("KSH Client 테마 편지(모모카)를 받아도 안 바뀌거나 편지가 남음");
+            if (settings.VoiceDetailForTest != $"“{KshVoice.Sample("momoka")}”")
+                throw new InvalidOperationException("캐릭터 말투 줄이 모모카 한 마디가 아님: " + settings.VoiceDetailForTest);
             Save(w, dir, "14d-theme-from-client.png");
             settings.Choose(ThemeManager.DefaultKey);
             w.CancelSheetForTest();
@@ -609,8 +617,34 @@ public static class Snapshot
             await Settle();
             if (w.UpdateButton.Visibility != Visibility.Visible || !w.ToastTitlesForTest.Any(t => t.Contains("KSH Source 9.9.9")))
                 throw new InvalidOperationException("새 버전 알약이나 알림이 안 보임");
+            if (!w.ToastTextsForTest.Contains(KshVoice.Line("hanyu", "update.title", "KSH Source 9.9.9")))
+                throw new InvalidOperationException("새 버전 알림이 하뉴 말투가 아님: " + string.Join(" / ", w.ToastTextsForTest));
             Save(w, dir, "15b-update.png");
             w.ClearToastsForTest();
+
+            // ---------- v3.2: 캐릭터 말투 끄기 -> v3.1 글자 그대로, 다시 켜기 ----------
+            var voiceSettings = w.ShowSettings("theme");
+            await Settle();
+            voiceSettings.SetVoice(false);
+            if (KshVoice.Enabled || AppSettings.Current.Voice || voiceSettings.VoiceDetailForTest.StartsWith('“'))
+                throw new InvalidOperationException("캐릭터 말투를 꺼도 안 꺼짐");
+            w.ScrollSheetToEndForTest();
+            await Settle();
+            Save(w, dir, "15c-voice-off.png");
+            w.CancelSheetForTest();
+            w.ShowUpdateToast("9.9.9");
+            await Settle();
+            if (!w.ToastTextsForTest.Contains("KSH Source 9.9.9 이 나왔음")) throw new InvalidOperationException("말투를 꺼도 알림이 원래 글자가 아님: " + string.Join(" / ", w.ToastTextsForTest));
+            w.ShowWelcome();
+            await Settle();
+            if (w.Welcome.SubtitleForTest is not ("저장소를 열어서 시작" or "최근 저장소를 고르거나 새로 열기"))
+                throw new InvalidOperationException("말투를 꺼도 첫 화면 한 줄이 원래 글자가 아님: " + w.Welcome.SubtitleForTest);
+            w.ClearToastsForTest();
+            w.ShowSettings("theme").SetVoice(true);
+            w.CancelSheetForTest();
+            if (!KshVoice.Enabled || !AppSettings.Current.Voice || w.Welcome.SubtitleForTest is "저장소를 열어서 시작" or "최근 저장소를 고르거나 새로 열기")
+                throw new InvalidOperationException("캐릭터 말투를 다시 켜도 첫 화면이 그대로");
+
             w.ShowUpdate(null);
             KshUpdate.CachePath = updateCache;
             await Settle();

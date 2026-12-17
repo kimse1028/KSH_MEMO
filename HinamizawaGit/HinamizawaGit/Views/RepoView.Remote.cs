@@ -609,7 +609,8 @@ public partial class RepoView
         if (!ok) return;
         if (created != null)
         {
-            Main.ShowToast($"{word} #{created.Number} 만듦", created.Title, ToastKind.Success, "열기", () => OpenPullRequest(created));
+            Main.ShowToast($"{word} #{created.Number} 만듦", created.Title, ToastKind.Success, "열기", () => OpenPullRequest(created),
+                say: KshVoice.SayOrNull("source.pr.made", word, created.Number));
             _ = LoadPullRequestsAsync(force: true);
         }
         else if (!host.HasApi) Main.ShowToast("브라우저에서 이어서 만들면 됨", $"{remoteBranch} → {target}", ToastKind.Info);
@@ -648,7 +649,8 @@ public partial class RepoView
         if (r.Ok)
         {
             bool nothing = r.Message.Contains("Everything up-to-date");
-            Main.ShowToast(nothing ? "올릴 Commit이 없음" : force ? "강제 Push 완료" : "Push 완료", nothing ? null : $"{options.Remote}/{options.RemoteBranch ?? options.LocalBranch}", ToastKind.Success);
+            Main.ShowToast(nothing ? "올릴 Commit이 없음" : force ? "강제 Push 완료" : "Push 완료", nothing ? null : $"{options.Remote}/{options.RemoteBranch ?? options.LocalBranch}", ToastKind.Success,
+                say: nothing ? KshVoice.SayOrNull("source.push.none") : force ? null : KshVoice.SayOrNull("source.push"));
         }
         else if (r.Message.Contains("[rejected]") || r.Message.Contains("non-fast-forward") || r.Message.Contains("fetch first"))
             Main.ShowGitError("Push 거절됨", r, "Pull 하기", () => _ = PullAsync());
@@ -667,7 +669,7 @@ public partial class RepoView
             var commits = await Repo.GetOutgoingAsync(branch, up, 101);
             if (commits.Count == 0)
             {
-                Main.ShowToast("올릴 Commit이 없음", $"{up} 와 같음");
+                Main.ShowToast("올릴 Commit이 없음", $"{up} 와 같음", say: KshVoice.SayOrNull("source.push.none"));
                 return null;
             }
             // v0.7: Pull 과 같은 큰 창 (Commit 을 누르면 메시지·바뀐 파일이 펼쳐짐). 원래: 560 너비 시트에 한 줄씩 목록
@@ -736,8 +738,8 @@ public partial class RepoView
         var incoming = await Repo.GetIncomingAsync(branch, up, 101);
         if (incoming.Count == 0)
         {
-            if (s.Ahead > 0) Main.ShowToast("이미 최신", $"받을 Commit은 없음. 올릴 Commit {s.Ahead}개는 Push하면 올라감", ToastKind.Success, "Push", () => _ = PushAsync());
-            else Main.ShowToast("이미 최신", $"{up} 와 같음", ToastKind.Success);
+            if (s.Ahead > 0) Main.ShowToast("이미 최신", $"받을 Commit은 없음. 올릴 Commit {s.Ahead}개는 Push하면 올라감", ToastKind.Success, "Push", () => _ = PushAsync(), say: KshVoice.SayOrNull("source.latest"));
+            else Main.ShowToast("이미 최신", $"{up} 와 같음", ToastKind.Success, say: KshVoice.SayOrNull("source.latest"));
             return;
         }
         // v0.7 큰 창: [Commit | 파일] 탭 + 타임라인 (누르면 메시지·작성자·바뀐 파일이 아래로 펼쳐짐).
@@ -792,7 +794,8 @@ public partial class RepoView
         await RefreshAsync(full: true);
         if (r.Ok)
         {
-            Main.ShowToast("Pull 완료", diverged ? $"Commit {total:N0}개를 {(rebase ? "Rebase로" : "Merge로")} 합침" : $"{up} 에서 Commit {total:N0}개 받음", ToastKind.Success);
+            Main.ShowToast("Pull 완료", diverged ? $"Commit {total:N0}개를 {(rebase ? "Rebase로" : "Merge로")} 합침" : $"{up} 에서 Commit {total:N0}개 받음", ToastKind.Success,
+                say: KshVoice.SayOrNull("source.pull"));
         }
         else ReportFailure("Pull", r);
     }

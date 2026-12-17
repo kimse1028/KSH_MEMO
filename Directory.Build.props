@@ -6,7 +6,8 @@
     <!-- v3.1.0: KSH Usage 추가 (원래 값 3.0.0) -->
     <!-- v3.1.1: KSH Usage 알림 영역 % 아이콘, 30초 새로고침, 테마 화면 (원래 값 3.1.0) -->
     <!-- v3.1.2: KSH Usage 요약을 claude.ai 계산대로, 머리에 버전·업데이트 시각 (원래 값 3.1.1) -->
-    <Version>3.1.2</Version>
+    <!-- v3.2.0: 네 앱 캐릭터 말투 (Shared/Voice, 원래 값 3.1.2) -->
+    <Version>3.2.0</Version>
     <Company>kimse1028</Company>
   </PropertyGroup>
 </Project>

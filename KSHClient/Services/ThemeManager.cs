@@ -43,6 +43,8 @@ public static class ThemeManager
         Current = theme;
         IsDark = dark;
         _applied = true;
+        // v3.2: 말투도 같은 캐릭터로 (Shared/Voice)
+        KshVoice.Use(theme.Key, KshVoice.Enabled);
         if (changed) Changed?.Invoke();
     }
 
