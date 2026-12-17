@@ -40,7 +40,7 @@ public static class Products
         QuitSignal: "StickyTodo.Quit");
 
     public static readonly Product Source = new(
-        "source", "KSH Source", "SourceTree 처럼 쓰는 Git 클라이언트",
+        "source", "KSH Source", "SourceTree 같은 Git 앱",   // 원래 "SourceTree 처럼 쓰는 Git 클라이언트" (카드 세 장이 되면서 좁아져 잘림)
         "Pull · Push 미리보기 · 충돌 풀기 · PR",
         "2D9AAE10-9769-4C99-9F74-72457647571A", "KSHSource", "HinamizawaGit.exe",
         "hanyu", ThemeRequest.Source, Path.Combine(LocalAppData, "HinamizawaGit", "settings.json"),
@@ -53,7 +53,7 @@ public static class Products
 
     // v3.1: KSH Usage (Claude 사용량 위젯). 닫기(X)는 알림 영역 숨기기라 Note 처럼 종료 신호로 끔
     public static readonly Product Usage = new(
-        "usage", "KSH Usage", "Claude 사용량을 바탕화면에서 바로",
+        "usage", "KSH Usage", "Claude 사용량을 한눈에",
         "현재 세션 · 이번 주 · 모델별 한도 · 알림",
         "A681FCD2-A87A-4AE4-AF9F-71EF5D84D738", "KSHUsage", "KSHUsage.exe",
         "rena", ThemeRequest.Usage, Path.Combine(LocalAppData, "KSHUsage", "settings.json"),

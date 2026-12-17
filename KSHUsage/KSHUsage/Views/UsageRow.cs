@@ -122,7 +122,7 @@ public sealed class UsageRow : Grid
         {
             UsageLevel.Danger => ("HoldBrush", "HoldTextBrush"),
             UsageLevel.Warn => ("ProgressBrush", "ProgressTextBrush"),
-            _ => ("AccentBrush", "TextBrush"),
+            _ => ("UsageBarBrush", "TextBrush"),   // 원래 AccentBrush (다크에서 주의 노랑과 같은 색이라 바꿈)
         };
         _fill.SetResourceReference(Border.BackgroundProperty, fill);
         _percent.SetResourceReference(TextBlock.ForegroundProperty, text);

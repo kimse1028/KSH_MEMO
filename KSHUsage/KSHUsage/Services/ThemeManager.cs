@@ -31,6 +31,8 @@ public static class ThemeManager
         var scrim = new SolidColorBrush(Color.FromArgb((byte)(dark ? 110 : 64), 0, 0, 0));
         scrim.Freeze();
         res["ScrimBrush"] = scrim;
+        // 사용량 막대 평소 색: 밝은 테마는 캐릭터 강조색, 다크는 강조색(앰버)이 주의 노랑과 같아서 흐린 베이지 (CI 캡처 07-dark 에서 41% 가 81% 와 같은 색이었음)
+        res["UsageBarBrush"] = res[dark ? "SecondaryBrush" : "AccentBrush"];
 
         res["MascotHeadImage"] = Image(theme, "head-48.png");
         res["MascotSdImage"] = Image(theme, "sd-384.png");

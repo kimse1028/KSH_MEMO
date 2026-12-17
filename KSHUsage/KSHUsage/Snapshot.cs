@@ -256,6 +256,7 @@ public static class Snapshot
             Fake.Available = false;
             w.ShowScreen(MainWindow.Screen.Login);
             await Settle();
+            Expect(w.LoginStatusForTest.Contains("WebView2"), "WebView2 없음 안내가 없음: " + w.LoginStatusForTest);
             Save(w, dir, "11-no-webview2.png");
 
             File.WriteAllText(Path.Combine(dir, "layout.txt"), Layout.ToString());
@@ -378,7 +379,8 @@ public static class Snapshot
     private static void SaveImage(MainWindow w, string dir, string name)
     {
         if (w.Content is not FrameworkElement root) return;
-        double width = root.ActualWidth, height = root.ActualHeight;
+        // root(그림자 자리 Margin 16)는 여백만큼 밀려서 그려짐 -> 여백까지 넣어야 오른쪽·아래가 안 잘림 (원래 root.ActualWidth 만 써서 32px 잘렸음)
+        double width = root.ActualWidth + root.Margin.Left + root.Margin.Right, height = root.ActualHeight + root.Margin.Top + root.Margin.Bottom;
         if (width <= 0 || height <= 0) return;
         int pw = (int)Math.Ceiling(width * 2), ph = (int)Math.Ceiling(height * 2);
         var shot = new RenderTargetBitmap(pw, ph, 192, 192, PixelFormats.Pbgra32);

@@ -192,7 +192,19 @@ public partial class MainWindow : Window
         Watermark.Visibility = screen == Screen.Usage ? Visibility.Visible : Visibility.Collapsed;
         if (screen == Screen.Settings) _settings.Render();
         if (screen == Screen.Usage) RenderUsage();
-        if (screen == Screen.Login) LoginButton.Content = Source.Available ? "claude.ai 로그인" : "WebView2 설치";
+        if (screen == Screen.Login)
+        {
+            LoginButton.Content = Source.Available ? "claude.ai 로그인" : "WebView2 설치";
+            // 세션 키 연결도 WebView2 로 읽으니 런타임이 없으면 숨기고 설치 안내만
+            KeyToggle.Visibility = Source.Available ? Visibility.Visible : Visibility.Collapsed;
+            if (!Source.Available)
+            {
+                KeyRow.Visibility = Visibility.Collapsed;
+                LoginStatus.Text = RuntimeMissingText;
+                LoginStatus.SetResourceReference(TextBlock.ForegroundProperty, "HoldTextBrush");
+                LoginStatus.Visibility = Visibility.Visible;
+            }
+        }
     }
 
     private void ToggleSettings()
@@ -277,7 +289,12 @@ public partial class MainWindow : Window
                 FetchErrorKind.NoOrganization => ("채팅을 쓰는 계정이 없음", "로그인"),
                 _ => ("claude.ai 응답을 못 읽음", "다시"),
             };
-            if (_fetchedAt is { } f) text += $" · {KoreanFormat.Ago(now - f)} 값";
+            // "5분 전 값", 막 읽었으면 "방금 읽은 값" (원래 "방금 값")
+            if (_fetchedAt is { } f)
+            {
+                var ago = KoreanFormat.Ago(now - f);
+                text += ago == "방금" ? " · 방금 읽은 값" : $" · {ago} 값";
+            }
             FooterText.Text = text;
             FooterText.SetResourceReference(TextBlock.ForegroundProperty, "HoldTextBrush");
             FooterText.ToolTip = _errorDetail;
@@ -436,13 +453,18 @@ public partial class MainWindow : Window
     private void ShowLoginNeeded(string? message)
     {
         LoginStatus.Text = message ?? "";
+        // 연결 중 글자(흐린 색)를 쓴 뒤에도 안내는 빨간 글자로 (CI 캡처 10-signed-out 에서 흐린 색이었음)
+        LoginStatus.SetResourceReference(TextBlock.ForegroundProperty, "HoldTextBrush");
         LoginStatus.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
         ShowScreen(Screen.Login);
     }
 
+    // 원래: "이 PC 에 Microsoft Edge WebView2 런타임이 없음. 아래 버튼으로 설치한 뒤 다시 켜 줘" (한 줄이 길어 끝 낱말이 혼자 내려감)
+    private const string RuntimeMissingText = "이 PC 에 WebView2 런타임이 없음\n위 버튼으로 설치한 뒤 다시 켜 줘";
+
     private void ShowRuntimeMissing()
     {
-        ShowLoginNeeded("이 PC 에 Microsoft Edge WebView2 런타임이 없음. 아래 버튼으로 설치한 뒤 다시 켜 줘");
+        ShowLoginNeeded(RuntimeMissingText);
     }
 
     private async void Login_Click(object sender, RoutedEventArgs e) => await LoginAsync();
@@ -490,7 +512,8 @@ public partial class MainWindow : Window
         var key = KeyBox.Password.Trim();
         if (key.Length < 20)
         {
-            ShowLoginNeeded("세션 키를 붙여 넣어 줘 (claude.ai 쿠키 sessionKey 값, sk-ant-sid 로 시작)");
+            // 원래: "세션 키를 붙여 넣어 줘 (claude.ai 쿠키 sessionKey 값, sk-ant-sid 로 시작)" (sk- 에서 줄이 끊겼음)
+            ShowLoginNeeded("세션 키를 붙여 넣어 줘\n(claude.ai 쿠키의 sessionKey 값)");
             return;
         }
         if (!Source.Available)
