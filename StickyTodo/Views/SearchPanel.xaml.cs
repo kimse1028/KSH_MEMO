@@ -33,6 +33,16 @@ public partial class SearchPanel : UserControl
         InitializeComponent();
         _debounce.Tick += (_, _) => { _debounce.Stop(); Refresh(); };
         ThemeManager.Changed += OnThemeChanged;
+        KshVoice.Changed += ShowVoiceTexts;   // v3.3: 검색 칸 안내·결과 없음 도움말도 캐릭터 말투 (패널은 앱 내내 하나)
+        ShowVoiceTexts();
+    }
+
+    // 원래 (XAML): "제목, 메모, 날짜, 상태로 찾기" / "더 짧게 치거나 초성으로 찾아보기"
+    private void ShowVoiceTexts()
+    {
+        QueryHint.Text = KshVoice.Say("note.search.placeholder");
+        NoResultHint.Text = KshVoice.Say("note.search.hint");
+        NoResultText.Text = KshVoice.Say("note.search.none");
     }
 
     // v2.10: 테마를 바꾸면 결과 줄을 새 색으로 다시 만듦 (고른 줄은 그대로)
@@ -91,7 +101,7 @@ public partial class SearchPanel : UserControl
         NoResultText.Text = KshVoice.Say("note.search.none");   // v3.2 캐릭터 말투
         InfoText.Text = (empty, total) switch
         {
-            (true, 0) => "아직 기록이 없음",
+            (true, 0) => KshVoice.Say("note.search.noRecord"),   // 원래: "아직 기록이 없음"
             (true, _) when total > hits.Count => $"전체 기록 {total}개 · 최근 {hits.Count}개",
             (true, _) => $"전체 기록 {total}개",
             (false, 0) => "결과 없음",

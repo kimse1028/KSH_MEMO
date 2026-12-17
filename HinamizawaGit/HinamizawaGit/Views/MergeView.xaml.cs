@@ -140,7 +140,7 @@ public partial class MergeView : UserControl
         Body.Children.Clear();
         Body.RowDefinitions.Clear();
         SetTitle(file.Path);
-        StatusText.Text = "읽는 중…";
+        StatusText.Text = KshVoice.Say("source.hint.loading");   // 원래: "읽는 중…"
         SaveButton.IsEnabled = false;
         ShowEmpty(null);
         Focus();
@@ -166,7 +166,7 @@ public partial class MergeView : UserControl
         {
             Close();
             _owner.ShowConflict(file);
-            Main.ShowToast("한쪽을 골라야 하는 충돌", cf.IsBinary ? "바이너리 파일이라 줄 단위로 합칠 수 없음" : cf.TooLarge ? "파일이 너무 커서 3단으로 열지 않음" : "한쪽에서 파일을 지웠음");
+            Main.ShowToast("한쪽을 골라야 하는 충돌", cf.IsBinary ? "바이너리 파일이라 줄 단위로 합칠 수 없음" : cf.TooLarge ? "파일이 너무 커서 3단으로 열지 않음" : "한쪽에서 파일을 지웠음", say: KshVoice.SayOrNull("source.pick.conflict"));
             return;
         }
         BuildPieces();
@@ -182,9 +182,9 @@ public partial class MergeView : UserControl
         if (!IsOpen) return true;
         if (ask && _dirty)
         {
-            var sheet = new Sheet("저장하지 않고 나갈까?")
+            var sheet = new Sheet(KshVoice.Say("source.ask.leave"))
             {
-                Message = "여기서 고른 내용이 사라짐. 파일은 충돌 표시(<<<<<<<)가 있는 그대로 남음",
+                Message = KshVoice.Say("source.msg.leave"),
                 PrimaryText = "나가기", Danger = true,
             };
             if (!await Main.ShowSheetAsync(sheet)) return false;
@@ -750,8 +750,8 @@ public partial class MergeView : UserControl
         }
         catch (Exception ex)
         {
-            if (ex is GitException ge) Main.ShowGitError("저장하지 못함", ge.Result);
-            else Main.ShowError("저장하지 못함", ex.Message);
+            if (ex is GitException ge) Main.ShowGitError("저장하지 못함", ge.Result, say: KshVoice.SayOrNull("source.couldnt", "저장하지"));
+            else Main.ShowError("저장하지 못함", ex.Message, say: KshVoice.SayOrNull("source.couldnt", "저장하지"));
             return;
         }
         finally
@@ -765,14 +765,14 @@ public partial class MergeView : UserControl
         if (!resolved)
         {
             Close();
-            Main.ShowToast($"{name} 저장함", "안 고른 곳은 충돌 표시(<<<<<<<)로 남겨 둠. 다시 열어서 이어 풀면 됨");
+            Main.ShowToast($"{name} 저장함", KshVoice.Say("source.tip.mergeSaved"), say: KshVoice.SayOrNull("source.saved", name));
             return;
         }
         var rest = _owner.Status.Conflicted.Where(f => f.Path != file.Path).OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
         var next = rest.FirstOrDefault(CanOpen);
         if (next != null)
         {
-            Main.ShowToast($"{name} 해결함", $"다음 파일 {Path.GetFileName(next.Path)} · 남은 충돌 파일 {rest.Count}개", ToastKind.Success);
+            Main.ShowToast($"{name} 해결함", $"다음 파일 {Path.GetFileName(next.Path)} · 남은 충돌 파일 {rest.Count}개", ToastKind.Success, say: KshVoice.SayOrNull("source.fileSolved", name));
             await OpenAsync(next);
             return;
         }
@@ -780,10 +780,10 @@ public partial class MergeView : UserControl
         if (rest.Count > 0)
         {
             _owner.ShowConflict(rest[0]);
-            Main.ShowToast($"{name} 해결함", $"남은 {rest.Count}개는 한쪽을 골라야 하는 충돌", ToastKind.Success);
+            Main.ShowToast($"{name} 해결함", $"남은 {rest.Count}개는 한쪽을 골라야 하는 충돌", ToastKind.Success, say: KshVoice.SayOrNull("source.fileSolved", name));
         }
         else if (_owner.Status.State != RepoState.Clean)
-            Main.ShowToast("충돌을 다 풀었음", "위의 '이어가기'를 누르면 끝남", ToastKind.Success, "이어가기", () => _ = _owner.ContinueOperationAsync(), say: KshVoice.SayOrNull("source.solved"));
+            Main.ShowToast("충돌을 다 풀었음", KshVoice.Say("source.tip.solved"), ToastKind.Success, "이어가기", () => _ = _owner.ContinueOperationAsync(), say: KshVoice.SayOrNull("source.solved"));
         else Main.ShowToast("충돌을 다 풀었음", null, ToastKind.Success, say: KshVoice.SayOrNull("source.solved"));
     }
 
@@ -805,7 +805,7 @@ public partial class MergeView : UserControl
         }
         var sheet = new Sheet($"충돌 {Left}곳을 아직 안 고름")
         {
-            Message = "지금까지 고른 것만 저장하고, 안 고른 곳은 <<<<<<< 표시로 남겨 둘까? 해결됨 표시는 안 함",
+            Message = KshVoice.Say("source.msg.partial"),
             PrimaryText = "표시 남기고 저장",
         };
         if (await Main.ShowSheetAsync(sheet)) await SaveAsync(resolved: false);

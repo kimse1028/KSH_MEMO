@@ -691,9 +691,8 @@ public partial class MainWindow : Window
         {
             TodoStore.Data.TrayNoticeShown = true;
             TodoStore.Save();
-            _tray.ShowHint(KshVoice.Say("note.hidden.title", AppInfo.Name),
-                $"작업표시줄 오른쪽 아래의 {ThemeManager.Current.Name} 아이콘을 클릭하면 다시 열 수 있습니다. " +
-                "완전히 종료하려면 아이콘을 마우스 오른쪽 버튼으로 클릭한 뒤 [종료]를 선택하세요.");
+            // v3.3: 본문도 캐릭터 말투. 원래: $"작업표시줄 오른쪽 아래의 {이름} 아이콘을 클릭하면 다시 열 수 있습니다. 완전히 종료하려면 ... [종료]를 선택하세요."
+            _tray.ShowHint(KshVoice.Say("note.hidden.title", AppInfo.Name), KshVoice.Say("note.hidden.body", ThemeManager.Current.Name));
         }
     }
 

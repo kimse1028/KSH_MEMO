@@ -73,7 +73,7 @@ public partial class DiffView : UserControl
         Header.Visibility = Visibility.Collapsed;
         SelectionBar.Visibility = Visibility.Collapsed;
         Empty.Visibility = Visibility.Visible;
-        EmptyText.Text = emptyText ?? "파일을 고르면 바뀐 내용이 보임";
+        EmptyText.Text = emptyText ?? KshVoice.Say("source.hint.diff");   // 원래: "파일을 고르면 바뀐 내용이 보임"
     }
 
     // 같은 파일을 다시 보여줄 때(자동 새로고침)는 스크롤 위치를 그대로 둠

@@ -62,7 +62,7 @@ public static class Snapshot
             Save(w, dir, "01b-welcome-no-git.png");
             App.SetGitForTest(runnerGit, GitHealth.Old, new Version(2, 20, 1));
             await Settle();
-            if (!w.Welcome.IsNoGitCardShownForTest || !w.Welcome.NoGitTitleForTest.Contains("오래됨") || !w.Welcome.ActionsEnabledForTest)
+            if (!w.Welcome.IsNoGitCardShownForTest || w.Welcome.NoGitTitleForTest != KshVoice.Say("source.git.old", App.GitVersion) || !w.Welcome.ActionsEnabledForTest)
                 throw new InvalidOperationException("오래된 git 안내가 이상함: " + w.Welcome.NoGitTitleForTest);
             Save(w, dir, "01c-welcome-old-git.png");
             App.SetGitForTest(null);
@@ -644,6 +644,28 @@ public static class Snapshot
             w.CancelSheetForTest();
             if (!KshVoice.Enabled || !AppSettings.Current.Voice || w.Welcome.SubtitleForTest is "저장소를 열어서 시작" or "최근 저장소를 고르거나 새로 열기")
                 throw new InvalidOperationException("캐릭터 말투를 다시 켜도 첫 화면이 그대로");
+
+            // ---------- v3.3: 안내 글 전체 캐릭터 말투 (git 오류 알림 제목·풀이 + 위험한 확인 창, 경고 낱말은 남음) ----------
+            if (w.Tabs.Count > 0) w.Activate(w.Tabs[0]);
+            var rejected = new GitResult
+            {
+                ExitCode = 1, OutputBytes = Array.Empty<byte>(), CommandLine = "git push origin main",
+                Error = " ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs",
+            };
+            w.ShowGitError("Push 거절됨", rejected, "Pull 하기", () => { }, KshVoice.SayOrNull("source.push.rejected"));
+            _ = w.ShowSheetAsync(new Sheet(KshVoice.Say("source.ask.discard", "파일 3개"))
+            {
+                Message = KshVoice.Say("source.msg.discard"), PrimaryText = "버리기", Danger = true,
+            });
+            await Settle();
+            if (!w.ToastTextsForTest.Contains(KshVoice.Line("hanyu", "source.push.rejected")) || !w.ToastTitlesForTest.Contains("Push 거절됨"))
+                throw new InvalidOperationException("git 오류 알림이 하뉴 말투가 아니거나 원래 제목(Tag)이 바뀜: " + string.Join(" / ", w.ToastTextsForTest));
+            if (Ui.Explain(rejected.Message) != KshVoice.Line("hanyu", "source.why.rejected"))
+                throw new InvalidOperationException("git 오류 풀이가 하뉴 말투가 아님: " + Ui.Explain(rejected.Message));
+            if (!w.SheetTextForTest.Contains("되돌릴 수 없")) throw new InvalidOperationException("버리기 확인 창에서 경고 낱말이 빠짐: " + w.SheetTextForTest);
+            Save(w, dir, "15d-voice-guide.png");
+            w.CancelSheetForTest();
+            w.ClearToastsForTest();
 
             w.ShowUpdate(null);
             KshUpdate.CachePath = updateCache;

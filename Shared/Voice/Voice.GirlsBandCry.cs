@@ -155,12 +155,12 @@ public static partial class KshVoice
         ["usage.maxed.detail"] = "{0} 초기화 · 쿨타임 {1} 남았어",
         ["usage.loading.title"] = "로딩 중~",
         ["usage.loading.detail"] = "claude.ai 에서 사용량 받아 오는 중!",
-        ["usage.failed.title"] = "아직 못 읽었어",
+        ["usage.failed.title"] = "아직 로딩 실패!",   // v3.2: "아직 못 읽었어"
         ["usage.failed.detail"] = "아래 이유 체크해 줘!",
         ["usage.err.network"] = "연결 끊겼다! 인터넷 확인해 줘",
         ["usage.err.rate"] = "요청 너무 많대. 잠깐 쿨타임!",
         ["usage.err.blocked"] = "claude.ai 보안 확인에 걸렸어",
-        ["usage.err.noorg"] = "채팅 쓰는 계정이 없는데?",
+        ["usage.err.noorg"] = "채팅용 계정이 안 보여!",   // v3.2: "채팅 쓰는 계정이 없는데?" (셋이 같은 말이라 바꿈)
         ["usage.err.other"] = "claude.ai 대답을 못 읽었어",
         ["usage.login.expired"] = "로그인 풀렸어! 다시 접속 부탁해",
         ["usage.alert.warn"] = "75% 돌파! 슬슬 아껴 쓰자. {0}",
@@ -221,7 +221,7 @@ public static partial class KshVoice
         ["usage.maxed.detail"] = "{0} 초기화까지 {1}. 기다려",
         ["usage.loading.title"] = "읽는 중",
         ["usage.loading.detail"] = "claude.ai 에서 받는 중이야. 재촉하지 마",
-        ["usage.failed.title"] = "아직 못 읽었어",
+        ["usage.failed.title"] = "아직 못 읽었거든",   // v3.2: "아직 못 읽었어"
         ["usage.failed.detail"] = "아래 이유나 봐",
         ["usage.err.network"] = "인터넷 끊겼어. 확인 좀 해",
         ["usage.err.rate"] = "너무 자주 물었잖아. 좀 기다려",
@@ -233,7 +233,7 @@ public static partial class KshVoice
         ["usage.alert.danger"] = "거의 다 썼잖아. 정말 못 말려. {0}",
 
         ["note.empty.today"] = "오늘은 할 일 없어. …쉬는 것도 연습이야",
-        ["note.empty"] = "이 날은 할 일 없어",
+        ["note.empty"] = "이 날은 할 일 없음. 쉬어",   // v3.2: "이 날은 할 일 없어" (셋이 같은 말이라 바꿈)
         ["note.allDone"] = "{0}개 다 끝냈네. …뭐, 나쁘지 않아",
         ["note.undo"] = "'{0}' 지웠어. 되돌릴 거면 빨리",
         ["note.tray.none"] = "오늘 할 일 없음",
@@ -287,13 +287,13 @@ public static partial class KshVoice
         ["usage.maxed.detail"] = "{0} 초기화까지 {1}. 반주나 할까요",
         ["usage.loading.title"] = "읽어 오는 중이에요",
         ["usage.loading.detail"] = "claude.ai 에서 받아 오는 중이에요. 잠시만요",
-        ["usage.failed.title"] = "아직 못 읽었어요",
+        ["usage.failed.title"] = "아직 못 읽었어요, 이런",   // v3.2: "아직 못 읽었어요"
         ["usage.failed.detail"] = "아래 이유를 봐 주세요",
         ["usage.err.network"] = "인터넷이 끊겼네요. 일상다반사예요",
         ["usage.err.rate"] = "너무 자주 물었네요. 잠깐 쉬어요",
         ["usage.err.blocked"] = "claude.ai 보안 확인에 막혔네요",
         ["usage.err.noorg"] = "채팅 쓰는 계정이 없네요",
-        ["usage.err.other"] = "claude.ai 대답을 못 읽었어요",
+        ["usage.err.other"] = "claude.ai 대답을 못 읽었네요",   // v3.2: "claude.ai 대답을 못 읽었어요" (셋이 같은 말이라 바꿈)
         ["usage.login.expired"] = "로그인이 풀렸네요. 다시 해 주실래요?",
         ["usage.alert.warn"] = "75% 넘었어요. 천천히 가요. {0}",
         ["usage.alert.danger"] = "거의 다 썼네요. 오늘은 여기까지 할까요? {0}",

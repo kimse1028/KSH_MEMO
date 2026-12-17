@@ -22,7 +22,12 @@ public partial class WelcomeView : UserControl
     private bool _hasRecent;
 
     // v3.2 캐릭터 말투 (원래: Subtitle.Text = recent.Count > 0 ? "최근 저장소를 고르거나 새로 열기" : "저장소를 열어서 시작";)
-    private void ShowSubtitle() => Subtitle.Text = KshVoice.Say(_hasRecent ? "source.welcome.recent" : "source.welcome.first");
+    private void ShowSubtitle()
+    {
+        Subtitle.Text = KshVoice.Say(_hasRecent ? "source.welcome.recent" : "source.welcome.first");
+        RecentEmpty.Text = KshVoice.Say("source.hint.recentEmpty");   // v3.3. 원래: XAML 의 "아직 연 저장소가 없음. 폴더를 창에 끌어다 놓아도 열림"
+        ShowGitTexts();
+    }
 
     public string SubtitleForTest => Subtitle.Text;
 
@@ -110,7 +115,7 @@ public partial class WelcomeView : UserControl
     public async Task CloneAsync()
     {
         if (App.Git == null) return;
-        var sheet = new Sheet("Clone") { Message = "Remote 저장소를 PC 로 받아옴", PrimaryText = "Clone", Width = 520 };
+        var sheet = new Sheet("Clone") { Message = KshVoice.Say("source.msg.clone"), PrimaryText = "Clone", Width = 520 };
         string? clip = null;
         try
         {
@@ -188,7 +193,7 @@ public partial class WelcomeView : UserControl
         var r = await GitRepo.InitAsync(App.Git, dir);
         if (!r.Ok)
         {
-            MainWindow.Current.ShowGitError("새 저장소를 만들지 못함", r);
+            MainWindow.Current.ShowGitError("새 저장소를 만들지 못함", r, say: KshVoice.SayOrNull("source.couldnt", "새 저장소를 만들지"));
             return;
         }
         MainWindow.Current.ShowToast("새 저장소 만듦", dir, ToastKind.Success, say: KshVoice.SayOrNull("source.repo.made"));
@@ -208,22 +213,7 @@ public partial class WelcomeView : UserControl
         Actions.Opacity = missing ? 0.45 : 1;   // 막힌 카드가 눌릴 것처럼 보이지 않게
         NoGitWatch.Visibility = missing ? Visibility.Visible : Visibility.Collapsed;
 
-        if (missing)
-        {
-            NoGitTitle.Text = "Git 이 필요함";
-            NoGitText.Text = "KSH Source 는 PC 에 깔린 git 을 그대로 써서 로그인, SSH 키, 설정이 SourceTree 와 같음. "
-                             + "Git for Windows 를 설치하면 됨. 설치 옵션은 기본값 그대로 두면 됨.";
-        }
-        else if (App.GitState == GitHealth.Old)
-        {
-            NoGitTitle.Text = $"git 이 오래됨 · {App.GitVersion}";
-            NoGitText.Text = $"Pull 같은 몇몇 기능에 git {GitLocator.MinimumVersion} 이상이 필요함. Git for Windows 를 새로 설치하면 됨 (로그인, 설정은 그대로 남음).\n{App.Git!.GitPath}";
-        }
-        else if (App.GitState == GitHealth.Broken)
-        {
-            NoGitTitle.Text = "git 을 실행하지 못함";
-            NoGitText.Text = $"Git for Windows 를 다시 설치하거나 다른 git.exe 를 골라야 함.\n{App.Git!.GitPath}";
-        }
+        ShowGitTexts();
 
         if (missing)
             WatchDot.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(1, 0.25, TimeSpan.FromSeconds(1.1))
@@ -234,13 +224,37 @@ public partial class WelcomeView : UserControl
         else WatchDot.BeginAnimation(OpacityProperty, null);
     }
 
+    // v3.3 캐릭터 말투: 안내 카드 글 (말투가 바뀌면 ShowSubtitle 이 다시 부름). 원래 글자 = 말투 끔:
+    //   없음  "Git 이 필요함" / "KSH Source 는 PC 에 깔린 git 을 그대로 써서 ... 기본값 그대로 두면 됨." / "설치가 끝나면 알아서 찾음 · 다시 켤 필요 없음"
+    //   오래됨 $"git 이 오래됨 · {App.GitVersion}" / $"Pull 같은 몇몇 기능에 git {GitLocator.MinimumVersion} 이상이 필요함. ... (로그인, 설정은 그대로 남음).\n{App.Git!.GitPath}"
+    //   깨짐  "git 을 실행하지 못함" / $"Git for Windows 를 다시 설치하거나 다른 git.exe 를 골라야 함.\n{App.Git!.GitPath}"
+    private void ShowGitTexts()
+    {
+        if (App.Git == null)
+        {
+            NoGitTitle.Text = KshVoice.Say("source.hint.gitNeed");
+            NoGitText.Text = KshVoice.Say("source.git.needText");
+            NoGitWatchText.Text = KshVoice.Say("source.git.watch");
+        }
+        else if (App.GitState == GitHealth.Old)
+        {
+            NoGitTitle.Text = KshVoice.Say("source.git.old", App.GitVersion);
+            NoGitText.Text = KshVoice.Say("source.git.oldText", GitLocator.MinimumVersion) + "\n" + App.Git.GitPath;
+        }
+        else if (App.GitState == GitHealth.Broken)
+        {
+            NoGitTitle.Text = KshVoice.Say("source.git.broken");
+            NoGitText.Text = KshVoice.Say("source.git.brokenText") + "\n" + App.Git.GitPath;
+        }
+    }
+
     private void GetGit_Click(object sender, RoutedEventArgs e) => Ui.OpenUrl(App.GitDownloadUrl);   // 원래: https://git-scm.com/download/win
 
     private void PickGit_Click(object sender, RoutedEventArgs e)
     {
         if (!App.PickGitExe(Window.GetWindow(this))) return;
         Refresh();
-        MainWindow.Current.ShowToast("git 위치 저장함", App.Git?.GitPath, ToastKind.Success);
+        MainWindow.Current.ShowToast("git 위치 저장함", App.Git?.GitPath, ToastKind.Success, say: KshVoice.SayOrNull("source.git.saved"));
     }
 
     public bool IsNoGitCardShownForTest => NoGitCard.Visibility == Visibility.Visible;

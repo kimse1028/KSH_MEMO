@@ -61,6 +61,9 @@ public partial class RepoView : UserControl, IDisposable
         Merge.Attach(this);
         RepoName.Text = repo.Name;
         RepoPath.Text = repo.Root;
+        // v3.3: 위쪽 띠 글(Merge 중 ...)도 캐릭터 말투라 말투·캐릭터가 바뀌면 다시 그림
+        Loaded += (_, _) => { KshVoice.Changed -= UpdateBanner; KshVoice.Changed += UpdateBanner; };
+        Unloaded += (_, _) => KshVoice.Changed -= UpdateBanner;
         RepoPath.ToolTip = repo.Root;
 
         _debounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
@@ -117,8 +120,8 @@ public partial class RepoView : UserControl, IDisposable
                 if (msg != _lastRefreshError)
                 {
                     _lastRefreshError = msg;
-                    if (!Directory.Exists(Repo.Root)) Main.ShowError("저장소 폴더가 없음", Repo.Root);
-                    else Main.ShowError("저장소를 읽지 못함", msg, ex.ToString());
+                    if (!Directory.Exists(Repo.Root)) Main.ShowError("저장소 폴더가 없음", Repo.Root, say: KshVoice.SayOrNull("source.folder.missing"));
+                    else Main.ShowError("저장소를 읽지 못함", msg, ex.ToString(), KshVoice.SayOrNull("source.couldnt", "저장소를 읽지"));
                 }
             }
         }
@@ -201,7 +204,7 @@ public partial class RepoView : UserControl, IDisposable
         }
         catch (Exception ex)
         {
-            Main.ShowError($"{title} 실패", ex.Message, ex.ToString());
+            Main.ShowError($"{title} 실패", ex.Message, ex.ToString(), KshVoice.SayOrNull("source.failed", title));
             return false;
         }
         finally
@@ -221,12 +224,12 @@ public partial class RepoView : UserControl, IDisposable
         {
             ShowChanges();
             // 원래: 안내만 ("파일마다 정리하고 위의 '이어가기'를 누르면 됨") -> 바로 3단 화면으로 가는 [충돌 풀기]
-            Main.ShowToast($"충돌 {Status.Conflicted.Count}개", "양쪽에서 같은 곳을 고쳤음. 충돌을 다 풀면 위에서 이어가면 됨",   // 원래: "...충돌을 풀고 위의 '이어가기'를 누르면 됨"
+            Main.ShowToast($"충돌 {Status.Conflicted.Count}개", KshVoice.Say("source.tip.conflict"),   // 원래: "...충돌을 풀고 위의 '이어가기'를 누르면 됨"
                 ToastKind.Error, "충돌 풀기", () => _ = OpenMergeAsync(), fullText: $"$ {r.CommandLine}\n\n{r.Output}\n{r.Message}".Trim(),
                 say: KshVoice.SayOrNull("source.conflict", Status.Conflicted.Count));   // 제목(Tag)은 "충돌 n개" 그대로 (아래 DismissToasts 가 찾음)
             return;
         }
-        Main.ShowGitError($"{title} 실패", r);
+        Main.ShowGitError($"{title} 실패", r, say: KshVoice.SayOrNull("source.failed", title));
     }
 
     // 페치/풀/푸시: 툴바에 진행 상황, 버튼 잠금
@@ -365,7 +368,7 @@ public partial class RepoView : UserControl, IDisposable
         }
 
         int conflicts = s.Conflicted.Count;
-        string remain = conflicts > 0 ? $"충돌 파일 {conflicts}개를 정리하면 이어갈 수 있음" : "충돌을 다 정리함. 이어가기를 누르면 끝남";
+        string remain = conflicts > 0 ? KshVoice.Say("source.hint.remain", conflicts) : KshVoice.Say("source.hint.remainDone");
         Banner.SetResourceReference(Border.BackgroundProperty, conflicts > 0 ? "ConflictBgBrush" : "HunkBgBrush");
         BannerIcon.SetResourceReference(TextBlock.ForegroundProperty, conflicts > 0 ? "DangerBrush" : "AccentBrush");
         BannerIcon.Text = conflicts > 0 ? "" : "";
@@ -410,7 +413,7 @@ public partial class RepoView : UserControl, IDisposable
                     BannerIcon.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
                     BannerIcon.Text = "";
                     BannerTitle.Text = "Branch 밖에 있음";
-                    BannerText.Text = "지금 Commit을 직접 보는 중. 여기서 Commit하려면 새 Branch를 만들어야 남음";
+                    BannerText.Text = KshVoice.Say("source.hint.detached");
                     Add("새 Branch 만들기", "SecondaryButton", () => NewBranchAsync(null, null));
                     var back = Refs.Where(r => r.Kind == RefKind.LocalBranch).OrderByDescending(r => r.Name is "main" or "master").FirstOrDefault();
                     if (back != null) Add($"{back.Name} 로 돌아가기", "PrimaryButton", () => CheckoutAsync(back.Name));
@@ -419,7 +422,7 @@ public partial class RepoView : UserControl, IDisposable
                 {
                     // 스태시 꺼내기 등에서 난 충돌 (진행 중인 작업 없음)
                     BannerTitle.Text = $"충돌 {conflicts}개";
-                    BannerText.Text = "꺼낸 변경이 지금 파일과 겹침. 풀고 나면 해결됨으로 표시됨";
+                    BannerText.Text = KshVoice.Say("source.hint.stashConflict");
                     Add("충돌 풀기", "PrimaryButton", () => OpenMergeAsync());
                 }
                 else
@@ -445,7 +448,7 @@ public partial class RepoView : UserControl, IDisposable
             // 원격보다 앞섰으면 바로 푸시할 수 있게 (PR 브랜치면 PR 에 반영된다고 알려줌)
             var pr = Status.Branch is { } b ? _prs.FirstOrDefault(p => p.Source == b) : null;
             if (Status.Ahead > 0 && Status.HasUpstream && state != RepoState.Rebasing)
-                Main.ShowToast(done, pr != null ? $"Push하면 #{pr.Number} PR 에 반영됨" : "Push하면 Remote에도 올라감", ToastKind.Success, "Push", () => _ = PushAsync(), say: say);
+                Main.ShowToast(done, pr != null ? KshVoice.Say("source.tip.pushToPr", pr.Number) : KshVoice.Say("source.tip.pushRemote"), ToastKind.Success, "Push", () => _ = PushAsync(), say: say);
             else Main.ShowToast(done, null, ToastKind.Success, say: say);
         }
     }
@@ -480,7 +483,7 @@ public partial class RepoView : UserControl, IDisposable
         var what = state switch { RepoState.Merging => "Merge", RepoState.Rebasing => "Rebase", RepoState.CherryPicking => "Cherry-pick", _ => "되돌리기" };
         var sheet = new Sheet($"{what} 그만두기")
         {
-            Message = $"{what} 하기 전 상태로 돌아감. 충돌을 정리하던 내용은 사라짐",
+            Message = KshVoice.Say("source.msg.abort", what),
             PrimaryText = "그만두기", Danger = true,
         };
         if (!await Main.ShowSheetAsync(sheet)) return;
@@ -609,7 +612,7 @@ public partial class RepoView : UserControl, IDisposable
         {
             ShowHistory();
             if (!History.SelectCommit(r.Target))
-                Main.ShowToast("목록에 없는 Commit", $"{r.Name} 은 불러온 Commit {_commits.Count:N0}개 밖에 있음. History를 아래로 내리면 더 불러옴");
+                Main.ShowToast("목록에 없는 Commit", $"{r.Name} 은 불러온 Commit {_commits.Count:N0}개 밖에 있음. History를 아래로 내리면 더 불러옴", say: KshVoice.SayOrNull("source.notListed"));
         }
     }
 
@@ -853,7 +856,7 @@ public partial class RepoView : UserControl, IDisposable
         if (_remoteBusy > 0) return;
         if (Remotes.Count == 0)
         {
-            Main.ShowToast("Remote가 없음", "사이드바의 Remote + 로 주소를 추가해야 함");
+            Main.ShowToast("Remote가 없음", KshVoice.Say("source.tip.sidebarRemote"), say: KshVoice.SayOrNull("source.noRemote"));
             return;
         }
         int behindBefore = Status.Behind;
@@ -861,7 +864,7 @@ public partial class RepoView : UserControl, IDisposable
         await RefreshAsync(full: true);
         if (!r.Ok)
         {
-            Main.ShowGitError("Fetch 실패", r);
+            Main.ShowGitError("Fetch 실패", r, say: KshVoice.SayOrNull("source.failed", "Fetch"));
             return;
         }
         var detail = Status.Behind > 0 ? $"{Status.Upstream} 에 받을 Commit {Status.Behind}개. Pull 하면 합쳐짐"
@@ -876,13 +879,13 @@ public partial class RepoView : UserControl, IDisposable
         var s = Status;
         if (s.Branch == null)
         {
-            Main.ShowError("Branch 밖에서는 Pull 할 수 없음", "Branch로 돌아간 뒤 해야 함");
+            Main.ShowError("Branch 밖에서는 Pull 할 수 없음", KshVoice.Say("source.tip.backToBranch"), say: KshVoice.SayOrNull("source.detached", "Pull 할"));
             return;
         }
         if (!s.HasUpstream)
         {
-            if (Remotes.Count == 0) Main.ShowToast("Remote가 없음", "사이드바의 Remote + 로 주소를 추가해야 함");
-            else Main.ShowToast("Remote 추적 Branch가 없음", $"{s.Branch} 를 아직 Remote에 안 올렸음. 먼저 Push하면 연결됨", ToastKind.Info, "Push", () => _ = PushAsync());
+            if (Remotes.Count == 0) Main.ShowToast("Remote가 없음", KshVoice.Say("source.tip.sidebarRemote"), say: KshVoice.SayOrNull("source.noRemote"));
+            else Main.ShowToast("Remote 추적 Branch가 없음", KshVoice.Say("source.tip.pushToLink", s.Branch), ToastKind.Info, "Push", () => _ = PushAsync(), say: KshVoice.SayOrNull("source.noUpstream"));
             return;
         }
         if (preview ?? AppSettings.Current.PullPreview)
@@ -906,13 +909,12 @@ public partial class RepoView : UserControl, IDisposable
     {
         if (Status.Branch == null || !Status.HasUpstream)
         {
-            Main.ShowToast("강제 Push할 수 없음", "Remote에 올라간 Branch에서만 씀");
+            Main.ShowToast("강제 Push할 수 없음", KshVoice.Say("source.tip.forceOnlyRemote"), say: KshVoice.SayOrNull("source.force.cant"));
             return;
         }
         var sheet = new Sheet("강제 Push")
         {
-            Message = $"Remote의 {Status.Upstream} 을 내 {Status.Branch} 로 덮어씀. Remote에만 있는 Commit은 사라짐.\n" +
-                      "Rebase나 Commit 고치기 뒤에만 씀. 그사이 다른 사람이 올린 Commit이 있으면 멈춤 (force-with-lease)",
+            Message = KshVoice.Say("source.msg.force", Status.Upstream, Status.Branch),
             PrimaryText = "강제 Push", Danger = true,
         };
         if (await Main.ShowSheetAsync(sheet)) await PushAsync(force: true);
@@ -925,7 +927,7 @@ public partial class RepoView : UserControl, IDisposable
         var (name, email) = await Repo.GetIdentityAsync();
         var sheet = new Sheet("Commit에 남길 이름")
         {
-            Message = "Commit마다 이름과 이메일이 남음. GitHub 계정 이메일과 같게 쓰면 프로필에 Commit이 잡힘",
+            Message = KshVoice.Say("source.msg.identity"),
             PrimaryText = "저장하고 계속",
         };
         var n = sheet.Field("이름", name ?? Environment.UserName);
@@ -1030,18 +1032,18 @@ public partial class RepoView : UserControl, IDisposable
         if (r.Ok) return;
         if (r.Message.Contains("would be overwritten"))
         {
-            Main.ShowToast("Branch를 바꾸지 못함", "Commit 안 한 변경이 덮어써질 수 있음. Stash로 치워두고 바꿀 수 있음", ToastKind.Error,
-                "Stash하고 바꾸기", () => _ = StashThenAsync(() => CheckoutAsync(branch)), $"$ {r.CommandLine}\n\n{r.Message}");
+            Main.ShowToast("Branch를 바꾸지 못함", KshVoice.Say("source.tip.dirtyCheckout"), ToastKind.Error,
+                "Stash하고 바꾸기", () => _ = StashThenAsync(() => CheckoutAsync(branch)), $"$ {r.CommandLine}\n\n{r.Message}", KshVoice.SayOrNull("source.couldnt", "Branch를 바꾸지"));
             return;
         }
-        Main.ShowGitError("Branch를 바꾸지 못함", r);
+        Main.ShowGitError("Branch를 바꾸지 못함", r, say: KshVoice.SayOrNull("source.couldnt", "Branch를 바꾸지"));
     }
 
     private async Task StashThenAsync(Func<Task> next)
     {
         if (await RunAsync("Stash", () => Repo.StashPushAsync($"자동 · {Status.Branch ?? "HEAD"} 에서 치워둠", includeUntracked: true), full: false))
         {
-            Main.ShowToast("변경을 Stash에 넣음", "사이드바 Stash에서 다시 꺼낼 수 있음", ToastKind.Info);
+            Main.ShowToast("변경을 Stash에 넣음", KshVoice.Say("source.tip.stashBack"), ToastKind.Info, say: KshVoice.SayOrNull("source.stash"));
             await next();
         }
     }
@@ -1071,7 +1073,7 @@ public partial class RepoView : UserControl, IDisposable
         }
         var sheet = new Sheet("Branch 밖으로 이동")
         {
-            Message = $"{label}\n\n작업 폴더를 이 Commit 상태로 바꿈. 둘러볼 때 씀. 여기서 Commit하려면 새 Branch를 만들어야 남음",
+            Message = $"{label}\n\n{KshVoice.Say("source.msg.detach")}",
             PrimaryText = "이동",
         };
         if (!await Main.ShowSheetAsync(sheet)) return;
@@ -1105,7 +1107,7 @@ public partial class RepoView : UserControl, IDisposable
     {
         var sheet = new Sheet("Branch 이름 바꾸기") { PrimaryText = "바꾸기" };
         var name = sheet.Field("새 이름", branch.Name);
-        if (branch.Upstream != null) sheet.Note($"Remote의 {branch.Upstream} 이름은 그대로임");
+        if (branch.Upstream != null) sheet.Note(KshVoice.Say("source.msg.renameRemote", branch.Upstream));
         sheet.OnConfirm = async () =>
         {
             var n = name.Text.Trim().Replace(' ', '-');
@@ -1122,7 +1124,7 @@ public partial class RepoView : UserControl, IDisposable
     {
         var sheet = new Sheet("Branch 삭제")
         {
-            Message = $"{branch.Name} 을 지움. Commit은 다른 Branch에 Merge됐으면 그대로 남음",
+            Message = KshVoice.Say("source.msg.deleteBranch", branch.Name),
             PrimaryText = "삭제", Danger = true,
         };
         var force = sheet.Check("Merge 안 된 Commit이 있어도 지우기 (그 Commit은 찾기 어려워짐)", false);
@@ -1142,32 +1144,32 @@ public partial class RepoView : UserControl, IDisposable
             if (remoteRef != null) await DeleteRemoteBranchCoreAsync(remoteRef);
         }
         await RefreshAsync(full: true);
-        Main.ShowToast($"{branch.Name} Branch를 지움", null, ToastKind.Success);
+        Main.ShowToast($"{branch.Name} Branch를 지움", null, ToastKind.Success, say: KshVoice.SayOrNull("source.deleted", $"{branch.Name} Branch를"));
     }
 
     private async Task DeleteRemoteBranchAsync(GitRef remote)
     {
         var sheet = new Sheet("Remote Branch 삭제")
         {
-            Message = $"{remote.Remote} 서버에서 {remote.ShortName} Branch를 지움. 다른 사람도 못 보게 됨",
+            Message = KshVoice.Say("source.msg.deleteRemoteBranch", remote.Remote, remote.ShortName),
             PrimaryText = "Remote에서 삭제", Danger = true,
         };
         if (!await Main.ShowSheetAsync(sheet)) return;
-        if (await DeleteRemoteBranchCoreAsync(remote)) Main.ShowToast($"{remote.Name} 을 지움", null, ToastKind.Success);
+        if (await DeleteRemoteBranchCoreAsync(remote)) Main.ShowToast($"{remote.Name} 을 지움", null, ToastKind.Success, say: KshVoice.SayOrNull("source.deleted", $"{remote.Name} 을"));
         await RefreshAsync(full: true);
     }
 
     private async Task<bool> DeleteRemoteBranchCoreAsync(GitRef remote)
     {
         var r = await RunRemoteAsync("Remote Branch 삭제", p => Repo.DeleteRemoteBranchAsync(remote.Remote!, remote.ShortName, p));
-        if (!r.Ok) Main.ShowGitError("Remote Branch를 지우지 못함", r);
+        if (!r.Ok) Main.ShowGitError("Remote Branch를 지우지 못함", r, say: KshVoice.SayOrNull("source.couldnt", "Remote Branch를 지우지"));
         return r.Ok;
     }
 
     private async Task MergeAsync(string reference)
     {
         var target = Status.Branch ?? "HEAD";
-        var sheet = new Sheet("Merge") { Message = $"{reference} 의 Commit을 {target} 에 합침", PrimaryText = "Merge" };
+        var sheet = new Sheet("Merge") { Message = KshVoice.Say("source.msg.merge", reference, target), PrimaryText = "Merge" };
         var normal = sheet.Choice("기본", "앞으로 감기만 되면 감고, 아니면 Merge Commit을 만듦", true, "merge");
         var noff = sheet.Choice("항상 Merge Commit 만들기 (--no-ff)", "합친 흔적이 그래프에 남음", false, "merge");
         var squash = sheet.Choice("하나로 묶기 (--squash)", "변경만 가져와서 Stage에 올림. Commit은 직접", false, "merge");
@@ -1178,7 +1180,7 @@ public partial class RepoView : UserControl, IDisposable
             if (mode == MergeMode.Squash)
             {
                 ShowChanges();
-                Main.ShowToast("변경을 가져옴", "Changes에서 메시지를 쓰고 Commit하면 끝", ToastKind.Success);
+                Main.ShowToast("변경을 가져옴", KshVoice.Say("source.tip.squash"), ToastKind.Success, say: KshVoice.SayOrNull("source.squashed"));
             }
             else Main.ShowToast("Merge 완료", $"{reference} → {target}", ToastKind.Success, say: KshVoice.SayOrNull("source.merge"));
         }
@@ -1189,7 +1191,7 @@ public partial class RepoView : UserControl, IDisposable
         var branch = Status.Branch ?? "HEAD";
         var sheet = new Sheet("Rebase")
         {
-            Message = $"{branch} 의 Commit을 {onto} 맨 위로 옮겨 다시 쌓음. 그래프가 한 줄이 됨.\n이미 Push한 Commit이면 나중에 강제 Push가 필요함",
+            Message = KshVoice.Say("source.msg.rebase", branch, onto),
             PrimaryText = "Rebase",
         };
         if (!await Main.ShowSheetAsync(sheet)) return;
@@ -1219,7 +1221,7 @@ public partial class RepoView : UserControl, IDisposable
         if (!await Main.ShowSheetAsync(sheet) || made == null) return;
         await RefreshAsync(full: true);
         if (push?.IsChecked == true) await PushTagAsync(made);
-        else Main.ShowToast($"Tag {made}", null, ToastKind.Success);
+        else Main.ShowToast($"Tag {made}", null, ToastKind.Success, say: KshVoice.SayOrNull("source.tag.made", made));
     }
 
     private async Task PushTagAsync(string tag)
@@ -1227,13 +1229,13 @@ public partial class RepoView : UserControl, IDisposable
         var remote = DefaultRemote;
         var r = await RunRemoteAsync("Tag Push", p => Repo.PushTagAsync(remote, tag, p));
         await RefreshAsync(full: false);
-        if (r.Ok) Main.ShowToast($"Tag {tag} Push 완료", remote, ToastKind.Success);
-        else Main.ShowGitError("Tag를 Push하지 못함", r);
+        if (r.Ok) Main.ShowToast($"Tag {tag} Push 완료", remote, ToastKind.Success, say: KshVoice.SayOrNull("source.tag.pushed", tag));
+        else Main.ShowGitError("Tag를 Push하지 못함", r, say: KshVoice.SayOrNull("source.couldnt", "Tag를 Push하지"));
     }
 
     private async Task DeleteTagAsync(GitRef tag)
     {
-        var sheet = new Sheet("Tag 삭제") { Message = $"{tag.Name} Tag를 지움. Commit은 그대로", PrimaryText = "삭제", Danger = true };
+        var sheet = new Sheet("Tag 삭제") { Message = KshVoice.Say("source.msg.deleteTag", tag.Name), PrimaryText = "삭제", Danger = true };
         CheckBox? remoteToo = Remotes.Count > 0 ? sheet.Check($"{DefaultRemote} 에서도 지우기", false) : null;
         if (!await Main.ShowSheetAsync(sheet)) return;
         if (!await RunAsync("Tag 삭제", () => Repo.DeleteTagAsync(tag.Name))) return;
@@ -1241,33 +1243,33 @@ public partial class RepoView : UserControl, IDisposable
         {
             var remote = DefaultRemote;
             var r = await RunRemoteAsync("Remote Tag 삭제", p => Repo.DeleteRemoteTagAsync(remote, tag.Name, p));
-            if (!r.Ok) Main.ShowGitError("Remote Tag를 지우지 못함", r);
+            if (!r.Ok) Main.ShowGitError("Remote Tag를 지우지 못함", r, say: KshVoice.SayOrNull("source.couldnt", "Remote Tag를 지우지"));
         }
-        Main.ShowToast($"Tag {tag.Name} 지움", null, ToastKind.Success);
+        Main.ShowToast($"Tag {tag.Name} 지움", null, ToastKind.Success, say: KshVoice.SayOrNull("source.deleted", $"Tag {tag.Name}"));
     }
 
     public async Task CherryPickAsync(CommitInfo c)
     {
         if (await RunAsync("Cherry-pick", () => Repo.CherryPickAsync(c.Sha, c.IsMerge)))
-            Main.ShowToast("Cherry-pick 완료", $"{c.ShortSha}  {c.Subject}", ToastKind.Success);
+            Main.ShowToast("Cherry-pick 완료", $"{c.ShortSha}  {c.Subject}", ToastKind.Success, say: KshVoice.SayOrNull("source.cherry"));
     }
 
     public async Task RevertAsync(CommitInfo c)
     {
         var sheet = new Sheet("되돌리는 Commit 만들기")
         {
-            Message = $"{c.ShortSha}  {c.Subject}\n\n이 Commit이 바꾼 내용을 반대로 하는 새 Commit을 만듦. 기록은 지워지지 않음",
+            Message = $"{c.ShortSha}  {c.Subject}\n\n{KshVoice.Say("source.msg.revert")}",
             PrimaryText = "만들기",
         };
         if (!await Main.ShowSheetAsync(sheet)) return;
         if (await RunAsync("되돌리기", () => Repo.RevertAsync(c.Sha, c.IsMerge)))
-            Main.ShowToast("되돌리는 Commit을 만듦", c.Subject, ToastKind.Success);
+            Main.ShowToast("되돌리는 Commit을 만듦", c.Subject, ToastKind.Success, say: KshVoice.SayOrNull("source.revert"));
     }
 
     public async Task ResetAsync(CommitInfo c)
     {
         var branch = Status.Branch ?? "HEAD";
-        var sheet = new Sheet("여기로 Reset") { Message = $"{branch} 가 {c.ShortSha}  {c.Subject} 를 가리키게 함", PrimaryText = "Reset" };
+        var sheet = new Sheet("여기로 Reset") { Message = KshVoice.Say("source.msg.reset", branch, $"{c.ShortSha}  {c.Subject}"), PrimaryText = "Reset" };
         var soft = sheet.Choice("Commit만 되돌리기 (soft)", "그 뒤 Commit들의 변경은 Stage에 그대로 남음", false, "reset");
         var mixed = sheet.Choice("Commit과 Stage 되돌리기 (mixed, 기본)", "변경은 작업 폴더에 남음. 다시 골라서 Commit할 때", true, "reset");
         var hard = sheet.Choice("전부 되돌리기 (hard)", "Commit 안 한 변경까지 지워짐. 되돌리기 어려움", false, "reset");
@@ -1277,13 +1279,13 @@ public partial class RepoView : UserControl, IDisposable
         {
             var sure = new Sheet("Commit 안 한 변경이 사라짐")
             {
-                Message = $"파일 {Status.TotalChanges}개의 변경이 지워짐. 계속할까?",
+                Message = KshVoice.Say("source.msg.resetHard", Status.TotalChanges),
                 PrimaryText = "지우고 Reset", Danger = true,
             };
             if (!await Main.ShowSheetAsync(sure)) return;
         }
         if (await RunAsync("Reset", () => Repo.ResetAsync(c.Sha, mode)))
-            Main.ShowToast("Reset 완료", $"{branch} → {c.ShortSha}", ToastKind.Success);
+            Main.ShowToast("Reset 완료", $"{branch} → {c.ShortSha}", ToastKind.Success, say: KshVoice.SayOrNull("source.reset"));
     }
 
     // ===================== 스태시 =====================
@@ -1294,17 +1296,17 @@ public partial class RepoView : UserControl, IDisposable
     {
         if (Status.IsClean)
         {
-            Main.ShowToast("치워둘 변경이 없음");
+            Main.ShowToast("치워둘 변경이 없음", say: KshVoice.SayOrNull("source.stash.nothing"));
             return;
         }
         if (Status.IsUnborn)
         {
-            Main.ShowToast("첫 Commit 전에는 Stash할 수 없음");
+            Main.ShowToast("첫 Commit 전에는 Stash할 수 없음", say: KshVoice.SayOrNull("source.stash.unborn"));
             return;
         }
         var sheet = new Sheet("Stash")
         {
-            Message = $"Commit 안 한 변경 {Status.TotalChanges}개를 잠시 치워두고 작업 폴더를 깨끗하게 함. 나중에 다시 꺼낼 수 있음",
+            Message = KshVoice.Say("source.msg.stash", Status.TotalChanges),
             PrimaryText = "치워두기",
         };
         var message = sheet.Field("메모 (선택)", "", "무엇을 하던 중인지");
@@ -1316,7 +1318,7 @@ public partial class RepoView : UserControl, IDisposable
         };
         if (!await Main.ShowSheetAsync(sheet)) return;
         await RefreshAsync(full: false);
-        Main.ShowToast("Stash에 넣음", "사이드바 Stash에서 다시 꺼낼 수 있음", ToastKind.Success, say: KshVoice.SayOrNull("source.stash"));
+        Main.ShowToast("Stash에 넣음", KshVoice.Say("source.tip.stashBack"), ToastKind.Success, say: KshVoice.SayOrNull("source.stash"));
     }
 
     private async Task ApplyStashAsync(StashInfo stash, bool pop)
@@ -1334,17 +1336,17 @@ public partial class RepoView : UserControl, IDisposable
         if (r.Ok)
         {
             ShowChanges();
-            Main.ShowToast(pop ? "Stash를 꺼냄" : "Stash를 적용함", stash.Message, ToastKind.Success);
+            Main.ShowToast(pop ? "Stash를 꺼냄" : "Stash를 적용함", stash.Message, ToastKind.Success, say: pop ? KshVoice.SayOrNull("source.stash.pop") : KshVoice.SayOrNull("source.stash.apply"));
         }
         else ReportFailure(pop ? "꺼내기" : "적용", r);
     }
 
     private async Task DropStashAsync(StashInfo stash)
     {
-        var sheet = new Sheet("Stash 삭제") { Message = $"{stash.Message}\n\n치워둔 변경을 지움. 되돌리기 어려움", PrimaryText = "삭제", Danger = true };
+        var sheet = new Sheet("Stash 삭제") { Message = $"{stash.Message}\n\n{KshVoice.Say("source.msg.deleteStash")}", PrimaryText = "삭제", Danger = true };
         if (!await Main.ShowSheetAsync(sheet)) return;
         if (await RunAsync("Stash 삭제", () => Repo.StashDropAsync(stash.Index), full: false))
-            Main.ShowToast("Stash를 지움", null, ToastKind.Success);
+            Main.ShowToast("Stash를 지움", null, ToastKind.Success, say: KshVoice.SayOrNull("source.deleted", "Stash를"));
     }
 
     // ===================== 원격 추가 / 삭제 =====================
@@ -1353,7 +1355,7 @@ public partial class RepoView : UserControl, IDisposable
     {
         var sheet = new Sheet("Remote 추가")
         {
-            Message = "GitHub 같은 서버의 저장소 주소. 빈 저장소를 먼저 만들고 그 주소를 붙여넣으면 됨",
+            Message = KshVoice.Say("source.msg.addRemote"),
             PrimaryText = "추가",
         };
         var url = sheet.Field("주소", "", "https://github.com/me/repo.git");
@@ -1378,7 +1380,7 @@ public partial class RepoView : UserControl, IDisposable
     {
         var sheet = new Sheet("Remote 삭제")
         {
-            Message = $"{remote.Name} ({remote.FetchUrl}) 연결을 지움. 서버의 저장소는 그대로임",
+            Message = KshVoice.Say("source.msg.deleteRemote", remote.Name, remote.FetchUrl),
             PrimaryText = "삭제", Danger = true,
         };
         if (!await Main.ShowSheetAsync(sheet)) return;

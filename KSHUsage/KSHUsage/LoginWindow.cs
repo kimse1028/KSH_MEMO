@@ -64,7 +64,7 @@ public sealed class LoginWindow : Window
         lockIcon.SetResourceReference(TextBlock.ForegroundProperty, "DoneTextBrush");
         _host.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         _host.Text = "claude.ai";
-        var hint = new TextBlock { Text = "로그인하면 이 창은 저절로 닫힘", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+        var hint = new TextBlock { Text = KshVoice.Say("usage.loginWindow.hint"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         bar.Children.Add(lockIcon);
         Grid.SetColumn(_host, 1);
@@ -82,7 +82,7 @@ public sealed class LoginWindow : Window
         // 처음 뜨는 동안 빈 흰 화면 대신 캐릭터 + "claude.ai 여는 중"
         var face = new Image { Width = 96, Height = 96, Source = ThemeManager.Image(ThemeManager.Current, "profile-144.png") };
         RenderOptions.SetBitmapScalingMode(face, BitmapScalingMode.HighQuality);
-        var wait = new TextBlock { Text = "claude.ai 여는 중", FontSize = 13, Margin = new Thickness(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
+        var wait = new TextBlock { Text = KshVoice.Say("usage.loginWindow.opening"), FontSize = 13, Margin = new Thickness(0, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Center };
         wait.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
         var stack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         stack.Children.Add(face);
@@ -134,7 +134,7 @@ public sealed class LoginWindow : Window
         catch (Exception ex)
         {
             if (_loading.Child is StackPanel s && s.Children[^1] is TextBlock t)
-                t.Text = "claude.ai 를 열지 못함: " + ex.Message;
+                t.Text = KshVoice.Say("usage.loginWindow.failed", ex.Message);   // 원래: "claude.ai 를 열지 못함: " + ex.Message
         }
     }
 

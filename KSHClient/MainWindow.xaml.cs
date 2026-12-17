@@ -243,7 +243,7 @@ public partial class MainWindow : Window
     {
         FeedText.Text = _feed switch
         {
-            ProductCard.FeedState.Loading => "새 버전 확인 중…",
+            ProductCard.FeedState.Loading => KshVoice.Say("client.feed.loading"),   // 원래: "새 버전 확인 중…"
             ProductCard.FeedState.Failed => KshVoice.Say("client.feed.failed"),   // 원래: "새 버전을 확인하지 못함 · 인터넷 연결을 확인한 뒤 새로 확인"
             _ => (_releases.Count > 0 ? $"최신 릴리스 v{_releases[0].VersionText}" : "올라온 릴리스 없음") + " · " + Ago(_checkedAt),
         };
@@ -294,7 +294,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            s.Error = "열지 못함 · " + ex.Message;
+            s.Error = KshVoice.Say("client.card.openFailed", ex.Message);   // 원래: "열지 못함 · " + ex.Message
         }
         card.Render(_feed);
     }
@@ -313,7 +313,7 @@ public partial class MainWindow : Window
         bool update = s.Installed != null;
         s.Error = null;
         s.BusyLabel = "대기 중";
-        s.BusyDetail = "앞의 작업이 끝나면 시작";
+        s.BusyDetail = KshVoice.Say("client.card.wait");   // 원래: "앞의 작업이 끝나면 시작"
         card.Render(_feed);
         await _gate.WaitAsync();
         string? downloaded = null;
@@ -325,21 +325,22 @@ public partial class MainWindow : Window
             else
             {
                 s.BusyLabel = "받는 중";
-                s.BusyDetail = $"받는 중 · {Installer.Size(latest.Asset.Size)}";
+                s.BusyDetail = KshVoice.Say("client.card.download", Installer.Size(latest.Asset.Size));   // 원래: $"받는 중 · {크기}"
                 s.Progress = 0;
                 card.Render(_feed);
                 var progress = new Progress<(long Done, long Total)>(p =>
                 {
                     if (s.BusyLabel != "받는 중") return;
                     s.Progress = p.Total > 0 ? (double)p.Done / p.Total : null;
-                    s.BusyDetail = $"받는 중 · {Installer.Size(p.Done)} / {Installer.Size(p.Total)}";
+                    s.BusyDetail = KshVoice.Say("client.card.download", $"{Installer.Size(p.Done)} / {Installer.Size(p.Total)}");
                     card.Render(_feed);
                 });
                 setup = downloaded = await Download(latest.Asset, progress, _closing.Token);
             }
 
             s.BusyLabel = update ? "업데이트 중" : "설치 중";
-            s.BusyDetail = update ? $"{latest.Release.VersionText} 로 바꾸는 중 · 켜져 있으면 잠깐 닫힘" : $"{latest.Release.VersionText} 설치 중";
+            // 원래: update ? $"{버전} 로 바꾸는 중 · 켜져 있으면 잠깐 닫힘" : $"{버전} 설치 중"
+            s.BusyDetail = update ? KshVoice.Say("client.card.updating", latest.Release.VersionText) : KshVoice.Say("client.card.installing", latest.Release.VersionText);
             s.Progress = null;
             card.Render(_feed);
             bool wasRunning = IsRunning(s.Product);
@@ -361,7 +362,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            s.Error = (update ? "업데이트하지 못함 · " : "설치하지 못함 · ") + Short(ex);
+            s.Error = update ? KshVoice.Say("client.card.updateFailed", Short(ex)) : KshVoice.Say("client.card.installFailed", Short(ex));   // 원래: (update ? "업데이트하지 못함 · " : "설치하지 못함 · ") + Short(ex)
         }
         finally
         {
@@ -385,22 +386,22 @@ public partial class MainWindow : Window
         if (s.Busy || s.Installed is not { } installed) return;
         s.Error = null;
         s.BusyLabel = "대기 중";
-        s.BusyDetail = "앞의 작업이 끝나면 시작";
+        s.BusyDetail = KshVoice.Say("client.card.wait");   // 원래: "앞의 작업이 끝나면 시작"
         card.Render(_feed);
         await _gate.WaitAsync();
         try
         {
             s.BusyLabel = "제거 중";
-            s.BusyDetail = $"{s.Product.Name} 를 닫고 지우는 중";
+            s.BusyDetail = KshVoice.Say("client.card.removing", s.Product.Name);   // 원래: $"{이름} 를 닫고 지우는 중"
             card.Render(_feed);
             if (IsRunning(s.Product)) await CloseApp(s.Product);
             int code = await Uninstall(s.Product, installed);
             s.Installed = FindInstalled(s.Product);
-            if (s.Installed != null) s.Error = $"제거하지 못함 (코드 {code})";
+            if (s.Installed != null) s.Error = KshVoice.Say("client.card.removeCode", code);   // 원래: $"제거하지 못함 (코드 {code})"
         }
         catch (Exception ex)
         {
-            s.Error = "제거하지 못함 · " + Short(ex);
+            s.Error = KshVoice.Say("client.card.removeFailed", Short(ex));   // 원래: "제거하지 못함 · " + Short(ex)
         }
         finally
         {
@@ -414,8 +415,8 @@ public partial class MainWindow : Window
 
     private static string Short(Exception ex) => ex switch
     {
-        HttpRequestException => "인터넷 연결을 확인",
-        TaskCanceledException => "응답이 너무 늦음",
+        HttpRequestException => KshVoice.Say("client.err.net"),   // 원래: "인터넷 연결을 확인"
+        TaskCanceledException => KshVoice.Say("client.err.slow"),   // 원래: "응답이 너무 늦음"
         _ => ex.Message,
     };
 
@@ -461,14 +462,14 @@ public partial class MainWindow : Window
         {
             var toggle = SheetFrame.Switch(option.Default);
             toggles[option.Task] = toggle;
-            sheet.Body.Children.Add(SheetFrame.SwitchRow(option.Title, option.Description, toggle));
+            sheet.Body.Children.Add(SheetFrame.SwitchRow(option.Title, OptionNote(p, option), toggle));   // 원래 설명: option.Description
         }
         // 테마: 예전에 깔았다 지운 거면 그때 고른 테마가 남아 있어서 그걸로 시작
         var current = AppThemes.Read(p);
         sheet.Body.Children.Add(SheetFrame.Section("테마", 14));
         var grid = new ThemeGrid(current.Theme, compact: true);
         sheet.Body.Children.Add(grid);
-        var hint = SheetFrame.Note("설치한 뒤에도 카드의 테마 줄이나 앱 설정에서 바꿀 수 있음", 8);
+        var hint = SheetFrame.Note(KshVoice.Say("client.install.note"), 8);   // 원래: "설치한 뒤에도 카드의 테마 줄이나 앱 설정에서 바꿀 수 있음"
         hint.FontSize = 11;
         hint.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
         sheet.Body.Children.Add(hint);
@@ -488,7 +489,7 @@ public partial class MainWindow : Window
         var s = card.State;
         var p = s.Product;
         var current = AppThemes.Read(p);
-        string Idle() => IsRunning(p) ? $"켜져 있는 {p.Name} 에 바로 적용됨" : $"{p.Name} 를 켜면 적용됨";
+        string Idle() => IsRunning(p) ? KshVoice.Say("client.theme.live", p.Name) : KshVoice.Say("client.theme.later", p.Name);   // 원래: $"켜져 있는 {이름} 에 바로 적용됨" : $"{이름} 를 켜면 적용됨"
         var sheet = new SheetFrame($"{p.Name} 테마", Idle(), 600, ProductCard.AppIcon(p.DefaultTheme));
         var grid = new ThemeGrid(current.Theme, compact: false);
         var dark = SheetFrame.Switch(current.Dark);
@@ -502,7 +503,7 @@ public partial class MainWindow : Window
         grid.Chosen += _ => Apply();
         sheet.Body.Children.Add(grid);
         sheet.Body.Children.Add(SheetFrame.Section("화면", 16));
-        sheet.Body.Children.Add(SheetFrame.SwitchRow("다크 모드", "캐릭터 그림은 그대로, 색만 어두운 원래 모습으로", dark, _ => Apply()));
+        sheet.Body.Children.Add(SheetFrame.SwitchRow("다크 모드", KshVoice.Say("client.dark"), dark, _ => Apply()));   // 원래 설명: "캐릭터 그림은 그대로, 색만 어두운 원래 모습으로"
         sheet.AddButton("완료", "PrimaryButton", CloseSheet, isDefault: true);
         ShowSheet(sheet);
         return sheet;
@@ -519,12 +520,13 @@ public partial class MainWindow : Window
         }
         card.State.Theme = AppThemes.Read(p);
         card.Render(_feed);
-        if (_sheet == sheet) sheet.Subtitle = card.State.Theme.Pending ? $"{p.Name} 를 켜면 적용됨" : $"{p.Name} 에 적용됨";
+        if (_sheet == sheet) sheet.Subtitle = card.State.Theme.Pending ? KshVoice.Say("client.theme.later", p.Name) : KshVoice.Say("client.theme.applied", p.Name);   // 원래: $"{이름} 를 켜면 적용됨" : $"{이름} 에 적용됨"
     }
 
     public SheetFrame ShowSettingsSheet()
     {
-        var sheet = new SheetFrame("KSH Client 설정", "이 창의 캐릭터와 색. Note, Source 테마는 각 카드의 테마 줄에서", 600, ProductCard.AppIcon(ThemeManager.DefaultKey));
+        // 원래 부제: "이 창의 캐릭터와 색. Note, Source 테마는 각 카드의 테마 줄에서" (v3.3 캐릭터 말투, 말투 끄면 그대로)
+        var sheet = new SheetFrame("KSH Client 설정", KshVoice.Say("client.settings.sub"), 600, ProductCard.AppIcon(ThemeManager.DefaultKey));
         // v3.2: 작은 얼굴 (캐릭터 말투 줄이 늘어서 큰 얼굴이면 640 높이 창에서 [완료]가 잘림). 원래: compact: false
         var grid = new ThemeGrid(ThemeManager.Current, compact: true);
         var dark = SheetFrame.Switch(ThemeManager.IsDark);
@@ -541,16 +543,25 @@ public partial class MainWindow : Window
         };
         sheet.Body.Children.Add(grid);
         sheet.Body.Children.Add(SheetFrame.Section("화면", 16));
-        sheet.Body.Children.Add(SheetFrame.SwitchRow("다크 모드", "캐릭터 그림은 그대로, 색만 어두운 원래 모습으로", dark, on =>
+        var darkRow = SheetFrame.SwitchRow("다크 모드", KshVoice.Say("client.dark"), dark, on =>
         {
             ThemeManager.Apply(ThemeManager.Current.Key, on);
             Save();
-        }));
+        });
+        sheet.Body.Children.Add(darkRow);
         // v3.2 캐릭터 말투: 켜져 있으면 아래 줄이 지금 캐릭터의 한 마디
         var voice = SheetFrame.Switch(KshVoice.Enabled);
         var voiceRow = SheetFrame.SwitchRow("캐릭터 말투", VoiceDetail(), voice, SetVoice);
         var voiceDetail = ((StackPanel)((Grid)voiceRow.Child).Children[0]).Children.OfType<TextBlock>().Last();
-        void SyncVoice() { voice.IsChecked = KshVoice.Enabled; voiceDetail.Text = VoiceDetail(); }
+        var darkNote = ((StackPanel)((Grid)darkRow.Child).Children[0]).Children.OfType<TextBlock>().Last();
+        void SyncVoice()
+        {
+            voice.IsChecked = KshVoice.Enabled;
+            voiceDetail.Text = VoiceDetail();
+            // v3.3: 이 시트에서 캐릭터를 바꾸면 부제·다크 모드 설명도 새 캐릭터 말투로
+            sheet.Subtitle = KshVoice.Say("client.settings.sub");
+            darkNote.Text = KshVoice.Say("client.dark");
+        }
         KshVoice.Changed += SyncVoice;
         voiceRow.Unloaded += (_, _) => KshVoice.Changed -= SyncVoice;
         sheet.Body.Children.Add(voiceRow);
@@ -562,6 +573,25 @@ public partial class MainWindow : Window
         ShowSheet(sheet);
         return sheet;
     }
+
+    // 설치 옵션 설명 (v3.3 캐릭터 말투). 원래: Products.cs 의 option.Description 그대로 (말투 끄면 같은 글)
+    private static string OptionNote(Product p, InstallOption o) => (p.Key, o.Task) switch
+    {
+        (_, "desktopicon") => KshVoice.Say("client.opt.desktop", p.Name),
+        ("note", "startup") => KshVoice.Say("client.opt.startup.note"),
+        ("usage", "startup") => KshVoice.Say("client.opt.startup.usage"),
+        (_, "explorer") => KshVoice.Say("client.opt.explorer"),
+        _ => o.Description,
+    };
+
+    // 제거 시트 부제: 지우지 않는 데이터 (v3.3 캐릭터 말투). 원래: p.DataNote
+    private static string DataNote(Product p) => p.Key switch
+    {
+        "note" => KshVoice.Say("client.data.note"),
+        "source" => KshVoice.Say("client.data.source"),
+        "usage" => KshVoice.Say("client.data.usage"),
+        _ => p.DataNote,
+    };
 
     private static string VoiceDetail()
         => KshVoice.Enabled ? $"“{KshVoice.Sample(ThemeManager.Current.Key)}”" : "인사, 오류, 확인 글을 캐릭터 말투로";
@@ -576,8 +606,8 @@ public partial class MainWindow : Window
     public SheetFrame ShowUninstallSheet(ProductCard card)
     {
         var p = card.State.Product;
-        var sheet = new SheetFrame(KshVoice.Say("client.remove.ask", p.Name), p.DataNote, 460, ProductCard.AppIcon(p.DefaultTheme));   // 원래 제목: $"{p.Name} 를 제거할까?"
-        sheet.Body.Children.Add(SheetFrame.Note("켜져 있으면 닫고 지움. 바로가기와 시작 메뉴도 같이 없어짐"));
+        var sheet = new SheetFrame(KshVoice.Say("client.remove.ask", p.Name), DataNote(p), 460, ProductCard.AppIcon(p.DefaultTheme));   // 원래 제목: $"{p.Name} 를 제거할까?"
+        sheet.Body.Children.Add(SheetFrame.Note(KshVoice.Say("client.remove.note")));   // 원래: "켜져 있으면 닫고 지움. 바로가기와 시작 메뉴도 같이 없어짐"
         sheet.AddButton("취소", "SecondaryButton", CloseSheet, isDefault: true);
         sheet.AddButton("제거", "DangerButton", () =>
         {
@@ -595,7 +625,7 @@ public partial class MainWindow : Window
         if (_clientUpdate is not { } u) return null;
         var sheet = new SheetFrame($"KSH Client {u.Release.VersionText} 로 업데이트", $"지금 {AppInfo.Version} · {Installer.Size(u.Asset.Size)} · 받은 뒤 잠깐 닫혔다가 다시 열림", 480,
             ProductCard.AppIcon(ThemeManager.DefaultKey));
-        var status = SheetFrame.Note("Note, Source 는 그대로. 카드에서 따로 업데이트함");
+        var status = SheetFrame.Note(KshVoice.Say("client.self.note"));   // 원래: "Note, Source 는 그대로. 카드에서 따로 업데이트함"
         sheet.Body.Children.Add(status);
         sheet.AddButton("나중에", "SecondaryButton", CloseSheet);
         Button? go = null;
@@ -606,15 +636,15 @@ public partial class MainWindow : Window
             try
             {
                 var setup = await Download(u.Asset, new Progress<(long Done, long Total)>(p =>
-                    status.Text = $"받는 중 · {Installer.Size(p.Done)} / {Installer.Size(p.Total)}"), _closing.Token);
-                status.Text = "설치 프로그램을 여는 중";
+                    status.Text = KshVoice.Say("client.card.download", $"{Installer.Size(p.Done)} / {Installer.Size(p.Total)}")), _closing.Token);
+                status.Text = KshVoice.Say("client.self.opening");   // 원래: "설치 프로그램을 여는 중"
                 // 설치 프로그램이 이 창을 닫고 바꾼 뒤 다시 켬 (KSHClient.iss [Run])
                 Process.Start(new ProcessStartInfo(setup, "/SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLOSEAPPLICATIONS") { UseShellExecute = false });
                 Application.Current.Shutdown();
             }
             catch (Exception ex)
             {
-                status.Text = "업데이트하지 못함 · " + Short(ex);
+                status.Text = KshVoice.Say("client.card.updateFailed", Short(ex));   // 원래: "업데이트하지 못함 · " + Short(ex)
                 status.SetResourceReference(TextBlock.ForegroundProperty, "HoldTextBrush");
                 sheet.Dismissible = true;
                 go.IsEnabled = true;
@@ -663,7 +693,7 @@ public partial class MainWindow : Window
         if (App.SnapshotDir == null && _cards.Any(c => c.State.Busy && !c.State.Waiting))
         {
             e.Cancel = true;
-            var sheet = new SheetFrame(KshVoice.Say("client.busy"), "설치나 제거가 진행 중", 420);   // 원래 제목: "작업이 끝나면 닫을 수 있음"
+            var sheet = new SheetFrame(KshVoice.Say("client.busy"), KshVoice.Say("client.busy.detail"), 420);   // 원래 제목: "작업이 끝나면 닫을 수 있음"
             sheet.AddButton("확인", "PrimaryButton", CloseSheet, isDefault: true);
             ShowSheet(sheet);
             return;

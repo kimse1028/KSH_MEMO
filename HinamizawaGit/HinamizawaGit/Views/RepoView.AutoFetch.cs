@@ -101,8 +101,8 @@ public partial class RepoView
             UpdateHeader();
             UpdateToolbar();
             Main.ShowToast("자동 Fetch를 쉬는 중",
-                $"{Repo.Name}: Remote에 로그인이 필요함. Fetch를 한 번 직접 누르면 로그인 창이 뜨고, 되면 다시 자동으로 함",
-                ToastKind.Info, "Fetch", () => _ = FetchAsync(null));
+                KshVoice.Say("source.tip.autofetch", Repo.Name),
+                ToastKind.Info, "Fetch", () => _ = FetchAsync(null), say: KshVoice.SayOrNull("source.autofetch.paused"));
             return;
         }
         if (r != null)

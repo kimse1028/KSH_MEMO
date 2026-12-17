@@ -114,7 +114,7 @@ public partial class RepoView
             var client = await ReviewClientAsync();
             await client.ApproveAsync(detail, approve);
             Main.ShowToast(approve ? $"#{detail.Info.Number} 승인함" : $"#{detail.Info.Number} 승인 취소함", detail.Info.Title, ToastKind.Success,
-                say: approve ? KshVoice.SayOrNull("source.pr.approved", detail.Info.Number) : null);
+                say: approve ? KshVoice.SayOrNull("source.pr.approved", detail.Info.Number) : KshVoice.SayOrNull("source.pr.unapproved", detail.Info.Number));
             return true;
         }
         catch (Exception ex)
@@ -390,14 +390,14 @@ public partial class RepoView
         if (Status.State != RepoState.Clean || Status.Conflicted.Count > 0)
         {
             ShowChanges();
-            Main.ShowToast("이미 진행 중인 작업이 있음", "위의 띠에서 먼저 끝내거나 그만둬야 함");
+            Main.ShowToast("이미 진행 중인 작업이 있음", KshVoice.Say("source.tip.finishFirst"), say: KshVoice.SayOrNull("source.busy"));
             return;
         }
         var remote = _hostRemote ?? DefaultRemote;
         int dirty = Status.Staged.Count + Status.Unstaged.Count(f => f.Kind != ChangeKind.Untracked);
         var sheet = new Sheet($"#{pr.Number} 충돌을 내 PC 에서 풀기")
         {
-            Message = $"{pr.Source} 로 바꾸고 최신 {pr.Target} 을 Merge함. 충돌을 풀고 이어가기, Push까지 하면 PR 을 Merge할 수 있게 됨",
+            Message = KshVoice.Say("source.msg.prResolve", pr.Source, pr.Target),
             PrimaryText = dirty > 0 ? "Stash하고 시작" : "시작", Width = 500,
         };
         var steps = new StackPanel();
@@ -415,7 +415,7 @@ public partial class RepoView
             steps.Children.Add(row);
         }
         sheet.Add(steps, dirty > 0 ? 10 : 0);
-        if (dirty > 0) sheet.Note($"작업 중인 변경 {dirty}개는 Stash에 넣어 둠. 끝나고 사이드바 Stash에서 꺼내면 됨");
+        if (dirty > 0) sheet.Note(KshVoice.Say("source.msg.prStash", dirty));
         if (!await Main.ShowSheetAsync(sheet)) return;
 
         if (dirty > 0 && !await RunAsync("Stash", () => Repo.StashPushAsync($"PR #{pr.Number} 충돌 풀기 전", includeUntracked: false))) return;
@@ -429,7 +429,7 @@ public partial class RepoView
         {
             if (Status.Ahead > 0)
             {
-                Main.ShowToast($"{pr.Source} 가 Remote와 갈라져 있음", "먼저 Pull해서 맞춘 뒤 다시 하면 됨", ToastKind.Error, "Pull", () => _ = PullAsync());
+                Main.ShowToast($"{pr.Source} 가 Remote와 갈라져 있음", KshVoice.Say("source.tip.pullFirst"), ToastKind.Error, "Pull", () => _ = PullAsync(), say: KshVoice.SayOrNull("source.diverged", pr.Source));
                 return;
             }
             if (!await RunAsync("Remote와 맞추기", () => Repo.MergeAsync(upstream, MergeMode.FastForwardOnly))) return;
@@ -437,7 +437,7 @@ public partial class RepoView
         var target = $"{remote}/{pr.Target}";
         if (await RunAsync("Merge", () => Repo.MergeAsync(target, MergeMode.Default)))
         {
-            Main.ShowToast("충돌 없이 합쳐짐", $"Push하면 #{pr.Number} PR 에 반영됨", ToastKind.Success, "Push", () => _ = PushAsync());
+            Main.ShowToast("충돌 없이 합쳐짐", KshVoice.Say("source.tip.pushToPr", pr.Number), ToastKind.Success, "Push", () => _ = PushAsync(), say: KshVoice.SayOrNull("source.cleanMerge"));
             return;
         }
         if (Status.Conflicted.Count > 0) await OpenMergeAsync();
@@ -471,14 +471,14 @@ public partial class RepoView
         if (HttpForTest != null) return;   // 점검 모드의 가짜 원격은 페치 못 함
         var r = await RunRemoteAsync("Fetch", p => Repo.FetchAsync(remote, p));
         await RefreshAsync(full: true);
-        if (!r.Ok) Main.ShowGitError("Fetch 실패", r);
+        if (!r.Ok) Main.ShowGitError("Fetch 실패", r, say: KshVoice.SayOrNull("source.failed", "Fetch"));
     }
 
     public void ShowCommitInHistory(string sha)
     {
         ShowHistory();
         if (!History.SelectCommit(sha))
-            Main.ShowToast("목록에 없는 Commit", $"불러온 Commit {_commits.Count:N0}개 밖에 있음. History를 아래로 내리면 더 불러옴");
+            Main.ShowToast("목록에 없는 Commit", $"불러온 Commit {_commits.Count:N0}개 밖에 있음. History를 아래로 내리면 더 불러옴", say: KshVoice.SayOrNull("source.notListed"));
     }
 
     // ===================== PR 화면 열기 =====================

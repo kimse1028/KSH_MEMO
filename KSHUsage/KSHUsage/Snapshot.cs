@@ -308,7 +308,7 @@ public static class Snapshot
             Fake.Body = Usage(0, null, 3, 160);
             await w.RefreshAsync(userAsked: true);
             await Settle();
-            Expect(w.RowsForTest["five_hour"].SubText == "아직 시작 안 함", "시작 안 한 세션 글자: " + w.RowsForTest["five_hour"].SubText);
+            Expect(w.RowsForTest["five_hour"].SubText == KshVoice.Say("usage.row.notStarted"), "시작 안 한 세션 글자: " + w.RowsForTest["five_hour"].SubText);
             Expect(!w.RowsForTest.ContainsKey("seven_day_fable"), "모델 줄이 남음");
             Save(w, dir, "09-usage-fresh.png");
 

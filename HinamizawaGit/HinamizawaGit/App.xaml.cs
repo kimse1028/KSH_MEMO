@@ -139,7 +139,7 @@ public partial class App : Application
         {
             AppSettings.Current.SshClient = "putty";
             AppSettings.Save();
-            (Current.MainWindow as MainWindow)?.ShowToast("PuTTY 키로 연결함", "~/.ssh 키가 거절돼서 SourceTree 처럼 Pageant 키로 다시 함. 다음부터 바로 이렇게 씀 (설정에서 바꿀 수 있음)", ToastKind.Success);
+            (Current.MainWindow as MainWindow)?.ShowToast("PuTTY 키로 연결함", "~/.ssh 키가 거절돼서 SourceTree 처럼 Pageant 키로 다시 함. 다음부터 바로 이렇게 씀 (설정에서 바꿀 수 있음)", ToastKind.Success, say: KshVoice.SayOrNull("source.putty"));
         });
         return git;
     }
@@ -224,7 +224,7 @@ public partial class App : Application
         catch
         {
         }
-        (MainWindow as MainWindow)?.ShowError("예상 못 한 오류", e.Exception.Message, e.Exception.ToString());
+        (MainWindow as MainWindow)?.ShowError("예상 못 한 오류", e.Exception.Message, e.Exception.ToString(), KshVoice.SayOrNull("source.unexpected"));
     }
 }
 

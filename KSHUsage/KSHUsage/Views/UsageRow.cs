@@ -84,7 +84,7 @@ public sealed class UsageRow : Grid
         if (limit.ResetsAt is { } reset)
             _sub.Text = $"{KoreanFormat.When(reset, now)} 초기화 · {KoreanFormat.Span(reset - now)} 남음";
         else
-            _sub.Text = limit.Kind == LimitKind.Session ? "아직 시작 안 함" : "초기화 시각 모름";
+            _sub.Text = limit.Kind == LimitKind.Session ? KshVoice.Say("usage.row.notStarted") : KshVoice.Say("usage.row.noReset");   // 원래: "아직 시작 안 함" : "초기화 시각 모름"
 
         // 풍선 도움말: 얼마나 지났는지 + 지금 속도면 초기화 때 몇 %
         var lines = new List<string>();

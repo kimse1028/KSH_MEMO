@@ -211,7 +211,7 @@ public partial class MainWindow : Window
         {
             ShowWelcome();
             // 원래: "Git for Windows 를 설치한 뒤 다시 열어야 함"
-            ShowError("git 을 찾지 못함", "첫 화면 안내대로 Git for Windows 를 설치하면 알아서 찾음. 다시 켤 필요 없음");
+            ShowError("git 을 찾지 못함", KshVoice.Say("source.tip.gitInstall"), say: KshVoice.SayOrNull("source.git.missing"));
             return null;
         }
         string full;
@@ -269,14 +269,14 @@ public partial class MainWindow : Window
         if (found.Count == 1)
         {
             var only = await OpenRepoAsync(found[0]);
-            if (only != null) ShowToast("안쪽 저장소를 열었음", $"{folder} 는 저장소가 아니라서 안에 있는 {Path.GetFileName(found[0])} 를 엶");
+            if (only != null) ShowToast("안쪽 저장소를 열었음", $"{folder} 는 저장소가 아니라서 안에 있는 {Path.GetFileName(found[0])} 를 엶", say: KshVoice.SayOrNull("source.inner"));
             return true;
         }
 
         var opened = _tabs.Select(t => t.Repo.Root).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var sheet = new Sheet($"저장소 {found.Count}개를 찾음")
         {
-            Message = $"{Path.GetFileName(folder.TrimEnd('\\', '/'))} 폴더는 Git 저장소가 아니고, 안에 저장소가 있음. 고른 것을 탭으로 한꺼번에 엶",
+            Message = KshVoice.Say("source.msg.found", Path.GetFileName(folder.TrimEnd('\\', '/'))),
             PrimaryText = "열기", Width = 520,
         };
         var list = new StackPanel();
@@ -342,12 +342,12 @@ public partial class MainWindow : Window
     {
         if (!Directory.Exists(path))
         {
-            ShowError("폴더가 없음", path);
+            ShowError("폴더가 없음", path, say: KshVoice.SayOrNull("source.folder.missing"));
             return;
         }
         var sheet = new Sheet("Git 저장소가 아님")
         {
-            Message = $"{path}\n\n이 폴더에 새 저장소를 만들까?",
+            Message = $"{path}\n\n{KshVoice.Say("source.msg.makeRepo")}",
             PrimaryText = "새 저장소 만들기",
         };
         sheet.OnConfirm = async () =>
@@ -547,10 +547,10 @@ public partial class MainWindow : Window
         Welcome.Refresh();
         if (App.SnapshotDir != null) return;
         if (App.GitState == GitHealth.Old)
-            ShowToast($"git 이 오래됨 · {App.GitVersion}", $"Pull 같은 몇몇 기능에 {GitLocator.MinimumVersion} 이상이 필요함. Git for Windows 를 새로 설치하면 됨",
-                ToastKind.Error, "받기", () => Ui.OpenUrl(App.GitDownloadUrl));
+            ShowToast($"git 이 오래됨 · {App.GitVersion}", KshVoice.Say("source.tip.gitOld", GitLocator.MinimumVersion),
+                ToastKind.Error, "받기", () => Ui.OpenUrl(App.GitDownloadUrl), say: KshVoice.SayOrNull("source.git.old", App.GitVersion));
         else if (App.GitState == GitHealth.Broken)
-            ShowToast("git 을 실행하지 못함", App.Git?.GitPath, ToastKind.Error, "받기", () => Ui.OpenUrl(App.GitDownloadUrl));
+            ShowToast("git 을 실행하지 못함", App.Git?.GitPath, ToastKind.Error, "받기", () => Ui.OpenUrl(App.GitDownloadUrl), say: KshVoice.SayOrNull("source.git.broken"));
     }
 
     private void WatchForGit()
@@ -763,12 +763,13 @@ public partial class MainWindow : Window
         card.BeginAnimation(OpacityProperty, fade);
     }
 
-    public void ShowError(string title, string? message, string? full = null)
-        => ShowToast(title, message, ToastKind.Error, fullText: full);
+    // say (v3.3): 캐릭터 말투 제목 (KshVoice.SayOrNull). 없으면 title 앞에 감탄사(oops). 원래: say 인자 없음
+    public void ShowError(string title, string? message, string? full = null, string? say = null)
+        => ShowToast(title, message, ToastKind.Error, fullText: full, say: say);
 
     // git 실패 결과를 알림으로: 쉬운 설명 + 원문은 "자세히"
-    public void ShowGitError(string title, GitResult r, string? actionText = null, Action? action = null)
-        => ShowToast(title, Ui.Explain(r.Message), ToastKind.Error, actionText, action, $"$ {r.CommandLine}\n\n{r.Message}");
+    public void ShowGitError(string title, GitResult r, string? actionText = null, Action? action = null, string? say = null)
+        => ShowToast(title, Ui.Explain(r.Message), ToastKind.Error, actionText, action, $"$ {r.CommandLine}\n\n{r.Message}", say);
 
     public void ShowDetail(string title, string text)
     {
