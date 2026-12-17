@@ -4,7 +4,8 @@
        원래: StickyTodo.csproj <Version>2.10.1</Version>, HinamizawaGit.csproj <Version>0.7.1</Version> (태그 v* / git-v* 따로) -->
   <PropertyGroup>
     <!-- v3.1.0: KSH Usage 추가 (원래 값 3.0.0) -->
-    <Version>3.1.0</Version>
+    <!-- v3.1.1: KSH Usage 알림 영역 % 아이콘, 30초 새로고침, 테마 화면 (원래 값 3.1.0) -->
+    <Version>3.1.1</Version>
     <Company>kimse1028</Company>
   </PropertyGroup>
 </Project>

@@ -14,8 +14,18 @@ public sealed class UsageSettings
     public double? WindowLeft { get; set; }
     public double? WindowTop { get; set; }
     public bool Topmost { get; set; }
+    // 새로고침 간격 (초). 3.1.1 부터 30초 선택지 때문에 초 단위 (원래: public int RefreshMinutes { get; set; } = 5; 1/5/10분)
+    public int? RefreshSeconds { get; set; }
+    // 3.1.0 설정 파일의 옛 값. 처음 읽을 때 RefreshSeconds 로 옮기는 데만 씀
     public int RefreshMinutes { get; set; } = 5;
     public bool Alerts { get; set; } = true;
+    // 알림 영역에 주간 % · 세션 % 숫자 아이콘 두 개 (3.1.1, 기본 켬)
+    public bool TrayPercent { get; set; } = true;
+
+    // 설정 화면에 보이는 새로고침 간격 (원본은 15초/30초/1분/2분/5분, 기본 5분. 15초는 claude.ai 에 너무 자주 물어서 뺌)
+    public static readonly int[] RefreshChoices = { 30, 60, 300, 600 };
+    public const int DefaultRefreshSeconds = 300;
+    public TimeSpan RefreshInterval => TimeSpan.FromSeconds(RefreshSeconds ?? DefaultRefreshSeconds);
 
     // 연결된 claude.ai 조직 (개인 요금제도 조직 하나). 없으면 로그인 화면
     public string? OrganizationId { get; set; }
@@ -55,7 +65,15 @@ public sealed class UsageSettings
         {
             Current = new UsageSettings();
         }
-        if (Current.RefreshMinutes is not (1 or 5 or 10)) Current.RefreshMinutes = 5;
+        // 원래: if (Current.RefreshMinutes is not (1 or 5 or 10)) Current.RefreshMinutes = 5;
+        Normalize(Current);
+    }
+
+    // 3.1.0 파일(RefreshMinutes 1/5/10)은 초로 옮기고, 모르는 값은 기본 5분
+    public static void Normalize(UsageSettings settings)
+    {
+        if (settings.RefreshSeconds is not { } seconds || !RefreshChoices.Contains(seconds))
+            settings.RefreshSeconds = settings.RefreshMinutes is 1 or 5 or 10 ? settings.RefreshMinutes * 60 : DefaultRefreshSeconds;
     }
 
     public static void Save()

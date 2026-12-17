@@ -41,10 +41,14 @@ public partial class MainWindow : Window
     private bool _exiting;
     private DateTime _lastUpdateCheck = DateTime.MinValue;
     private readonly Dictionary<string, UsageRow> _rows = new();
-    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(30) };
+    // 남은 시간 글자 + 새로고침 때 됐는지 확인. 30초 새로고침이 제때 돌게 10초마다 (원래: TimeSpan.FromSeconds(30))
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(10) };
     private readonly DispatcherTimer _savePosition = new() { Interval = TimeSpan.FromMilliseconds(600) };
     private readonly DoubleAnimation _spin = new(0, 360, TimeSpan.FromSeconds(0.9)) { RepeatBehavior = RepeatBehavior.Forever };
     private readonly SettingsView _settings;
+    // 사용자가 둔 창 위치(위쪽). 설정처럼 긴 화면 때문에 화면 아래로 넘쳐 잠깐 올린 건 여기 안 남김 -> 짧아지면 이 자리로 돌아감
+    private double _homeTop;
+    private bool _autoMoving;
 
     public TrayHost? Tray { get; set; }
 
@@ -71,6 +75,7 @@ public partial class MainWindow : Window
             Left = area.Right - Width + 16 - 12;
             Top = area.Top - 16 + 12;
         }
+        _homeTop = Top;
 
         _settings = new SettingsView(this);
         SettingsHost.Content = _settings;
@@ -105,6 +110,8 @@ public partial class MainWindow : Window
     public Task ConnectWithKeyForTest() => ConnectWithKeyAsync();
     public Task LoginForTest() => LoginAsync();
     public void ShowKeyRowForTest() => KeyToggle_Click(this, new RoutedEventArgs());
+    public string TitleForTest => TitleText.Text;
+    public void GoBackForTest() => GoBack();
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
@@ -135,6 +142,8 @@ public partial class MainWindow : Window
 
     private void Window_LocationChanged(object? sender, EventArgs e)
     {
+        if (_autoMoving) return;   // KeepOnScreen 이 잠깐 올린 건 사용자 위치가 아님
+        _homeTop = Top;
         _savePosition.Stop();
         _savePosition.Start();
     }
@@ -146,7 +155,7 @@ public partial class MainWindow : Window
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         if (e.Key == Key.Escape)
         {
-            if (Showing == Screen.Settings) ShowScreen(_beforeSettings);
+            if (Showing == Screen.Settings) GoBack();
             else HideToTray();
             e.Handled = true;
         }
@@ -177,14 +186,18 @@ public partial class MainWindow : Window
 
     public void ShowScreen(Screen screen)
     {
-        if (screen == Screen.Settings && Showing != Screen.Settings) _beforeSettings = Showing;
+        if (screen == Screen.Settings && Showing != Screen.Settings)
+        {
+            _beforeSettings = Showing;
+            _settings.ShowPage(themes: false);   // 설정은 늘 첫 화면부터 (테마 안쪽 화면은 "테마" 줄을 눌러야)
+        }
         Showing = screen;
         UsagePanel.Visibility = screen == Screen.Usage ? Visibility.Visible : Visibility.Collapsed;
         LoginPanel.Visibility = screen == Screen.Login ? Visibility.Visible : Visibility.Collapsed;
         SettingsHost.Visibility = screen == Screen.Settings ? Visibility.Visible : Visibility.Collapsed;
         BackButton.Visibility = screen == Screen.Settings ? Visibility.Visible : Visibility.Collapsed;
         Face.Visibility = screen == Screen.Settings ? Visibility.Collapsed : Visibility.Visible;
-        TitleText.Text = screen == Screen.Settings ? "설정" : AppInfo.Name;
+        TitleText.Text = screen == Screen.Settings ? _settings.PageTitle : AppInfo.Name;
         TitleText.Margin = new Thickness(screen == Screen.Settings ? 2 : 8, 0, 0, 0);
         RefreshButton.Visibility = screen == Screen.Usage ? Visibility.Visible : Visibility.Collapsed;
         SettingsButton.Visibility = screen == Screen.Settings ? Visibility.Collapsed : Visibility.Visible;
@@ -194,6 +207,7 @@ public partial class MainWindow : Window
         if (screen == Screen.Usage) RenderUsage();
         if (screen == Screen.Login)
         {
+            Tray?.UpdateTooltip(null);   // 사용량을 모르니 알림 영역 % 아이콘도 숨김
             LoginButton.Content = Source.Available ? "claude.ai 로그인" : "WebView2 설치";
             // 세션 키 연결도 WebView2 로 읽으니 런타임이 없으면 숨기고 설치 안내만
             KeyToggle.Visibility = Source.Available ? Visibility.Visible : Visibility.Collapsed;
@@ -215,7 +229,20 @@ public partial class MainWindow : Window
     }
 
     private void Settings_Click(object sender, RoutedEventArgs e) => ToggleSettings();
-    private void Back_Click(object sender, RoutedEventArgs e) => ShowScreen(_beforeSettings);
+    private void Back_Click(object sender, RoutedEventArgs e) => GoBack();
+
+    // 뒤로: 테마 화면 -> 설정 -> 원래 화면
+    private void GoBack()
+    {
+        if (Showing == Screen.Settings && _settings.OnThemePage) _settings.ShowPage(themes: false);
+        else ShowScreen(_beforeSettings);
+    }
+
+    // 설정 안에서 테마 화면을 열고 닫을 때 (SettingsView 가 부름)
+    public void SettingsPageChanged()
+    {
+        if (Showing == Screen.Settings) TitleText.Text = _settings.PageTitle;
+    }
     public void ShowSettings()
     {
         if (Showing != Screen.Settings) ShowScreen(Screen.Settings);
@@ -308,7 +335,7 @@ public partial class MainWindow : Window
         {
             FooterText.Text = _busy && _fetchedAt == null ? "" : _fetchedAt is { } f ? $"{KoreanFormat.Ago(now - f)} 업데이트" : "";
             FooterText.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
-            FooterText.ToolTip = _fetchedAt is { } at ? at.LocalDateTime.ToString("M월 d일 HH:mm:ss") + $" · {UsageSettings.Current.RefreshMinutes}분마다" : null;
+            FooterText.ToolTip = _fetchedAt is { } at ? at.LocalDateTime.ToString("M월 d일 HH:mm:ss") + $" · {KoreanFormat.Every(UsageSettings.Current.RefreshSeconds ?? UsageSettings.DefaultRefreshSeconds)}마다" : null;
         }
         Tray?.UpdateTooltip(snap);
     }
@@ -328,10 +355,13 @@ public partial class MainWindow : Window
     private TimeSpan Interval => _errorKind switch
     {
         FetchErrorKind.Network => TimeSpan.FromMinutes(1),
-        FetchErrorKind.RateLimited => TimeSpan.FromMinutes(Math.Max(3, UsageSettings.Current.RefreshMinutes)),
-        FetchErrorKind.Blocked or FetchErrorKind.BadResponse => TimeSpan.FromMinutes(Math.Max(5, UsageSettings.Current.RefreshMinutes * 2)),
-        _ => TimeSpan.FromMinutes(UsageSettings.Current.RefreshMinutes),
+        // 너무 자주 물었다(429)면 짧은 간격(30초·1분)이어도 3분은 쉼, 막혔으면 5분 넘게
+        FetchErrorKind.RateLimited => Max(TimeSpan.FromMinutes(3), UsageSettings.Current.RefreshInterval),
+        FetchErrorKind.Blocked or FetchErrorKind.BadResponse => Max(TimeSpan.FromMinutes(5), UsageSettings.Current.RefreshInterval * 2),
+        _ => UsageSettings.Current.RefreshInterval,
     };
+
+    private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
 
     private void Tick()
     {
@@ -390,6 +420,8 @@ public partial class MainWindow : Window
             _busy = false;
             StopSpin();
             if (Showing == Screen.Usage) RenderUsage();
+            // 설정 화면에 둔 채 숨겨도 알림 영역 글자·% 아이콘은 새 값으로 (원래: 사용량 화면일 때만 RenderUsage 가 바꿈)
+            else if (Showing == Screen.Settings) Tray?.UpdateTooltip(_snapshot);
         }
     }
 
@@ -626,10 +658,18 @@ public partial class MainWindow : Window
         if (Showing == Screen.Settings) _settings.Render();
     }
 
-    public void SetRefreshMinutes(int minutes)
+    public void SetRefreshSeconds(int seconds)
     {
-        UsageSettings.Current.RefreshMinutes = minutes;
+        UsageSettings.Current.RefreshSeconds = seconds;
         UsageSettings.Save();
+    }
+
+    // 알림 영역 % 아이콘 켜고 끄기 (사용량 화면이 아니면 지금 값만 숨김 상태 그대로)
+    public void SetTrayPercent(bool on)
+    {
+        UsageSettings.Current.TrayPercent = on;
+        UsageSettings.Save();
+        Tray?.UpdateBadges(Showing == Screen.Login ? null : _snapshot);
     }
 
     private void OnThemeChanged()
@@ -710,7 +750,7 @@ public partial class MainWindow : Window
         if (App.SnapshotDir != null || WindowState != WindowState.Normal) return;
         var s = UsageSettings.Current;
         s.WindowLeft = Left;
-        s.WindowTop = Top;
+        s.WindowTop = _homeTop;   // 원래: Top (설정 때문에 올라간 자리가 저장돼 다음에 켜도 위에 있었음)
         UsageSettings.Save();
     }
 
@@ -720,13 +760,28 @@ public partial class MainWindow : Window
            && top < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 80;
 
     // 설정을 열어 카드가 길어지면 화면 아래로 나가지 않게 위로 올림 (창이 있는 모니터 기준)
+    // 다시 짧아지면 사용자가 둔 자리(_homeTop)로 돌아감 (사용자 "설정 갔다 오면 창이 위로 확 올라가는데 불편")
+    // 원래: if (cardBottom > area.Bottom - 4) Top = Math.Max(area.Top - 12, area.Bottom - 4 - ActualHeight + 16);  (올리기만 하고 안 내림)
     private void KeepOnScreen()
     {
         if (!IsLoaded) return;
         var area = WorkArea();
-        double cardBottom = Top + ActualHeight - 16;
-        if (cardBottom > area.Bottom - 4) Top = Math.Max(area.Top - 12, area.Bottom - 4 - ActualHeight + 16);
+        double top = _homeTop;
+        if (top + ActualHeight - 16 > area.Bottom - 4) top = Math.Max(area.Top - 12, area.Bottom - 4 - ActualHeight + 16);
+        if (Math.Abs(top - Top) < 0.5) return;
+        _autoMoving = true;
+        try { Top = top; }
+        finally { _autoMoving = false; }
     }
+
+    // 점검 모드용: 사용자가 창을 이 위치에 둔 것처럼
+    public void MoveForTest(double left, double top)
+    {
+        Left = left;
+        Top = top;
+        _homeTop = top;
+    }
+    public double HomeTopForTest => _homeTop;
 
     private Rect WorkArea()
     {
