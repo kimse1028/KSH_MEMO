@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="KSHUsage/KSHUsage.csproj" />
+  <Project Path="KSHUsage.Core/KSHUsage.Core.csproj" />
+  <Project Path="KSHUsage.Tests/KSHUsage.Tests.csproj" />
+</Solution>

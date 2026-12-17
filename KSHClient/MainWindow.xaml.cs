@@ -13,7 +13,7 @@ using KshClient.Views;
 
 namespace KshClient;
 
-// KSH Client 창: 카드 두 장(Note, Source) + 시트(설치 고르기, 앱 테마, 설정, 제거 확인, Client 업데이트)
+// KSH Client 창: 카드 세 장(Note, Source, Usage. v3.0 은 두 장) + 시트(설치 고르기, 앱 테마, 설정, 제거 확인, Client 업데이트)
 //  - 켤 때: 설치 목록(레지스트리)과 앱 테마는 바로 읽고, 릴리스 목록은 뒤에서 받아 카드에 "업데이트"를 띄움
 //  - 설치/업데이트/제거는 한 번에 하나씩 (다른 카드는 "대기 중")
 //  - 창으로 돌아올 때마다 설치 목록·테마를 다시 읽음 (Windows 설정에서 지웠거나 앱에서 테마를 바꿨을 수 있음)
@@ -32,7 +32,7 @@ public partial class MainWindow : Window
     public static Func<ReleaseAsset, IProgress<(long Done, long Total)>, CancellationToken, Task<string>> Download { get; set; } = Installer.DownloadAsync;
     // 설치 파일을 받지 않고 이 폴더에 있는 것을 씀 (KSHClient.exe --packages <폴더>, 인터넷 없는 PC 용)
     public static string? LocalPackages { get; set; }
-    // Note / Source 의 [업데이트] 알약을 누르면 "KSHClient.exe --update <note|source>" 로 켜짐 -> 릴리스를 받는 대로 그 앱을 바로 업데이트
+    // Note / Source / Usage 의 [업데이트] 알약을 누르면 "KSHClient.exe --update <note|source|usage>" 로 켜짐 -> 릴리스를 받는 대로 그 앱을 바로 업데이트
     public static string? PendingUpdate { get; set; }
 
     private readonly List<ProductCard> _cards = new();
@@ -335,7 +335,8 @@ public partial class MainWindow : Window
             if (themeKey != null) AppThemes.Write(s.Product, themeKey, dark);
             if (wasRunning) await CloseApp(s.Product);   // 저장하고 꺼지게 (못 끄면 설치 파일이 마저 닫음)
             int code = await RunSetup(setup, Installer.SetupArgs(tasks, Installer.LogPath(s.Product.AssetPrefix)));
-            if (code != 0) throw new InvalidOperationException($"설치 프로그램이 오류로 끝남 (코드 {code})");
+            // 원래 "설치 프로그램이 오류로 끝남 (코드 n)" -> 카드 세 장(v3.1)에서 상태 줄이 좁아져 잘려서 짧게
+            if (code != 0) throw new InvalidOperationException($"설치 프로그램 오류 (코드 {code})");
             s.Installed = FindInstalled(s.Product);
             if (s.Installed == null) throw new InvalidOperationException("설치는 끝났는데 설치 목록에 없음");
             if (wasRunning)

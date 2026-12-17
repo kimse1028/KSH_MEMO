@@ -236,6 +236,7 @@ public sealed class ProductCard : Border
             dot = "HoldBrush";
         }
         _statusText.Text = status;
+        _statusText.ToolTip = s.Error != null && !s.Busy ? status : null;   // 오류 글이 길어 잘려도 마우스를 올리면 전부
         _statusText.SetResourceReference(TextBlock.ForegroundProperty, s.Error != null && !s.Busy ? "HoldTextBrush" : "SecondaryBrush");
         _statusDot.SetResourceReference(Shape.FillProperty, dot);
         _primary.Content = text;

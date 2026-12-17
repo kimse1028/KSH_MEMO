@@ -19,7 +19,7 @@ public partial class App : Application
         base.OnStartup(e);
         var args = e.Args;
 
-        // --selftest <설치 파일 폴더> <결과 폴더>: 진짜 설치 파일로 Note/Source 를 설치·테마 편지·업데이트·제거까지 해 봄 (CI, 창 없음)
+        // --selftest <설치 파일 폴더> <결과 폴더>: 진짜 설치 파일로 Note/Source/Usage 를 설치·테마 편지·업데이트·제거까지 해 봄 (CI, 창 없음)
         int t = Array.IndexOf(args, "--selftest");
         if (t >= 0 && t + 2 < args.Length)
         {

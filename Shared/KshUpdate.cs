@@ -7,7 +7,7 @@ using Microsoft.Win32;
 
 namespace Ksh.Themes;
 
-// 새 버전 확인 (KSH Note / KSH Source 가 켤 때 씀. v3.0, 사용자 "Note와 Source는 스스로 확인하면 좋겠네 켤때")
+// 새 버전 확인 (KSH Note / KSH Source / KSH Usage 가 켤 때 씀. v3.0, 사용자 "Note와 Source는 스스로 확인하면 좋겠네 켤때")
 //  - GitHub 릴리스 목록에서 태그 v1.2.3 이고 "<앱>-Setup-1.2.3.exe" 가 붙은 가장 새 버전을 찾아 지금 버전과 비교
 //  - 결과는 %LocalAppData%\KSH\update-check.json 에 같이 둠 (세 앱 공용). 한 시간 안에 본 게 있으면 그걸 씀
 //    -> 앱을 자주 껐다 켜도 GitHub 에 자꾸 묻지 않음 (로그인 없이 묻는 건 한 시간에 60번까지라서)
@@ -19,7 +19,8 @@ public static class KshUpdate
     public const string Repo = "kimse1028/KSH_MEMO";
     public const string ReleasesLatestPage = "https://github.com/" + Repo + "/releases/latest";
     private const string ClientAppId = "23ADAF13-4FF8-4AB9-927B-30025B5E44CC";   // KSHClient/installer/KSHClient.iss 의 AppId
-    private static readonly string[] Prefixes = { "KSHNote", "KSHSource", "KSHClient" };
+    // v3.1: KSHUsage 추가. 원래 값: { "KSHNote", "KSHSource", "KSHClient" }
+    private static readonly string[] Prefixes = { "KSHNote", "KSHSource", "KSHClient", "KSHUsage" };
     private static readonly Regex Tag = new(@"^v(\d+)\.(\d+)\.(\d+)$", RegexOptions.Compiled);
 
     // 점검 모드는 임시 폴더로 바꿈
@@ -158,7 +159,7 @@ public static class KshUpdate
         }
     }
 
-    // [업데이트] 누름: KSH Client 를 켜서 그 앱을 바로 업데이트하게 함 (app = "note" / "source"). Client 가 없으면 릴리스 페이지
+    // [업데이트] 누름: KSH Client 를 켜서 그 앱을 바로 업데이트하게 함 (app = "note" / "source" / "usage"). Client 가 없으면 릴리스 페이지
     public static void OpenUpdater(string app)
     {
         try

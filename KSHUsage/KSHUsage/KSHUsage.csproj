@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- KSH Usage (v3.1): Claude 사용량(현재 세션 / 이번 주 / 모델별)을 바탕화면에 띄워 두는 위젯.
+       원본 claude-usage-widget (Electron, MIT, Slavomir Durej) 의 로그인·사용량 읽기 방식을 WPF 로 다시 짬 (THIRD-PARTY-NOTICES.md).
+       claude.ai 로그인 화면과 사용량 읽기는 WebView2 (Windows 10/11 에 깔린 Edge 엔진) 로 함 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>KshUsage</RootNamespace>
+    <AssemblyName>KSHUsage</AssemblyName>
+    <!-- exe 아이콘: 기본 캐릭터 레나 (Note = 미온, Source = 하뉴, Client = 니나, Usage = 레나). 실행 중 창·알림 영역 아이콘은 고른 테마를 따라감 -->
+    <ApplicationIcon>..\..\Shared\Themes\rena\icon.ico</ApplicationIcon>
+    <Product>KSH Usage</Product>
+    <AssemblyTitle>KSH Usage</AssemblyTitle>
+    <!-- 버전은 KSH 앱 공용 (저장소 맨 위 Directory.Build.props) -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildTime</_Parameter1>
+      <_Parameter2>$([System.DateTime]::UtcNow.ToString("yyyy-MM-dd HH:mm:ss"))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- claude.ai 로그인 창 + 보이지 않는 브라우저로 사용량 읽기 (Cloudflare 가 일반 HTTP 요청은 막아서 원본도 브라우저로 읽음) -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+    <!-- 알림 영역 아이콘 (KSH Note 와 같은 라이브러리) -->
+    <PackageReference Include="H.NotifyIcon.Wpf" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\KSHUsage.Core\KSHUsage.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 캐릭터 테마 그림·목록, Client 테마 편지, 새 버전 확인은 KSH 앱 공용 코드 (복사본 없음) -->
+    <Resource Include="..\..\Shared\Themes\**\*.png" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Resource Include="..\..\Shared\Themes\**\*.ico" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\Shared\KshThemes.cs" Link="Shared\KshThemes.cs" />
+    <Compile Include="..\..\Shared\ThemeRequest.cs" Link="Shared\ThemeRequest.cs" />
+    <Compile Include="..\..\Shared\KshUpdate.cs" Link="Shared\KshUpdate.cs" />
+    <Using Include="Ksh.Themes" />
+    <Using Include="KshUsage.Core" />
+  </ItemGroup>
+
+</Project>

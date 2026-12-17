@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- KSH Usage 에서 화면 없는 부분: claude.ai 응답 읽기, 남은 시간·속도 계산, 한국어 시각 글자.
+       WPF 앱(KSHUsage)이 이걸 쓰고, 리눅스/CI 에서도 테스트함 (KSHUsage.Tests). KSH Source 의 Core/Tests 와 같은 구성 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>KshUsage.Core</RootNamespace>
+  </PropertyGroup>
+
+</Project>

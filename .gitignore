@@ -17,3 +17,5 @@ snapshots-client/
 selftest/
 setups/
 dist/
+publish-usage/
+snapshots-usage/

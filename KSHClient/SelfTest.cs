@@ -21,13 +21,19 @@ public static class SelfTest
 
     private sealed record Legacy(string SetupPrefix, string Name, string Icon);
 
-    // 예전 이름 (v2.10.1 노트, v0.7 Git)
-    private static Legacy OldOf(Product p) => p.Key == "note"
-        ? new Legacy("HinamizawaNote", "Hinamizawa Note", "hinamizawa-note.ico")
-        : new Legacy("HinamizawaGit", "Hinamizawa Git", "hinamizawa-git-hanyu.ico");
+    // 예전 이름 (v2.10.1 노트, v0.7 Git). KSH Usage(v3.1)는 처음부터 KSH 이름이라 없음
+    private static Legacy? OldOf(Product p) => p.Key switch
+    {
+        "note" => new Legacy("HinamizawaNote", "Hinamizawa Note", "hinamizawa-note.ico"),
+        "source" => new Legacy("HinamizawaGit", "Hinamizawa Git", "hinamizawa-git-hanyu.ico"),
+        _ => null,
+    };
 
-    private static string IconOf(Product p) => p.Key == "note" ? "ksh-note.ico" : "ksh-source.ico";
-    private static string FolderOf(Product p) => p.Key == "note" ? "Note" : "Source";
+    // 원래: p.Key == "note" ? "ksh-note.ico" : "ksh-source.ico" / "Note" : "Source"
+    private static string IconOf(Product p) => $"ksh-{p.Key}.ico";
+    private static string FolderOf(Product p) => Products.FolderName(p);
+    private static bool HasStartup(Product p) => Products.HasTask(p, "startup");
+    private static bool HasExplorer(Product p) => Products.HasTask(p, "explorer");
 
     private static string Desktop => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     private static string StartMenu => Environment.GetFolderPath(Environment.SpecialFolder.Programs);
@@ -63,7 +69,7 @@ public static class SelfTest
         }
     }
 
-    // ===================== Note / Source =====================
+    // ===================== Note / Source / Usage =====================
 
     private static async Task TestProductAsync(Product product, string setupDir)
     {
@@ -78,15 +84,15 @@ public static class SelfTest
         if (Find(product) is { } leftover)
         {
             Line($"먼저 깔려 있던 {leftover.Version} 지움");
-            await Installer.UninstallAsync(product, leftover);
+            await Limited($"먼저 깔려 있던 {product.Name} 제거", ct => Installer.UninstallAsync(product, leftover, ct));
         }
 
         // ---------- 1) 옛 이름으로 깔린 PC -> 업데이트 ----------
         var old = OldOf(product);
-        var oldSetup = Directory.Exists(Path.Combine(setupDir, "old"))
+        var oldSetup = old != null && Directory.Exists(Path.Combine(setupDir, "old"))
             ? Directory.GetFiles(Path.Combine(setupDir, "old"), $"{old.SetupPrefix}-Setup-*.exe").OrderBy(f => f).LastOrDefault()
             : null;
-        if (oldSetup != null)
+        if (old != null && oldSetup != null)
         {
             var oldVersion = VersionOf(oldSetup, old.SetupPrefix);
             await RunSetupAsync(oldSetup, $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /LOG=\"{Installer.LogPath(old.SetupPrefix)}\"", $"옛 {old.Name} {oldVersion} 설치");
@@ -107,7 +113,7 @@ public static class SelfTest
             CheckExists(Path.Combine(StartMenu, product.Name + ".lnk"), "새 시작 메뉴 바로가기");
             CheckExists(Path.Combine(updated.Folder, IconOf(product)), "새 아이콘 파일");
             CheckGone(Path.Combine(updated.Folder, old.Icon), "옛 아이콘 파일");
-            if (product.Key == "note")
+            if (HasStartup(product))
             {
                 CheckGone(Path.Combine(StartupFolder, old.Name + ".lnk"), "옛 자동 실행 바로가기");
                 CheckExists(Path.Combine(StartupFolder, product.Name + ".lnk"), "새 자동 실행 바로가기");
@@ -124,7 +130,7 @@ public static class SelfTest
         }
         else
         {
-            Line("옛 설치 파일 없음 -> 이름 바꾸기 점검은 건너뜀");
+            Line(old == null ? "옛 이름 없음 (처음부터 KSH) -> 이름 바꾸기 점검은 건너뜀" : "옛 설치 파일 없음 -> 이름 바꾸기 점검은 건너뜀");
         }
 
         // ---------- 2) 옵션 끄고 새로 설치 -> 업데이트해도 끈 그대로 ----------
@@ -162,7 +168,7 @@ public static class SelfTest
     private static async Task TestThemeLettersAsync(Product product, Installed installed)
     {
         // 꺼진 앱에 편지 -> 켜면 가져가서 저장
-        var first = product.Key == "note" ? "rupa" : "tomo";
+        var first = product.Key switch { "note" => "rupa", "source" => "tomo", _ => "satoko" };
         AppThemes.Write(product, first, false);
         var pending = AppThemes.ReadFromDisk(product);
         Check(pending.Pending && pending.Theme.Key == first, "꺼진 앱 테마가 '켜면 적용'으로 안 읽힘");
@@ -173,7 +179,7 @@ public static class SelfTest
 
         // 켜진 앱에 편지 -> 바로
         await Task.Delay(1500);   // 감시 시작 여유
-        var second = product.Key == "note" ? "momoka" : "subaru";
+        var second = product.Key switch { "note" => "momoka", "source" => "subaru", _ => "nina" };
         AppThemes.Write(product, second, true);
         await WaitAsync(() => ThemeRequest.Peek(product.ThemeApp) == null && AppThemes.ReadFromDisk(product) is { Pending: false } t && t.Theme.Key == second && t.Dark,
             15000, $"켜진 앱이 편지({second} 다크)를 바로 적용하지 않음 (지금 {Describe(product)})");
@@ -183,8 +189,8 @@ public static class SelfTest
     private static void CheckOptionsOff(Product product, string when)
     {
         CheckGone(Path.Combine(Desktop, product.Name + ".lnk"), $"{when}: 끈 바탕화면 바로가기");
-        if (product.Key == "note") CheckGone(Path.Combine(StartupFolder, product.Name + ".lnk"), $"{when}: 끈 자동 실행");
-        else Check(!KeyExists(ShellKey + "KSHSource"), $"{when}: 끈 우클릭 메뉴가 생김");
+        if (HasStartup(product)) CheckGone(Path.Combine(StartupFolder, product.Name + ".lnk"), $"{when}: 끈 자동 실행");
+        if (HasExplorer(product)) Check(!KeyExists(ShellKey + "KSHSource"), $"{when}: 끈 우클릭 메뉴가 생김");
     }
 
     private static async Task UninstallAsync(Product product, string what)
@@ -192,14 +198,14 @@ public static class SelfTest
         var installed = Find(product) ?? throw new InvalidOperationException($"{what}: 설치돼 있지 않음");
         if (Installer.IsRunning(product)) await Installer.CloseAsync(product);
         var sw = Stopwatch.StartNew();
-        int code = await Installer.UninstallAsync(product, installed);
+        int code = await Limited(what, ct => Installer.UninstallAsync(product, installed, ct));
         Check(code == 0, $"{what}: 제거 프로그램 코드 {code}");
         Check(Find(product) == null, $"{what}: 제거했는데 설치 목록에 남음");
         await WaitAsync(() => !File.Exists(installed.ExePath), 10000, $"{what}: 실행 파일이 남음");
         CheckGone(Path.Combine(Desktop, product.Name + ".lnk"), $"{what}: 바탕화면 바로가기");
         CheckGone(Path.Combine(StartMenu, product.Name + ".lnk"), $"{what}: 시작 메뉴 바로가기");
-        if (product.Key == "note") CheckGone(Path.Combine(StartupFolder, product.Name + ".lnk"), $"{what}: 자동 실행");
-        else Check(!KeyExists(ShellKey + "KSHSource") && !KeyExists(BackgroundKey + "KSHSource"), $"{what}: 우클릭 메뉴가 남음");
+        if (HasStartup(product)) CheckGone(Path.Combine(StartupFolder, product.Name + ".lnk"), $"{what}: 자동 실행");
+        if (HasExplorer(product)) Check(!KeyExists(ShellKey + "KSHSource") && !KeyExists(BackgroundKey + "KSHSource"), $"{what}: 우클릭 메뉴가 남음");
         Line($"ok {what} ({sw.ElapsedMilliseconds} ms)");
     }
 
@@ -227,7 +233,7 @@ public static class SelfTest
         Line($"ok Client {version} 설치 ({installed.Folder})");
 
         var uninstaller = installed.Uninstaller ?? Path.Combine(installed.Folder, "unins000.exe");
-        int code = await Installer.RunAsync(uninstaller, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART");
+        int code = await Limited("Client 제거", ct => Installer.RunAsync(uninstaller, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART", ct));
         Check(code == 0, $"Client 제거 코드 {code}");
         await WaitAsync(() => InstallRegistry.Find(Products.ClientAppId, "KSHClient.exe") == null, 20000, "Client 가 설치 목록에 남음");
         CheckGone(Path.Combine(StartMenu, "KSH Client.lnk"), "Client 시작 메뉴 바로가기");
@@ -241,9 +247,33 @@ public static class SelfTest
     private static async Task RunSetupAsync(string exe, string args, string what)
     {
         var sw = Stopwatch.StartNew();
-        int code = await Installer.RunAsync(exe, args);
+        int code = await Limited(what, ct => Installer.RunAsync(exe, args, ct));
         Check(code == 0, $"{what}: 설치 프로그램 코드 {code} (로그 {Installer.TempFolder})");
         Line($"   {what} ({sw.ElapsedMilliseconds} ms)");
+    }
+
+    // 설치·제거 프로그램 하나에 3분까지. 넘으면 멈춘 걸로 보고 그 프로그램을 끝낸 뒤 어느 단계인지 FAIL 로 남김
+    // (전에는 제한이 없어서 멈추면 CI integration 이 30~45분 돌다 취소됐고 로그도 안 남았음)
+    private static readonly TimeSpan StepLimit = TimeSpan.FromMinutes(3);
+
+    private static async Task<int> Limited(string what, Func<CancellationToken, Task<int>> run)
+    {
+        Now(what);
+        using var cts = new CancellationTokenSource(StepLimit);
+        try
+        {
+            return await run(cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            throw new InvalidOperationException($"{what}: 설치/제거 프로그램이 {StepLimit.TotalMinutes:0}분 넘게 안 끝남 (멈춤, 로그 {Installer.TempFolder})");
+        }
+    }
+
+    // 지금 하는 단계 (CI 가 시간 초과로 끊을 때 어디서 멈췄는지 보여 줌)
+    private static void Now(string what)
+    {
+        try { File.WriteAllText(Path.Combine(_out, "selftest-now.txt"), $"{DateTime.Now:HH:mm:ss} {what}"); } catch { }
     }
 
     private static string VersionOf(string setup, string prefix) => Path.GetFileNameWithoutExtension(setup)[(prefix.Length + "-Setup-".Length)..];
@@ -268,7 +298,19 @@ public static class SelfTest
     private static string Describe(Product p)
     {
         var t = AppThemes.ReadFromDisk(p);
-        return $"{t.Theme.Key}{(t.Dark ? " 다크" : "")}{(t.Pending ? " 편지 남음" : "")}, 실행 {(Installer.IsRunning(p) ? "중" : "안 함")}";
+        return $"{t.Theme.Key}{(t.Dark ? " 다크" : "")}{(t.Pending ? " 편지 남음" : "")}, 실행 {(Installer.IsRunning(p) ? "중" : "안 함")}{Responding(p)}";
+    }
+
+    // 켜져 있는데 창이 응답 없음이면 그것도 적음 (편지를 못 받은 게 감시 문제인지, 앱이 멈춘 건지 구분)
+    private static string Responding(Product p)
+    {
+        try
+        {
+            var processes = Process.GetProcessesByName(p.ProcessName);
+            try { return processes.Any(x => x.MainWindowHandle != IntPtr.Zero && !x.Responding) ? ", 창 응답 없음" : ""; }
+            finally { foreach (var x in processes) x.Dispose(); }
+        }
+        catch { return ""; }
     }
 
     private static async Task WaitAsync(Func<bool> done, int timeoutMs, string failure)
