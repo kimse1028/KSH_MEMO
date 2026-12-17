@@ -7,6 +7,7 @@ namespace Ksh.Themes;
 // KSH Client 에서 Note / Source 테마를 바꾸는 편지함 (v3.0, 사용자 "각 앱 테마 설정 할 수 있으면")
 //   %LocalAppData%\KSH\theme-requests\note.json   {"Theme":"nina","DarkMode":false}
 //   %LocalAppData%\KSH\theme-requests\source.json
+//   %LocalAppData%\KSH\theme-requests\usage.json   (v3.1 KSH Usage)
 // Client 는 이 파일만 씀 (앱의 저장 파일 data.json / settings.json 은 앱만 씀 -> 둘이 같은 파일에 덮어쓰는 일 없음).
 // 앱은 켤 때 한 번 + 켜져 있는 동안 폴더를 지켜보다가 편지가 오면 읽고 지운 뒤 테마를 바꾸고 자기 설정에 저장함.
 // 꺼져 있으면 편지가 남아 있다가 다음에 켤 때 적용됨
@@ -14,6 +15,7 @@ public static class ThemeRequest
 {
     public const string Note = "note";
     public const string Source = "source";
+    public const string Usage = "usage";   // v3.1 KSH Usage
 
     public sealed record Letter(string? Theme, bool DarkMode);
 

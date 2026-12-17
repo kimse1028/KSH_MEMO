@@ -1,5 +1,5 @@
 <Solution>
-  <!-- KSH 세 앱을 한 번에 여는 솔루션 (v3.0). 앱 하나만 볼 땐 StickyTodo.slnx, HinamizawaGit/HinamizawaGit.slnx 도 그대로 됨 -->
+  <!-- KSH 앱을 한 번에 여는 솔루션 (v3.0, v3.1 부터 KSH Usage 포함해 넷). 앱 하나만 볼 땐 StickyTodo.slnx, HinamizawaGit/HinamizawaGit.slnx 도 그대로 됨 -->
   <Folder Name="/Shared/">
     <File Path="Directory.Build.props" />
     <File Path="Shared/KshThemes.cs" />
@@ -10,5 +10,8 @@
   <Project Path="HinamizawaGit/HinamizawaGit/HinamizawaGit.csproj" />
   <Project Path="HinamizawaGit/HinamizawaGit.Core/HinamizawaGit.Core.csproj" />
   <Project Path="HinamizawaGit/HinamizawaGit.Tests/HinamizawaGit.Tests.csproj" />
+  <Project Path="KSHUsage/KSHUsage/KSHUsage.csproj" />
+  <Project Path="KSHUsage/KSHUsage.Core/KSHUsage.Core.csproj" />
+  <Project Path="KSHUsage/KSHUsage.Tests/KSHUsage.Tests.csproj" />
   <Project Path="KSHClient/KSHClient.csproj" />
 </Solution>

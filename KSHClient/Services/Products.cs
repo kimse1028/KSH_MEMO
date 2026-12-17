@@ -2,7 +2,7 @@ using System.IO;
 
 namespace KshClient.Services;
 
-// 설치 화면에서 고르는 것 하나 (설치 파일의 [Tasks] 이름과 같아야 함: installer/StickyTodo.iss, HinamizawaGit/installer/HinamizawaGit.iss)
+// 설치 화면에서 고르는 것 하나 (설치 파일의 [Tasks] 이름과 같아야 함: installer/StickyTodo.iss, HinamizawaGit/installer/HinamizawaGit.iss, KSHUsage/installer/KSHUsage.iss)
 public sealed record InstallOption(string Task, string Title, string Description, bool Default);
 
 // KSH Client 가 관리하는 앱 하나
@@ -51,7 +51,27 @@ public static class Products
             new InstallOption("explorer", "탐색기 폴더 우클릭 메뉴", "폴더를 오른쪽 클릭해서 'KSH Source 로 열기'", true),
         });
 
-    public static readonly IReadOnlyList<Product> All = new[] { Note, Source };
+    // v3.1: KSH Usage (Claude 사용량 위젯). 닫기(X)는 알림 영역 숨기기라 Note 처럼 종료 신호로 끔
+    public static readonly Product Usage = new(
+        "usage", "KSH Usage", "Claude 사용량을 바탕화면에서 바로",
+        "현재 세션 · 이번 주 · 모델별 한도 · 알림",
+        "A681FCD2-A87A-4AE4-AF9F-71EF5D84D738", "KSHUsage", "KSHUsage.exe",
+        "rena", ThemeRequest.Usage, Path.Combine(LocalAppData, "KSHUsage", "settings.json"),
+        "설정과 claude.ai 로그인은 지우지 않음. 다시 설치하면 그대로 이어짐",
+        new[]
+        {
+            new InstallOption("desktopicon", "바탕화면 바로가기", "바탕화면에 KSH Usage 아이콘", true),
+            new InstallOption("startup", "Windows 시작할 때 실행", "켜 두면 로그인하자마자 사용량이 보임", true),
+        },
+        QuitSignal: "KSHUsage.Quit");
+
+    // 원래 값: new[] { Note, Source }
+    public static readonly IReadOnlyList<Product> All = new[] { Note, Source, Usage };
+
+    // 설치 폴더 이름 (Programs\KSH\<이것>): "KSH Note" -> "Note"
+    public static string FolderName(Product product) => product.Name.StartsWith("KSH ") ? product.Name[4..] : product.Name;
+
+    public static bool HasTask(Product product, string task) => product.Options.Any(o => o.Task == task);
 
     // Client 자기 자신 (업데이트 확인용)
     public const string ClientAppId = "23ADAF13-4FF8-4AB9-927B-30025B5E44CC";

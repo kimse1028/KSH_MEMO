@@ -1,9 +1,10 @@
 <Project>
-  <!-- KSH 세 앱(KSH Note, KSH Source, KSH Client)이 같이 쓰는 버전 (v3.0, 사용자 "노트 릴리스랑 버전 관리를 같이").
+  <!-- KSH 앱(KSH Note, KSH Source, KSH Client, v3.1 부터 KSH Usage)이 같이 쓰는 버전 (v3.0, 사용자 "노트 릴리스랑 버전 관리를 같이").
        새 버전 낼 때 여기 한 곳만 올림. 태그 v3.0.0 을 올리면 Actions 가 태그 번호로 덮어써서 셋을 한 릴리스로 냄.
        원래: StickyTodo.csproj <Version>2.10.1</Version>, HinamizawaGit.csproj <Version>0.7.1</Version> (태그 v* / git-v* 따로) -->
   <PropertyGroup>
-    <Version>3.0.0</Version>
+    <!-- v3.1.0: KSH Usage 추가 (원래 값 3.0.0) -->
+    <Version>3.1.0</Version>
     <Company>kimse1028</Company>
   </PropertyGroup>
 </Project>

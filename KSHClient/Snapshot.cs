@@ -78,7 +78,7 @@ public static class Snapshot
 
     private static Installed Fake(Product product, string version)
     {
-        var folder = Path.Combine(@"C:\Users\me\AppData\Local\Programs\KSH", product.Key == "note" ? "Note" : "Source");
+        var folder = Path.Combine(@"C:\Users\me\AppData\Local\Programs\KSH", Products.FolderName(product));
         return new Installed(version, folder, Path.Combine(folder, product.ExeName), Path.Combine(folder, "unins000.exe"));
     }
 
@@ -110,6 +110,7 @@ public static class Snapshot
                 new ReleaseAsset($"KSHNote-Setup-{Text(v)}.exe", "https://example/note", 64_200_000, null),
                 new ReleaseAsset($"KSHSource-Setup-{Text(v)}.exe", "https://example/source", 69_800_000, null),
                 new ReleaseAsset($"KSHClient-Setup-{Text(v)}.exe", "https://example/client", 61_500_000, null),
+                new ReleaseAsset($"KSHUsage-Setup-{Text(v)}.exe", "https://example/usage", 63_900_000, null),
             }),
         };
         if (includeClientUpdate)
@@ -131,6 +132,7 @@ public static class Snapshot
             CheckThemes();
             var note = w.Card(Products.Note);
             var source = w.Card(Products.Source);
+            var usage = w.Card(Products.Usage);
             string current = Text(ReleaseFeed.ParseVersion(AppInfo.Version));
 
             // ---------- 처음: 아무것도 안 깔림, 릴리스 확인 중 -> 받음 ----------
@@ -149,7 +151,8 @@ public static class Snapshot
                 if (card.ThemeRowShownForTest) throw new InvalidOperationException($"{card.State.Product.Name}: 안 깔렸는데 테마 줄이 보임");
                 if (!card.StatusTextForTest.StartsWith($"설치 안 됨 · {current}")) throw new InvalidOperationException($"{card.State.Product.Name}: 상태 글자가 다름 ({card.StatusTextForTest})");
             }
-            if (!Shows(note.WatermarkForTest, "mion") || !Shows(source.WatermarkForTest, "hanyu")) throw new InvalidOperationException("안 깔린 카드 뒤 그림이 기본 캐릭터(미온/하뉴)가 아님");
+            if (!Shows(note.WatermarkForTest, "mion") || !Shows(source.WatermarkForTest, "hanyu") || !Shows(usage.WatermarkForTest, "rena"))
+                throw new InvalidOperationException("안 깔린 카드 뒤 그림이 기본 캐릭터(미온/하뉴/레나)가 아님");
             Save(w, dir, "01-fresh.png");
 
             // ---------- 설치 시트: 옵션 2개 + 테마 고르기 ----------
@@ -184,13 +187,16 @@ public static class Snapshot
 
             // ---------- 깔린 상태: Note 최신 + 실행 중, Source 는 예전 Hinamizawa Git 0.7.1 -> 업데이트 ----------
             FakeInstalled["source"] = Fake(Products.Source, "0.7.1");
+            FakeInstalled["usage"] = Fake(Products.Usage, current);   // v3.1: 세 번째 카드도 깔린 모양
             FakeRunning.Add("note");
             w.RefreshLocal();
             await Settle();
             if (source.PrimaryTextForTest != "업데이트" || !source.StatusTextForTest.Contains($"새 버전 {current} · 지금 0.7.1"))
                 throw new InvalidOperationException($"옛 버전인데 [업데이트]가 아님: {source.PrimaryTextForTest} / {source.StatusTextForTest}");
             if (!note.StatusTextForTest.Contains("실행 중")) throw new InvalidOperationException($"실행 중 표시가 없음: {note.StatusTextForTest}");
+            if (usage.PrimaryTextForTest != "열기" || !usage.ThemeNameForTest.StartsWith("레나")) throw new InvalidOperationException($"Usage 카드가 다름: {usage.PrimaryTextForTest} / {usage.ThemeNameForTest}");
             Save(w, dir, "04-installed.png");
+            FakeInstalled.Remove("usage");
 
             // ---------- 앱 테마 시트: Note 를 모모카 + 다크로 ----------
             FakeRunning.Remove("note");
@@ -329,7 +335,10 @@ public static class Snapshot
         if (Installer.SetupArgs(null, "x").Contains("MERGETASKS")) throw new InvalidOperationException("업데이트인데 옵션을 넘김");
         if (!(ReleaseFeed.ParseVersion("2.10.1") < ReleaseFeed.ParseVersion("3.0.0")) || ReleaseFeed.ParseVersion("0.7.1+abc") != new Version(0, 7, 1))
             throw new InvalidOperationException("버전 비교가 틀림");
-        if (Products.All.Select(p => p.AppId).Distinct().Count() != 2 || Products.All.Any(p => p.AppId == Products.ClientAppId))
+        // 원래: Distinct().Count() != 2 (v3.1 KSH Usage 추가로 셋)
+        if (Products.All.Select(p => p.AppId).Distinct().Count() != Products.All.Count || Products.All.Any(p => p.AppId == Products.ClientAppId)
+            || Products.All.Select(p => p.QuitSignal).Where(q => q != null).Distinct().Count() != Products.All.Count(p => p.QuitSignal != null)
+            || Products.FolderName(Products.Usage) != "Usage")
             throw new InvalidOperationException("앱 AppId 가 겹침");
     }
 

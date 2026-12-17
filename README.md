@@ -6,7 +6,7 @@
 <h1 align="center">KSH</h1>
 
 <p align="center">
-  KSH Note · KSH Source · KSH Client<br>
+  KSH Note · KSH Source · KSH Usage · KSH Client<br>
   <sub>캐릭터 테마로 꾸미는 Windows 작업 도구 묶음</sub>
 </p>
 
@@ -20,36 +20,37 @@
 
 ---
 
-## 앱 셋
+## 앱 넷
 | 앱 | 하는 일 | 기본 캐릭터 |
 | --- | --- | --- |
 | **KSH Note** | 바탕화면에 붙여 두는 달력형 할 일 위젯 (예전 Hinamizawa Note) | 미온 |
 | **KSH Source** | SourceTree 처럼 쓰는 Git 클라이언트 (예전 Hinamizawa Git) · [자세히](HinamizawaGit/README.md) | 하뉴 |
-| **KSH Client** | 위 둘을 골라 설치·업데이트·실행·제거하고, 앱마다 테마를 바꾸는 관리 앱 | 니나 |
+| **KSH Usage** | Claude 사용량(현재 세션 · 이번 주 · 모델별)을 바탕화면 위젯으로 (v3.1) · [자세히](KSHUsage/README.md) | 레나 |
+| **KSH Client** | 위 셋을 골라 설치·업데이트·실행·제거하고, 앱마다 테마를 바꾸는 관리 앱 | 니나 |
 
-세 앱은 버전 번호가 하나 (v3.0.0 부터) 이고 한 릴리스로 같이 나감.
+앱들은 버전 번호가 하나 (v3.0.0 부터, KSH Usage 는 v3.1.0 부터) 이고 한 릴리스로 같이 나감.
 
 ## 설치
 [Releases](https://github.com/kimse1028/KSH_MEMO/releases/latest)에서 **`KSHClient-Setup-x.y.z.exe`** 하나만 받아서 실행
 - 관리자 권한 필요 없음. 묻는 화면 없이 바로 설치되고 KSH Client 가 뜸
 - Client 카드에서 필요한 앱만 [설치]: 그 앱 설치 파일만 릴리스에서 받아 창 없이 설치함. 바로가기·자동 실행·탐색기 우클릭 같은 옵션과 처음 테마도 거기서 고름
 - 새 버전이 나오면 카드에 [업데이트]. 켜져 있던 앱은 저장하고 닫은 뒤 바꾸고 다시 켬. Client 자기 업데이트도 위에 띠로 알려줌
-- Client 는 설치할 때만 켜면 됨 (계속 켜 둘 필요 없음). KSH Note / KSH Source 가 켤 때 스스로 새 버전을 확인해서 위쪽에 `3.0.1 업데이트` 알약을 띄움. 누르면 Client 가 열리고 그 앱을 바로 업데이트함 (Client 가 없으면 릴리스 페이지)
-- 앱 하나만 쓰려면 `KSHNote-Setup-x.y.z.exe` / `KSHSource-Setup-x.y.z.exe` 를 바로 실행해도 됨. 설치 없이 쓰려면 `...-portable.zip`
+- Client 는 설치할 때만 켜면 됨 (계속 켜 둘 필요 없음). KSH Note / KSH Source / KSH Usage 가 켤 때 스스로 새 버전을 확인해서 위쪽에 `3.0.1 업데이트` 알약을 띄움. 누르면 Client 가 열리고 그 앱을 바로 업데이트함 (Client 가 없으면 릴리스 페이지)
+- 앱 하나만 쓰려면 `KSHNote-Setup-x.y.z.exe` / `KSHSource-Setup-x.y.z.exe` / `KSHUsage-Setup-x.y.z.exe` 를 바로 실행해도 됨. 설치 없이 쓰려면 `...-portable.zip`
 - 서명 안 된 프로그램이라 SmartScreen 경고가 뜨면 `추가 정보` > `실행`
 - 예전 Hinamizawa Note / Hinamizawa Git (그 전 StickyTodo, Mion's Note) 이 깔려 있으면 Client 에 "업데이트"로 보임. 할 일 데이터, 설정, 위치, 작업표시줄 고정은 그대로 이어지고 예전 이름 바로가기는 새 이름으로 바뀜. 실행 파일(`StickyTodo.exe`, `HinamizawaGit.exe`)과 저장 폴더는 일부러 예전 이름 그대로 둠
 
 ### KSH Client
-- 카드 두 장 (KSH Note, KSH Source): 설치 여부와 버전, 켜져 있는지, 지금 테마. 버튼 하나가 상황에 맞게 [설치] / [업데이트] / [열기]
+- 카드 세 장 (KSH Note, KSH Source, KSH Usage. v3.0 은 두 장): 설치 여부와 버전, 켜져 있는지, 지금 테마. 버튼 하나가 상황에 맞게 [설치] / [업데이트] / [열기]
 - `⋯` 메뉴: 열기, 설치 폴더, 다시 설치, 제거, 릴리스 페이지. 제거해도 할 일 데이터·설정은 남음
 - **앱별 테마**: 카드의 테마 줄을 누르면 그 앱의 캐릭터와 다크 모드를 고름. 켜져 있는 앱은 바로 바뀌고, 꺼져 있으면 다음에 켤 때 그 테마로 뜸 (각 앱 설정에서 바꿔도 됨)
 - 새 버전 확인: Client 를 켤 때, 켜 둔 채로 한 시간마다, 30분 넘게 다른 창에 있다가 돌아올 때 GitHub 릴리스를 봄. 바로 보려면 아래 [새로 확인] 또는 `F5`. 마지막 확인 시각은 아래 줄에 ("최신 릴리스 v3.0.0 · 방금 확인")
 - Client 자기 테마는 오른쪽 위 톱니바퀴 (`Ctrl + ,`). `Esc` 시트 닫기
 - 인터넷이 없는 PC: 설치 파일들을 `packages` 폴더에 넣고 `KSHClient.exe` 옆에 두거나 `KSHClient.exe --packages <폴더>`
-- Client 를 지워도 KSH Note / KSH Source 는 남음 (Windows 설정 > 앱에서 따로 지움)
+- Client 를 지워도 KSH Note / KSH Source / KSH Usage 는 남음 (Windows 설정 > 앱에서 따로 지움)
 
 ## 캐릭터 테마 10명
-세 앱 다 같은 목록을 쓰고, 테마는 앱마다 따로 고름. 설정에는 시리즈별로 두 줄
+모든 앱이 같은 목록을 쓰고, 테마는 앱마다 따로 고름. 설정에는 시리즈별로 두 줄
 - **쓰르라미 울 적에**: 미온, 레나, 리카, 하뉴, 사토코
 - **걸즈 밴드 크라이**: 니나, 모모카, 스바루, 토모, 루파
 
@@ -172,22 +173,22 @@
 - 아이콘이 `^` (숨겨진 아이콘) 안에 들어가 있으면 끌어서 작업표시줄로 빼두면 항상 보임
 
 ## 개발
-1. `KSH.slnx` 를 Visual Studio 2026으로 열기 (세 앱 + Source Core/테스트). Note 만 보려면 `StickyTodo.slnx`
+1. `KSH.slnx` 를 Visual Studio 2026으로 열기 (네 앱 + Source/Usage Core·테스트). Note 만 보려면 `StickyTodo.slnx`
 2. 시작 프로젝트를 고르고 F5 실행 (.NET 10, WPF)
 3. 새 코드가 맞게 떴는지는 왼쪽 위 이름/버전에 마우스를 올려 커밋 번호로 확인 (`git log -1 --oneline` 앞 7자리와 같아야 함)
 
 ### 배포 (새 버전 올리기)
-- 태그 하나를 올리면 GitHub Actions(`ksh.yml`)가 세 앱을 빌드·점검해서 한 릴리스에 설치 파일 셋과 zip 둘을 붙임
+- 태그 하나를 올리면 GitHub Actions(`ksh.yml`)가 네 앱을 빌드·점검해서 한 릴리스에 설치 파일 넷과 zip 셋을 붙임
   ```
   git pull
-  git tag v3.0.0
-  git push origin v3.0.0
+  git tag v3.1.0
+  git push origin v3.1.0
   ```
-- 태그 번호가 세 앱의 버전이 됨. 로컬 빌드 버전은 저장소 맨 위 `Directory.Build.props` 의 `<Version>` 한 곳 (새 버전 낼 때 같이 올림. v2.10.1 까지는 앱마다 csproj, Git 앱은 `git-v*` 태그 따로)
+- 태그 번호가 모든 앱의 버전이 됨. 로컬 빌드 버전은 저장소 맨 위 `Directory.Build.props` 의 `<Version>` 한 곳 (새 버전 낼 때 같이 올림. v2.10.1 까지는 앱마다 csproj, Git 앱은 `git-v*` 태그 따로)
 - `main`에 push만 하면 빌드 + 화면 점검 + 진짜 설치 점검만 함 (Actions > 실행 > Artifacts에서 설치파일과 화면 캡처를 받을 수 있음)
-  - note / source / client: 단일 exe -> 점검 모드로 실제 실행(화면 캡처 + 동작) -> 설치 파일
+  - note / source / usage / client: 단일 exe -> 점검 모드로 실제 실행(화면 캡처 + 동작) -> 설치 파일
   - integration: 진짜 설치 파일로 `KSHClient.exe --selftest` (옛 Hinamizawa 설치 위에 업데이트하면 이름·바로가기가 바뀌는지, 옵션, 테마 편지, 종료 후 업데이트, 제거)
-- 설치 프로그램 스크립트: `installer/StickyTodo.iss` (Note), `HinamizawaGit/installer/HinamizawaGit.iss` (Source), `KSHClient/installer/KSHClient.iss` (Client). Inno Setup 6
+- 설치 프로그램 스크립트: `installer/StickyTodo.iss` (Note), `HinamizawaGit/installer/HinamizawaGit.iss` (Source), `KSHUsage/installer/KSHUsage.iss` (Usage), `KSHClient/installer/KSHClient.iss` (Client). Inno Setup 6
 
 ## 아이콘이 옛날 것(체크 아이콘, 하루)으로 보이면
 Windows가 예전 아이콘을 기억(캐시)하고 있어서임. v2.5 설치 프로그램은 끝날 때 캐시를 새로고침함. 그래도 남아 있으면
@@ -216,7 +217,7 @@ Windows가 예전 아이콘을 기억(캐시)하고 있어서임. v2.5 설치 �
 - `Snapshot.cs` : 점검 모드 (`StickyTodo.exe --snapshot <폴더>`). 예시 데이터로 화면 PNG 저장 + 추가/상태 변경/삭제/되돌리기/상태 바꿔도 순서 그대로/끌어서 순서 바꾸기/검색/숨겼다 다시 보이기/테마 10개와 다크 모드 바꾸기(색 대비 점검 포함)/Client 테마 편지/달 이동 실행, 알림 영역 메뉴 캡처. 실제 데이터는 안 건드림. Actions에서 매 빌드마다 돌고, 캡처는 Artifacts의 `snapshots-note`
 
 ## KSH Client 파일 구조 (`KSHClient/`)
-- `MainWindow.xaml(.cs)` : 카드 두 장 + 시트(설치 고르기, 앱 테마, 설정, 제거 확인, Client 업데이트). 설치·업데이트·제거는 한 번에 하나씩
+- `MainWindow.xaml(.cs)` : 카드 세 장 + 시트(설치 고르기, 앱 테마, 설정, 제거 확인, Client 업데이트). 설치·업데이트·제거는 한 번에 하나씩
 - `Views/ProductCard.cs` : 앱 카드 (상태, 진행 막대, 테마 줄, 뒤에 옅은 SD), `Views/ThemeGrid.cs` : 시리즈별 캐릭터 고르기, `Views/SheetFrame.cs` : 시트 틀
 - `Services/Products.cs` : 관리하는 앱 (AppId, 설치 파일 이름, 실행 파일, 설치 옵션), `InstallRegistry.cs` : 설치 목록 레지스트리 읽기, `ReleaseFeed.cs` : GitHub 릴리스 목록, `Installer.cs` : 받기(크기·sha256 확인)·조용히 설치·정상 종료·제거, `AppThemes.cs` : 앱별 테마 읽기/편지 쓰기
 - `Snapshot.cs` : 점검 모드 (`KSHClient.exe --snapshot <폴더>`, 가짜 설치 상태로 화면 캡처 + 동작). `SelfTest.cs` : 진짜 설치 점검 (`--selftest <설치 파일 폴더> <결과 폴더>`)
