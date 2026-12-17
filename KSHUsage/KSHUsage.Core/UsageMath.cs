@@ -44,33 +44,42 @@ public static class UsageMath
         return at < reset ? at : null;
     }
 
+    // 3.1.2: claude.ai 사용량 화면처럼 "지금 속도로 초기화 전에 100% 에 닿는가" 만 봄
+    //  (사용자 "클로드 공식 쪽 계산이 맞는데 우리 건 왜 주의하래": 이번 주 82%, 7일 중 7일째 -> claude.ai 는 "순조롭습니다", 우리는 "이번 주 사용량 주의")
+    //  1) 다 쓴 한도가 있으면: 그중 가장 늦게 풀리는 것 (그때까지 못 씀)
+    //  2) 지금 속도면 초기화 전에 다 쓰는 한도가 있으면: 그중 가장 먼저 닿는 것 (세션·이번 주·모델별 다 봄)
+    //  3) 아니면 "순조로움 / 내일 초기화까지 여유 있게 쓸 수 있을 것 같음"
+    // 원래: 세션 90% 넘으면 "세션 한도가 거의 다 참", 이번 주 예상 85% 넘으면 "이번 주 사용량 주의", 아니면 "여유 있음 / 지금 속도면 초기화 때 약 n%"
     public static PaceSummary? Summary(UsageSnapshot snapshot, DateTimeOffset now, TimeZoneInfo? zone = null)
     {
         var session = snapshot.Session;
         var week = snapshot.Weekly;
         if (session == null && week == null) return null;
 
-        if (week is { Percent: >= 100 })
-            return new PaceSummary("이번 주 한도를 다 씀", Reset(week, now, zone), UsageLevel.Danger);
-        if (session is { Percent: >= 100 })
-            return new PaceSummary("세션 한도를 다 씀", Reset(session, now, zone), UsageLevel.Danger);
-        if (session is { Percent: >= DangerAt })
-            return new PaceSummary("세션 한도가 거의 다 참", Reset(session, now, zone), UsageLevel.Danger);
+        var maxed = snapshot.Limits.Where(l => l.Percent >= 100)
+            .OrderByDescending(l => l.ResetsAt ?? DateTimeOffset.MaxValue).FirstOrDefault();
+        if (maxed != null)
+            return new PaceSummary($"{Name(maxed)} 한도를 다 씀", Reset(maxed, now, zone), UsageLevel.Danger);
 
-        if (week != null && Projected(week, now) is double p)
-        {
-            int shown = (int)Math.Round(Math.Min(p, 999));
-            if (RunsOutAt(week, now) is { } runsOut)
-                return new PaceSummary("이번 주 한도가 빠듯함",
-                    $"지금 속도면 {KoreanFormat.When(runsOut, now, zone)}쯤 다 씀", UsageLevel.Warn);
-            if (p >= 85)
-                return new PaceSummary("이번 주 사용량 주의", $"지금 속도면 초기화 때 약 {shown}%", UsageLevel.Warn);
-            return new PaceSummary("여유 있음", $"지금 속도면 이번 주 초기화 때 약 {shown}%", UsageLevel.Normal);
-        }
-        if (week != null && week.ResetsAt != null)
-            return new PaceSummary("여유 있음", "이번 주가 막 시작됨", UsageLevel.Normal);
-        return new PaceSummary("여유 있음", "아직 쓴 양이 거의 없음", UsageLevel.Normal);
+        var tight = snapshot.Limits.Select(l => (Limit: l, At: RunsOutAt(l, now)))
+            .Where(x => x.At != null).OrderBy(x => x.At).FirstOrDefault();
+        if (tight.Limit != null)
+            return new PaceSummary($"{Name(tight.Limit)} 한도가 빠듯함",
+                $"지금 속도면 {KoreanFormat.When(tight.At!.Value, now, zone)}쯤 다 씀", UsageLevel.Warn);
+
+        var until = week?.ResetsAt ?? session?.ResetsAt;
+        return new PaceSummary("순조로움",
+            until is { } r ? $"{KoreanFormat.Day(r, now, zone)} 초기화까지 여유 있게 쓸 수 있을 것 같음" : "여유 있게 쓸 수 있을 것 같음",
+            UsageLevel.Normal);
     }
+
+    // 요약에 쓰는 한도 이름: 세션 / 이번 주 / Fable
+    private static string Name(UsageLimit limit) => limit.Kind switch
+    {
+        LimitKind.Session => "세션",
+        LimitKind.Weekly => "이번 주",
+        _ => limit.Label,
+    };
 
     private static string Reset(UsageLimit limit, DateTimeOffset now, TimeZoneInfo? zone)
         => limit.ResetsAt is { } r ? $"{KoreanFormat.When(r, now, zone)} 초기화 · {KoreanFormat.Span(r - now)} 남음" : "초기화 시각 모름";

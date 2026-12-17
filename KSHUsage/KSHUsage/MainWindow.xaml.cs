@@ -58,6 +58,8 @@ public partial class MainWindow : Window
         InitializeComponent();
         Title = AppInfo.Name;
         Face.ToolTip = $"{AppInfo.Name} {AppInfo.Version}\n{AppInfo.BuildLine}";
+        VersionText.Text = AppInfo.Version;
+        VersionText.ToolTip = AppInfo.BuildLine;
 
         var s = UsageSettings.Current;
         Topmost = s.Topmost;
@@ -102,7 +104,9 @@ public partial class MainWindow : Window
     public UsageSnapshot? SnapshotForTest => _snapshot;
     public IReadOnlyDictionary<string, UsageRow> RowsForTest => _rows;
     public SettingsView SettingsForTest => _settings;
-    public string FooterForTest => FooterText.Text;
+    public string FooterForTest => FooterRow.Visibility == Visibility.Visible ? FooterText.Text : "";
+    public string UpdatedForTest => UpdatedText.Visibility == Visibility.Visible ? UpdatedText.Text : "";
+    public string VersionForTest => VersionText.Visibility == Visibility.Visible ? VersionText.Text : "";
     public string SummaryForTest => SummaryHeadline.Text + " / " + SummaryDetail.Text;
     public string LoginStatusForTest => LoginStatus.Visibility == Visibility.Visible ? LoginStatus.Text : "";
     public bool UpdatePillShownForTest => UpdatePill.Visibility == Visibility.Visible;
@@ -199,6 +203,7 @@ public partial class MainWindow : Window
         Face.Visibility = screen == Screen.Settings ? Visibility.Collapsed : Visibility.Visible;
         TitleText.Text = screen == Screen.Settings ? _settings.PageTitle : AppInfo.Name;
         TitleText.Margin = new Thickness(screen == Screen.Settings ? 2 : 8, 0, 0, 0);
+        ShowTitleExtras();
         RefreshButton.Visibility = screen == Screen.Usage ? Visibility.Visible : Visibility.Collapsed;
         SettingsButton.Visibility = screen == Screen.Settings ? Visibility.Collapsed : Visibility.Visible;
         // 사용량 화면에서만 뒤에 SD (로그인 화면엔 가운데 큰 SD, 설정은 얼굴이 많아서 뺌)
@@ -304,8 +309,13 @@ public partial class MainWindow : Window
         ModelBlock.Visibility = ModelRows.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         ModelLine.Visibility = MainRows.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        // ----- 아래 줄 -----
+        // ----- 머리 오른쪽: 언제 읽었는지 (3.1.2, 원래 아래 줄) -----
+        UpdatedText.Text = _fetchedAt is { } fetched ? $"{KoreanFormat.Ago(now - fetched)} 업데이트" : "";
+        UpdatedText.ToolTip = _fetchedAt is { } at ? at.LocalDateTime.ToString("M월 d일 HH:mm:ss") + $" · {KoreanFormat.Every(UsageSettings.Current.RefreshSeconds ?? UsageSettings.DefaultRefreshSeconds)}마다" : null;
+
+        // ----- 아래 줄: 못 읽었을 때만 -----
         FooterAction.Visibility = Visibility.Collapsed;
+        FooterRow.Visibility = _errorKind != null ? Visibility.Visible : Visibility.Collapsed;
         if (_errorKind is { } kind)
         {
             var (text, action) = kind switch
@@ -316,12 +326,7 @@ public partial class MainWindow : Window
                 FetchErrorKind.NoOrganization => ("채팅을 쓰는 계정이 없음", "로그인"),
                 _ => ("claude.ai 응답을 못 읽음", "다시"),
             };
-            // "5분 전 값", 막 읽었으면 "방금 읽은 값" (원래 "방금 값")
-            if (_fetchedAt is { } f)
-            {
-                var ago = KoreanFormat.Ago(now - f);
-                text += ago == "방금" ? " · 방금 읽은 값" : $" · {ago} 값";
-            }
+            // 원래: 뒤에 " · 5분 전 값" 을 붙였음. 3.1.2 부터 머리 오른쪽에 "5분 전 업데이트" 가 있어서 뺌
             FooterText.Text = text;
             FooterText.SetResourceReference(TextBlock.ForegroundProperty, "HoldTextBrush");
             FooterText.ToolTip = _errorDetail;
@@ -330,12 +335,6 @@ public partial class MainWindow : Window
                 FooterAction.Content = action;
                 FooterAction.Visibility = Visibility.Visible;
             }
-        }
-        else
-        {
-            FooterText.Text = _busy && _fetchedAt == null ? "" : _fetchedAt is { } f ? $"{KoreanFormat.Ago(now - f)} 업데이트" : "";
-            FooterText.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
-            FooterText.ToolTip = _fetchedAt is { } at ? at.LocalDateTime.ToString("M월 d일 HH:mm:ss") + $" · {KoreanFormat.Every(UsageSettings.Current.RefreshSeconds ?? UsageSettings.DefaultRefreshSeconds)}마다" : null;
         }
         Tray?.UpdateTooltip(snap);
     }
@@ -702,8 +701,16 @@ public partial class MainWindow : Window
     public void ShowUpdate(string? version)
     {
         UpdatePill.Visibility = version != null ? Visibility.Visible : Visibility.Collapsed;
+        ShowTitleExtras();
         UpdateText.Text = version != null ? $"{version} 업데이트" : "";
         UpdatePill.ToolTip = version != null ? $"지금 {AppInfo.Version} · KSH Client 에서 업데이트" : null;
+    }
+
+    // 머리의 버전(설정 화면·새 버전 알약이 있으면 숨김)과 "방금 업데이트"(사용량 화면만)
+    private void ShowTitleExtras()
+    {
+        VersionText.Visibility = Showing != Screen.Settings && UpdatePill.Visibility != Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        UpdatedText.Visibility = Showing == Screen.Usage ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdatePill_Click(object sender, MouseButtonEventArgs e) => KshUpdate.OpenUpdater("usage");
