@@ -141,10 +141,22 @@ public static class Snapshot
             Expect(w.RowsForTest["five_hour"].PercentText == "17%" && w.RowsForTest["seven_day_fable"].PercentText == "77%", "퍼센트 글자가 다름");
             Expect(w.RowsForTest["five_hour"].SubText.EndsWith("3시간 44분 남음"), "세션 남은 시간: " + w.RowsForTest["five_hour"].SubText);
             Expect(w.RowsForTest["seven_day_fable"].Level == UsageLevel.Warn, "77% 는 노랑이어야 함");
-            Expect(w.SummaryForTest.StartsWith("여유 있음"), "요약: " + w.SummaryForTest);
-            Expect(w.FooterForTest == "방금 업데이트", "아래 줄: " + w.FooterForTest);
+            // 이번 주 69% · Fable 77% 라도 이 속도면 초기화 전에 100% 안 됨 -> claude.ai 처럼 "순조로움" (3.1.2, 원래 "여유 있음")
+            Expect(w.SummaryForTest.StartsWith("순조로움 / ") && w.SummaryForTest.EndsWith("초기화까지 여유 있게 쓸 수 있을 것 같음"), "요약: " + w.SummaryForTest);
+            Expect(w.UpdatedForTest == "방금 업데이트", "머리 오른쪽: " + w.UpdatedForTest);
+            Expect(w.FooterForTest == "", "잘 읽었는데 아래 줄이 보임: " + w.FooterForTest);
+            Expect(w.VersionForTest == AppInfo.Version, "머리 버전: " + w.VersionForTest);
             Expect(UsageSettings.LoadLastUsage("me-1") is { } cached && cached.Snapshot.Limits.Count == 3, "마지막 사용량을 저장 안 함");
             Save(w, dir, "02-usage.png");
+
+            // 사용자 캡처와 같은 값 (2026-12-17): 세션 2%, 이번 주 82%, Fable 94%, 주 초기화 6시간 49분 전
+            // claude.ai 는 "순조롭습니다" -> 우리도 순조로움 (원래 "이번 주 사용량 주의 / 지금 속도면 초기화 때 약 85%")
+            Fake.Body = Usage(2, 269, 82, 6 + 49 / 60.0, fable: 94);
+            await w.RefreshAsync(userAsked: true);
+            await Settle();
+            Expect(w.SummaryForTest.StartsWith("순조로움 / "), "높아도 이 속도면 괜찮은데 요약: " + w.SummaryForTest);
+            Expect(w.RowsForTest["seven_day"].Level == UsageLevel.Warn && w.RowsForTest["seven_day_fable"].Level == UsageLevel.Danger, "막대 색은 그대로 노랑/빨강이어야 함");
+            Save(w, dir, "02b-usage-on-pace.png");
 
             // ---------- 3) 많이 쓴 날: 노랑/빨강 + 모델 둘 + 추가 사용량 + 알림 기록 ----------
             Fake.Body = Usage(92, 48, 81, 50, fable: 100, opus: 41, extra: (1230, 5000));
@@ -152,7 +164,7 @@ public static class Snapshot
             await Settle();
             Expect(w.RowsForTest["five_hour"].Level == UsageLevel.Danger && w.RowsForTest["seven_day"].Level == UsageLevel.Warn, "단계 색이 다름");
             Expect(w.RowsForTest.ContainsKey("extra_usage") && w.RowsForTest["extra_usage"].SubText.StartsWith("$12.30 / $50.00"), "추가 사용량 줄이 다름");
-            Expect(w.SummaryForTest.StartsWith("세션 한도가 거의 다 참"), "요약: " + w.SummaryForTest);
+            Expect(w.SummaryForTest.StartsWith("Fable 한도를 다 씀"), "요약: " + w.SummaryForTest);
             Expect(s.Alerted.TryGetValue("five_hour", out var a) && a.EndsWith("|2"), "세션 90% 알림 기록이 없음");
             Expect(s.Alerted.TryGetValue("seven_day", out var b) && b.EndsWith("|1"), "이번 주 75% 알림 기록이 없음");
             Save(w, dir, "03-usage-high.png");
@@ -175,6 +187,7 @@ public static class Snapshot
             w.ShowUpdate("9.9.9");
             await Settle();
             Expect(w.UpdatePillShownForTest, "업데이트 알약이 안 보임");
+            Expect(w.VersionForTest == "", "알약이 있는데 버전 글자도 보임");
             Save(w, dir, "05-update-pill.png");
             w.ShowUpdate(null);
 

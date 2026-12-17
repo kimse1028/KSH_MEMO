@@ -36,6 +36,18 @@ public static class KoreanFormat
         return $"{local.Month}월 {local.Day}일 {clock}";
     }
 
+    // 날만: "오늘" / "내일" / 일주일 안 "금요일" / 그 뒤 "12월 24일" (claude.ai "내일 초기화될 때까지" 처럼)
+    public static string Day(DateTimeOffset at, DateTimeOffset now, TimeZoneInfo? zone = null)
+    {
+        zone ??= TimeZoneInfo.Local;
+        var local = TimeZoneInfo.ConvertTime(at, zone);
+        int days = (local.Date - TimeZoneInfo.ConvertTime(now, zone).Date).Days;
+        if (days <= 0) return "오늘";
+        if (days == 1) return "내일";
+        if (days < 7) return Days[(int)local.DayOfWeek] + "요일";
+        return $"{local.Month}월 {local.Day}일";
+    }
+
     public static string Clock(DateTimeOffset local)
         => (local.Hour < 12 ? "오전 " : "오후 ") + (local.Hour % 12 == 0 ? 12 : local.Hour % 12) + local.ToString(":mm", Ko);
 

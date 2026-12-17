@@ -44,8 +44,13 @@
                        RenderOptions.BitmapScalingMode="HighQuality"/>
 
                 <DockPanel>
-                    <!-- ===== 머리: [얼굴] KSH Usage [업데이트] ........ [새로고침] [설정] [숨기기] ===== -->
+                    <!-- ===== 머리: [얼굴] KSH Usage 3.1.2 [업데이트] ........ 방금 업데이트 [새로고침] [설정] [숨기기] =====
+                         3.1.2: 버전을 이름 옆에, "방금 업데이트" 를 아래 줄에서 여기로 (사용자 요청). 원래: 왼쪽 묶음만 있는 Grid -->
                     <Grid DockPanel.Dock="Top" Height="44" Margin="14,0,8,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="BackButton" Style="{StaticResource IconButton}" Content="&#xE72B;" Margin="-4,0,2,0"
                                     ToolTip="돌아가기 (Esc)" Click="Back_Click" Visibility="Collapsed"/>
@@ -53,13 +58,19 @@
                                    VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
                             <TextBlock x:Name="TitleText" Text="KSH Usage" Margin="8,0,0,0" FontSize="12" FontWeight="SemiBold"
                                        VerticalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}"/>
+                            <!-- 버전 (새 버전 알약이 뜨면 알약이 대신함, 지금 버전은 알약 툴팁에) -->
+                            <TextBlock x:Name="VersionText" Margin="6,1,0,0" FontSize="11" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource WaitingBrush}"/>
                             <Border x:Name="UpdatePill" Margin="8,0,0,0" CornerRadius="9" Padding="8,2" Cursor="Hand"
                                     VerticalAlignment="Center" Background="{DynamicResource AccentSoftBrush}" Visibility="Collapsed"
                                     MouseLeftButtonUp="UpdatePill_Click">
                                 <TextBlock x:Name="UpdateText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
                             </Border>
                         </StackPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <!-- 마지막으로 읽은 때 (사용량 화면만). 원래 맨 아래 줄 -->
+                            <TextBlock x:Name="UpdatedText" FontSize="11" Margin="8,1,4,0" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource WaitingBrush}"/>
                             <Button x:Name="RefreshButton" Style="{StaticResource IconButton}" ToolTip="새로고침 (F5)" Click="Refresh_Click"
                                     RenderTransformOrigin="0.5,0.5">
                                 <TextBlock x:Name="RefreshGlyph" Text="&#xE72C;" RenderTransformOrigin="0.5,0.5">
@@ -103,8 +114,8 @@
                                 <StackPanel x:Name="ModelRows"/>
                             </StackPanel>
 
-                            <!-- 아래: 언제 읽었는지 / 실패하면 이유 + 다시 -->
-                            <Grid Margin="0,4,0,0">
+                            <!-- 아래: 못 읽었을 때만 이유 + 다시 (언제 읽었는지는 머리 오른쪽으로 옮김, 3.1.2) -->
+                            <Grid x:Name="FooterRow" Margin="0,4,0,0">
                                 <TextBlock x:Name="FooterText" FontSize="11" VerticalAlignment="Center"
                                            Foreground="{DynamicResource WaitingBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,70,0"/>
                                 <Button x:Name="FooterAction" Style="{StaticResource TextButton}" HorizontalAlignment="Right" FontSize="11"
