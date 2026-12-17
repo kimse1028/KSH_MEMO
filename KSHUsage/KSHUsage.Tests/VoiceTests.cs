@@ -183,7 +183,7 @@ public class VoiceTests
         //  설정 설명 11pt: 스위치 줄 ~40, 자동 Fetch 줄(오른쪽 칸 버튼) ~26, 테마 아래 글 ~48, git 위치 줄 ~34 (캡처 14 줄바꿈). SSH 줄은 plink 경로가 붙어서 안 봄
         ("source.auth.", 36.5), ("source.err.", 35.5), ("source.check.", 40.6), ("source.mergeKind.", 31), ("source.kind.", 23),
         ("source.sheet.help", 40.7), ("source.sheet.merge", 36.8), ("source.sheet.reset", 36.8),
-        ("source.set.", 40), ("source.set.autoFetch", 26), ("source.set.ssh", 200), ("source.set.noPlink", 200), ("source.set.theme", 48), ("source.set.gitMissing", 34),
+        ("source.set.", 38.5),   /* 원래 40: CI 캡처 14-settings 에서 스위치 줄은 38.5 쯤에서 넘어감 */ ("source.set.autoFetch", 26), ("source.set.ssh", 200), ("source.set.noPlink", 200), ("source.set.theme", 48), ("source.set.gitMissing", 34),
     };
 
     [Fact]
