@@ -70,17 +70,18 @@ public class VoiceTests
     };
 
     // 자리 너비 (한글 한 글자 = 1). 키 앞부분이 맞는 가장 긴 규칙을 씀
-    //  위젯 요약 큰 글자 17pt 한 줄 ~310px / 설명 12pt 두 줄 / 아래 오류 줄 11pt ~258px (오른쪽 [다시])
+    //  위젯 요약 큰 글자 17pt 한 줄 ~310px / 설명 12pt 한 줄 (CI 캡처: 25.5 넘으면 "요" 한 글자만 다음 줄로 넘어가서 한 줄로 맞춤)
+    //  아래 오류 줄 11pt ~258px (오른쪽 [다시]) / Source 알림 제목 13pt 한 줄 ~22 (넘으면 끝 글자만 넘어감)
     private static readonly (string Prefix, double Max)[] Room =
     {
         ("usage.ok.title", 17), ("usage.tight.title", 17), ("usage.maxed.title", 17), ("usage.loading.title", 17), ("usage.failed.title", 17),
-        ("usage.ok.detail", 44), ("usage.tight.detail", 44), ("usage.maxed.detail", 44), ("usage.loading.detail", 44), ("usage.failed.detail", 44),
+        ("usage.ok.detail", 25.3), ("usage.tight.detail", 25.3), ("usage.maxed.detail", 25.3), ("usage.loading.detail", 25.3), ("usage.failed.detail", 25.3),
         ("usage.err.", 21.5),
         ("usage.login.", 40), ("usage.alert.", 60),
         ("note.empty", 34), ("note.allDone", 30), ("note.undo", 34), ("note.tray.", 28), ("note.hidden.", 40), ("note.search.", 30),
-        ("source.welcome.", 34), ("source.clean", 30), ("source.", 34),
+        ("source.welcome.", 34), ("source.clean", 30), ("source.", 21.5),
         ("client.hello", 50), ("client.feed.", 60), ("client.remove.", 22), ("client.busy", 22),
-        ("sample", 44), ("oops", 34), ("update.", 40),
+        ("sample", 44), ("oops", 34), ("update.", 21.5),
     };
 
     [Fact]

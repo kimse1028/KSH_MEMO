@@ -125,12 +125,11 @@ public partial class MainWindow : Window
         if (stale) _ = CheckReleasesAsync(quiet: _feed == ProductCard.FeedState.Ready);
     }
 
-    // v3.2 캐릭터 말투: 머리 한 줄, 새 버전 확인 줄, 카드 오류 글 (캐릭터나 켜고 끄기가 바뀌면 바로)
+    // v3.2 캐릭터 말투: 머리 한 줄, 새 버전 확인 줄 (캐릭터나 켜고 끄기가 바뀌면 바로)
     private void ShowVoice()
     {
         HelloText.Text = KshVoice.Say("client.hello");
         UpdateFeedText();
-        foreach (var c in _cards) c.Render(_feed);
     }
 
     public string HelloTextForTest => HelloText.Text;
@@ -526,7 +525,8 @@ public partial class MainWindow : Window
     public SheetFrame ShowSettingsSheet()
     {
         var sheet = new SheetFrame("KSH Client 설정", "이 창의 캐릭터와 색. Note, Source 테마는 각 카드의 테마 줄에서", 600, ProductCard.AppIcon(ThemeManager.DefaultKey));
-        var grid = new ThemeGrid(ThemeManager.Current, compact: false);
+        // v3.2: 작은 얼굴 (캐릭터 말투 줄이 늘어서 큰 얼굴이면 640 높이 창에서 [완료]가 잘림). 원래: compact: false
+        var grid = new ThemeGrid(ThemeManager.Current, compact: true);
         var dark = SheetFrame.Switch(ThemeManager.IsDark);
         void Save()
         {

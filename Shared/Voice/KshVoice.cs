@@ -71,7 +71,7 @@ public static partial class KshVoice
     {
         // 모든 앱
         ["sample"] = "",                                    // 설정 미리보기 한 마디 (말투 끔이면 안 보임)
-        ["oops"] = "{0}",                                   // 오류 알림 제목 앞 감탄사 (Source 알림, Client 카드)
+        ["oops"] = "{0}",                                   // 오류 알림 제목 앞 감탄사 (Source 알림)
         ["update.title"] = "{0} 이 나왔음",                  // {0} = "KSH Source 3.2.0"
 
         // KSH Usage: 요약 한 줄 (큰 글자 + 작은 설명)

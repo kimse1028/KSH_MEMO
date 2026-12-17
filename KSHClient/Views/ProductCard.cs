@@ -232,7 +232,7 @@ public sealed class ProductCard : Border
         }
         if (s.Error != null && !s.Busy)
         {
-            status = KshVoice.Say("oops", s.Error);   // v3.2: 캐릭터 감탄사 + 원래 오류 글 (원래: status = s.Error)
+            status = s.Error;   // 말투 안 붙임: 한 줄이라 감탄사가 붙으면 오류 코드가 잘림 (v3.2 CI 캡처 12-error)
             dot = "HoldBrush";
         }
         _statusText.Text = status;
