@@ -25,6 +25,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         TodoStore.Load();   // 달력이 그려지기 전에 데이터부터
+        // v3.0: 꺼져 있는 동안 KSH Client 에서 테마를 바꿨으면 그걸로 (Shared/ThemeRequest.cs). 점검 모드는 임시 폴더라 상관없음
+        TakeThemeRequest(save: true);
         // v2.10: 화면을 만들기 전에 테마 색/그림부터 (저장된 캐릭터 + 다크 모드. 처음엔 미온)
         ThemeManager.Apply(TodoStore.Data.Theme, TodoStore.Data.DarkMode);
         InitializeComponent();
@@ -48,7 +50,7 @@ public partial class MainWindow : Window
         }
 
         // v2.3: 버전 표시. 작업표시줄/Alt+Tab 이름 + 상단 바 얼굴 툴팁 (v2.2까지: Title "StickyTodo" 고정, 툴팁 없음)
-        // v2.8.1: 앱 이름 Mion's Note (v2.8까지: "StickyTodo 2.8.0"). v2.10.1: Hinamizawa Note (AppInfo.Name)
+        // v2.8.1: 앱 이름 Mion's Note (v2.8까지: "StickyTodo 2.8.0"). v2.10.1: Hinamizawa Note, v3.0: KSH Note (AppInfo.Name)
         Title = $"{AppInfo.Name} {AppInfo.Version}";
         AppNameRun.Text = AppInfo.Name;                 // v2.9.1: 왼쪽 위에 이름 + 버전 항상 표시
         VersionRun.Text = $"  v{AppInfo.Version}";
@@ -70,6 +72,15 @@ public partial class MainWindow : Window
         // v2.10: 테마 바뀌면 창 아이콘, 그림자, 알림 영역 아이콘도
         ThemeManager.Changed += OnThemeChanged;
         OnThemeChanged();
+
+        // v3.0: 켜져 있는 동안 KSH Client 에서 테마를 바꾸면 바로 바꿈 (설정 화면에서 고른 것과 같게 저장)
+        _themeWatch = ThemeRequest.Watch(ThemeRequest.Note, letter =>
+        {
+            ApplyThemeLetter(letter);
+            ThemeManager.Apply(TodoStore.Data.Theme, TodoStore.Data.DarkMode);
+            TodoStore.Save();
+        });
+        Closed += (_, _) => _themeWatch?.Dispose();
 
         // v2.7: 알림 영역 아이콘 왼쪽 클릭 판단용 (아이콘을 누르는 순간 이 창은 포커스를 잃음)
         Deactivated += (_, _) => _deactivatedAt = DateTime.UtcNow;
@@ -104,7 +115,36 @@ public partial class MainWindow : Window
 
         // 커진 크기 때문에 화면 밖으로 나갔으면 안으로
         Dispatcher.BeginInvoke(new Action(KeepOnScreen), DispatcherPriority.Loaded);
+
+        // v3.0: 새 버전 확인. 켜고 조금 뒤에 한 번 (시작을 늦추지 않게), 그 뒤 12시간마다 (알림 영역에 며칠씩 떠 있으니)
+        _updateTimer.Tick += async (_, _) =>
+        {
+            _updateTimer.Interval = TimeSpan.FromHours(12);
+            await CheckUpdateAsync();
+        };
+        _updateTimer.Start();
     }
+
+    // ---------- 새 버전 (v3.0) ----------
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+    public string? NewVersion { get; private set; }
+
+    private async Task CheckUpdateAsync()
+    {
+        var latest = await KshUpdate.CheckAsync("KSHNote", AppInfo.Version);
+        if (latest != null) ShowUpdate(latest);
+    }
+
+    // 상단 바 오른쪽에 "3.0.1 업데이트" 알약 (null 이면 숨김)
+    public void ShowUpdate(string? version)
+    {
+        NewVersion = version;
+        UpdateButton.Content = version != null ? $"{version} 업데이트" : null;
+        UpdateButton.ToolTip = version != null ? $"KSH Note {version} 이 나왔음 · KSH Client 에서 업데이트" : null;
+        UpdateButton.Visibility = version != null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void Update_Click(object sender, RoutedEventArgs e) => KshUpdate.OpenUpdater("note");
 
     // ---------- 크기 (전체를 같은 비율로) ----------
     // 기본은 100% (글자·아이콘·간격 원래 크기). 위젯 자체가 패널 펼친 폭 1280 (달력 728 + 패널 548)으로 넓어짐.
@@ -663,6 +703,24 @@ public partial class MainWindow : Window
         bool inView = IsVisible && WindowState != WindowState.Minimized && (Topmost || wasActive);
         if (inView) HideToTray();
         else ShowWidget();
+    }
+
+    // ---------- v3.0: KSH Client 가 보낸 테마 ----------
+
+    private IDisposable? _themeWatch;
+
+    private static void TakeThemeRequest(bool save)
+    {
+        if (ThemeRequest.Take(ThemeRequest.Note) is not { } letter) return;
+        ApplyThemeLetter(letter);
+        if (save) TodoStore.Save();
+    }
+
+    // 모르는 캐릭터 이름이면 캐릭터는 그대로 두고 다크 모드만
+    private static void ApplyThemeLetter(ThemeRequest.Letter letter)
+    {
+        if (ThemePalette.TryFind(letter.Theme) is { } theme) TodoStore.Data.Theme = theme.Key;
+        TodoStore.Data.DarkMode = letter.DarkMode;
     }
 
     // 진짜 종료 (알림 영역 메뉴 "종료", 새로 켠 앱이 이전 것을 닫을 때)

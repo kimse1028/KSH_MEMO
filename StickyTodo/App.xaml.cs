@@ -35,6 +35,8 @@ public partial class App : Application
 
             // 임시 폴더에 예시 데이터
             TodoStore.FolderPath = Path.Combine(Path.GetTempPath(), "StickyTodoSnapshot_" + Guid.NewGuid().ToString("N"));
+            // v3.0: KSH Client 테마 편지함도 임시 폴더 (실제 편지를 점검 모드가 가져가 버리지 않게)
+            ThemeRequest.Folder = Path.Combine(TodoStore.FolderPath, "theme-requests");
             Snapshot.SeedData();
 
             DispatcherUnhandledException += (_, args) =>

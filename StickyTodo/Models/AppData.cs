@@ -24,7 +24,8 @@ public class AppData
     // v2.8.1: 문구를 바꾸면서 이름도 바꿈 -> 예전 TrayHintShown(v2.7)은 읽을 때 무시돼서 새 안내가 한 번 더 뜸
     public bool TrayNoticeShown { get; set; }
 
-    // v2.10 테마 (설정 화면): 캐릭터 이름(mion, rena, rika, hanyu, satoko). null = 미온
+    // v2.10 테마 (설정 화면): 캐릭터 이름(mion, rena, rika, hanyu, satoko, v3.0~ nina, momoka, subaru, tomo, rupa). null = 미온
+    // v3.0: KSH Client 에서 바꾸면 편지(Shared/ThemeRequest.cs)로 와서 여기에 저장됨
     // DarkMode: 그림은 캐릭터 그대로, 색만 원래(v2.9까지) 어두운 색
     public string? Theme { get; set; }
     public bool DarkMode { get; set; }

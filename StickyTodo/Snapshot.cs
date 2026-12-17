@@ -261,9 +261,20 @@ public static class Snapshot
                 if (w.Icon == null) throw new InvalidOperationException($"테마 {theme.Key}: 창 아이콘이 없음");
                 Save(w, dir, $"14-theme-{theme.Key}.png");
             }
+            // v3.0: KSH Client 가 보낸 테마 편지 -> 켜져 있는 앱이 바로 바꾸고 저장, 편지는 지움
+            ThemeRequest.Write(ThemeRequest.Note, "nina", false);
+            for (int waited = 0; waited < 40 && (ThemeManager.Current.Key != "nina" || File.Exists(ThemeRequest.PathFor(ThemeRequest.Note))); waited++)
+                await Task.Delay(100);
+            await Settle();
+            if (ThemeManager.Current.Key != "nina" || TodoStore.Data.Theme != "nina" || ThemeManager.IsDark
+                || File.Exists(ThemeRequest.PathFor(ThemeRequest.Note)) || !w.SettingsView.IsCheckShownForTest("nina"))
+                throw new InvalidOperationException("KSH Client 테마 편지(니나)를 받아도 안 바뀌거나 편지가 남음");
+            Save(w, dir, "14b-theme-from-client.png");
+
             w.SettingsView.SetDarkForTest(true);
             await Settle();
-            var last = ThemeManager.All[ThemeManager.All.Count - 1];
+            // v3.0: 바로 위 편지 점검이 니나로 바꿨으니 지금 테마 기준 (원래: ThemeManager.All 의 마지막 = 고리 마지막에 고른 테마)
+            var last = ThemeManager.Current;
             if (!ThemeManager.IsDark || !TodoStore.Data.DarkMode
                 || ((SolidColorBrush)Application.Current.Resources["BgBrush"]).Color != ThemeManager.ColorOf(last, true, "Bg")
                 || !Shows(w.MascotIcon, last, "head-48.png"))
@@ -300,6 +311,22 @@ public static class Snapshot
             w.CalView.MoveMonth(-1);
             w.ClosePanel();
             await Settle();
+
+            // v3.0: 새 버전 알약 (켤 때 확인한 결과). 확인 규칙도 같이: 3.0.10 > 3.0.9, +커밋 무시, 이상한 글자는 아님
+            if (!KshUpdate.IsNewer("3.0.10", "3.0.9") || KshUpdate.IsNewer("3.0.0", "3.0.0+abc1234") || KshUpdate.IsNewer("x", "1.0.0") || !KshUpdate.IsNewer("v3.1.0", "3.0.5"))
+                throw new InvalidOperationException("새 버전 비교 규칙이 다름");
+            w.ShowUpdate("9.9.9");
+            await Settle();
+            if (w.UpdateButton.Visibility != Visibility.Visible || (w.UpdateButton.Content as string) != "9.9.9 업데이트")
+                throw new InvalidOperationException("새 버전 알약이 안 보임");
+            Save(w, dir, "18-update-pill.png");
+            w.SettingsView.SetDarkForTest(true);
+            await Settle();
+            Save(w, dir, "18b-update-pill-dark.png");
+            w.SettingsView.SetDarkForTest(false);
+            w.ShowUpdate(null);
+            await Settle();
+            if (w.UpdateButton.Visibility == Visibility.Visible) throw new InvalidOperationException("새 버전 알약이 안 숨음");
 
             File.WriteAllText(Path.Combine(dir, "layout.txt"), Layout.ToString());
             File.WriteAllText(Path.Combine(dir, "version.txt"), AppInfo.OneLine + " | title " + w.Title);
@@ -394,7 +421,11 @@ public static class Snapshot
     // 테마 색 (v2.10): 캐릭터 5개 x (밝은 / 다크). 빠진 색 없는지 + 글자가 바탕에 묻히지 않는지 (WCAG 대비)
     private static void CheckThemes()
     {
-        if (ThemeManager.All.Select(t => t.Key).Distinct().Count() != 5) throw new InvalidOperationException("캐릭터 테마가 5개가 아님");
+        // v3.0: 쓰르라미 5 + 걸즈 밴드 크라이 5 (v2.10: 5개)
+        if (ThemeManager.All.Select(t => t.Key).Distinct().Count() != 10) throw new InvalidOperationException("캐릭터 테마가 10개가 아님");
+        foreach (var series in ThemePalette.SeriesOrder)
+            if (ThemeManager.All.Count(t => t.Series == series) != 5) throw new InvalidOperationException($"{series} 테마가 5개가 아님");
+        if (ThemeManager.All.Any(t => !ThemePalette.SeriesOrder.Contains(t.Series))) throw new InvalidOperationException("묶음 이름이 없는 테마가 있음");
         foreach (var theme in ThemeManager.All)
         {
             foreach (var name in ThemeManager.ColorNames)

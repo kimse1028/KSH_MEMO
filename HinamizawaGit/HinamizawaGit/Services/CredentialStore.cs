@@ -75,7 +75,7 @@ public static class CredentialStore
             {
                 Type = CredTypeGeneric,
                 TargetName = target,
-                Comment = "Hinamizawa Git (PR 만들기/목록)",
+                Comment = "KSH Source (PR 만들기/목록)",   // 원래 "Hinamizawa Git (...)". 저장 이름(HinamizawaGit:서버)은 그대로라 저장한 토큰이 이어짐
                 CredentialBlobSize = blob.Length,
                 CredentialBlob = ptr,
                 Persist = CredPersistLocalMachine,

@@ -11,3 +11,9 @@ out/
 installer-out/
 publish-git/
 snapshots-git/
+publish-client/
+snapshots-note/
+snapshots-client/
+selftest/
+setups/
+dist/

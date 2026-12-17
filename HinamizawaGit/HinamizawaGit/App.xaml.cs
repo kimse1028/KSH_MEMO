@@ -12,7 +12,7 @@ public partial class App : Application
 {
     // "--snapshot <폴더>": 점검 모드 (CI). 임시 저장소를 만들어 화면을 캡처하고 기본 동작을 돌려본 뒤 종료
     public static string? SnapshotDir { get; private set; }
-    // 실행할 때 넘긴 폴더 (탐색기 "Hinamizawa Git 으로 열기", 바로가기 인수)
+    // 실행할 때 넘긴 폴더 (탐색기 "KSH Source 로 열기", 바로가기 인수)
     public static string? StartPath { get; private set; }
     // PC 에서 찾은 git. 없으면 null -> 첫 화면에 설치 안내
     public static GitRunner? Git { get; private set; }
@@ -35,6 +35,8 @@ public partial class App : Application
             SnapshotDir = Path.GetFullPath(e.Args[i + 1]);
             Directory.CreateDirectory(SnapshotDir);
             AppSettings.FolderPath = Path.Combine(Path.GetTempPath(), "HinamizawaGitSnapshot_" + Guid.NewGuid().ToString("N"));
+            // v3.0: KSH Client 테마 편지함도 임시 폴더 (실제 편지를 점검 모드가 가져가 버리지 않게)
+            ThemeRequest.Folder = Path.Combine(AppSettings.FolderPath, "theme-requests");
             DispatcherUnhandledException += (_, args) =>
             {
                 Snapshot.Fail(args.Exception);
@@ -46,7 +48,8 @@ public partial class App : Application
             StartPath = e.Args.FirstOrDefault(a => !a.StartsWith("--") && Directory.Exists(a));
             DispatcherUnhandledException += OnUnhandled;
 
-            // 하나만 실행: 이미 떠 있으면 그쪽에 폴더를 넘기고 끝냄 (탐색기 "Hinamizawa Git 으로 열기"를 여러 번 눌러도 창 하나)
+            // 하나만 실행: 이미 떠 있으면 그쪽에 폴더를 넘기고 끝냄 (탐색기 "KSH Source 로 열기"를 여러 번 눌러도 창 하나)
+            // Mutex/파이프 이름은 Hinamizawa Git 때 그대로 (v3.0 이름만 KSH Source)
             _instance = new Mutex(true, "HinamizawaGit.Instance", out bool first);
             if (!first && HandOver(StartPath))
             {
@@ -57,7 +60,15 @@ public partial class App : Application
         }
 
         AppSettings.Load();
+        // v3.0: 꺼져 있는 동안 KSH Client 에서 테마를 바꿨으면 그걸로 (Shared/ThemeRequest.cs)
+        if (ThemeRequest.Take(ThemeRequest.Source) is { } letter) ApplyThemeLetter(letter);
         ThemeManager.Apply(AppSettings.Current.Theme, AppSettings.Current.DarkMode);
+        // 켜져 있는 동안 Client 에서 바꾸면 바로 (설정 화면에서 고른 것과 같게 저장)
+        _themeWatch = ThemeRequest.Watch(ThemeRequest.Source, l =>
+        {
+            ApplyThemeLetter(l);
+            ThemeManager.Apply(AppSettings.Current.Theme, AppSettings.Current.DarkMode);
+        });
         // 원래(v0.6.0): 여기서 따로 뜨는 시작 창(Splash)을 띄웠음 -> v0.6.1 부터 큰 창 안의 시작 화면 (MainWindow.Cover)
         var gitPath = GitLocator.Find(AppSettings.Current.GitPath);
         if (gitPath != null) Git = Configure(new GitRunner(gitPath));
@@ -68,6 +79,15 @@ public partial class App : Application
     }
 
     private static Mutex? _instance;
+    private static IDisposable? _themeWatch;
+
+    // KSH Client 가 보낸 테마를 설정에 저장 (모르는 캐릭터 이름이면 캐릭터는 그대로 두고 다크 모드만)
+    private static void ApplyThemeLetter(ThemeRequest.Letter letter)
+    {
+        if (ThemePalette.TryFind(letter.Theme) is { } theme) AppSettings.Current.Theme = theme.Key;
+        AppSettings.Current.DarkMode = letter.DarkMode;
+        AppSettings.Save();
+    }
     private const string PipeName = "HinamizawaGit.Open";
 
     private static bool HandOver(string? path)

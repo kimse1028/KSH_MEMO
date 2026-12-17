@@ -571,17 +571,49 @@ public static class Snapshot
             settings.ShowTab("theme");
             await Settle();
             if (settings.CurrentTab != "theme") throw new InvalidOperationException("테마 탭으로 안 바뀜");
+            // v3.0: 쓰르라미 울 적에 5 + 걸즈 밴드 크라이 5, 작품별 두 줄
+            if (ThemeManager.All.Count != 10 || ThemePalette.SeriesOrder.Any(series => ThemeManager.All.Count(t => t.Series == series) != 5))
+                throw new InvalidOperationException("캐릭터 테마가 작품별 5명씩 10명이 아님");
+            if (!ThemePalette.SeriesOrder.All(series => w.SheetTextForTest.Contains(series))) throw new InvalidOperationException("테마 탭에 작품 이름이 없음");
+            Save(w, dir, "14c0-settings-theme-top.png");
             w.ScrollSheetToEndForTest();
             await Settle();
             Save(w, dir, "14c-settings-theme.png");
             settings.Choose("rika");
             if (ThemeManager.Current.Key != "rika" || AppSettings.Current.Theme != "rika") throw new InvalidOperationException("테마 탭에서 캐릭터를 골라도 안 바뀜");
+            // v3.0: KSH Client 가 보낸 테마 편지 -> 켜져 있는 앱이 바로 바꾸고 저장, 편지는 지움 (설정 화면도 같이 바뀜)
+            ThemeRequest.Write(ThemeRequest.Source, "momoka", false);
+            for (int waited = 0; waited < 40 && (ThemeManager.Current.Key != "momoka" || File.Exists(ThemeRequest.PathFor(ThemeRequest.Source))); waited++)
+                await Task.Delay(100);
+            await Settle();
+            if (ThemeManager.Current.Key != "momoka" || AppSettings.Current.Theme != "momoka" || ThemeManager.IsDark
+                || File.Exists(ThemeRequest.PathFor(ThemeRequest.Source)))
+                throw new InvalidOperationException("KSH Client 테마 편지(모모카)를 받아도 안 바뀌거나 편지가 남음");
+            Save(w, dir, "14d-theme-from-client.png");
             settings.Choose(ThemeManager.DefaultKey);
             w.CancelSheetForTest();
             await Settle();
             w.ShowWelcome();
             await Settle();
             Save(w, dir, "15-welcome-recent.png");
+
+            // ---------- v3.0: 새 버전 알약 + 처음 한 번 알림 ----------
+            var updateCache = KshUpdate.CachePath;
+            KshUpdate.CachePath = Path.Combine(root, "update-check.json");
+            if (!KshUpdate.FirstNotice("KSHSource", "9.9.9") || KshUpdate.FirstNotice("KSHSource", "9.9.9"))
+                throw new InvalidOperationException("새 버전 알림이 버전마다 한 번만이 아님");
+            if (!KshUpdate.IsNewer("3.0.10", "3.0.9") || KshUpdate.IsNewer("3.0.0", "3.0.0+abc1234")) throw new InvalidOperationException("새 버전 비교 규칙이 다름");
+            w.ClearToastsForTest();
+            w.ShowUpdate("9.9.9");
+            w.ShowUpdateToast("9.9.9");
+            await Settle();
+            if (w.UpdateButton.Visibility != Visibility.Visible || !w.ToastTitlesForTest.Any(t => t.Contains("KSH Source 9.9.9")))
+                throw new InvalidOperationException("새 버전 알약이나 알림이 안 보임");
+            Save(w, dir, "15b-update.png");
+            w.ClearToastsForTest();
+            w.ShowUpdate(null);
+            KshUpdate.CachePath = updateCache;
+            await Settle();
 
             // ---------- 최대화: 작업 표시줄을 덮지 않고 작업 영역에 딱 맞는지 ----------
             var normalSize = (w.ActualWidth, w.ActualHeight);

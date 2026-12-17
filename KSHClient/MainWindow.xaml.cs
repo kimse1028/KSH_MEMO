@@ -1,0 +1,647 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using KshClient.Services;
+using KshClient.Views;
+
+namespace KshClient;
+
+// KSH Client 창: 카드 두 장(Note, Source) + 시트(설치 고르기, 앱 테마, 설정, 제거 확인, Client 업데이트)
+//  - 켤 때: 설치 목록(레지스트리)과 앱 테마는 바로 읽고, 릴리스 목록은 뒤에서 받아 카드에 "업데이트"를 띄움
+//  - 설치/업데이트/제거는 한 번에 하나씩 (다른 카드는 "대기 중")
+//  - 창으로 돌아올 때마다 설치 목록·테마를 다시 읽음 (Windows 설정에서 지웠거나 앱에서 테마를 바꿨을 수 있음)
+public partial class MainWindow : Window
+{
+    public static MainWindow Current { get; private set; } = null!;
+
+    // ---------- 바깥 연결 (점검 모드가 가짜로 바꿔 끼움) ----------
+    public static Func<Product, Installed?> FindInstalled { get; set; } = p => InstallRegistry.Find(p.AppId, p.ExeName);
+    public static Func<CancellationToken, Task<IReadOnlyList<Release>>> FetchReleases { get; set; } = ReleaseFeed.FetchAsync;
+    public static Func<Product, bool> IsRunning { get; set; } = Installer.IsRunning;
+    public static Func<Product, Task> CloseApp { get; set; } = p => Installer.CloseAsync(p);
+    public static Action<string> LaunchApp { get; set; } = exe => Installer.Launch(exe);
+    public static Func<string, string, Task<int>> RunSetup { get; set; } = (exe, args) => Installer.RunAsync(exe, args);
+    public static Func<Product, Installed, Task<int>> Uninstall { get; set; } = Installer.UninstallAsync;
+    public static Func<ReleaseAsset, IProgress<(long Done, long Total)>, CancellationToken, Task<string>> Download { get; set; } = Installer.DownloadAsync;
+    // 설치 파일을 받지 않고 이 폴더에 있는 것을 씀 (KSHClient.exe --packages <폴더>, 인터넷 없는 PC 용)
+    public static string? LocalPackages { get; set; }
+    // Note / Source 의 [업데이트] 알약을 누르면 "KSHClient.exe --update <note|source>" 로 켜짐 -> 릴리스를 받는 대로 그 앱을 바로 업데이트
+    public static string? PendingUpdate { get; set; }
+
+    private readonly List<ProductCard> _cards = new();
+    private ProductCard.FeedState _feed = ProductCard.FeedState.Loading;
+    private IReadOnlyList<Release> _releases = Array.Empty<Release>();
+    private DateTime? _checkedAt;
+    private (Release Release, ReleaseAsset Asset)? _clientUpdate;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly CancellationTokenSource _closing = new();
+    private readonly DispatcherTimer _feedTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    private SheetFrame? _sheet;
+
+    public MainWindow()
+    {
+        Current = this;
+        InitializeComponent();
+        Title = $"{AppInfo.Name} {AppInfo.Version}";
+        AppNameRun.Text = AppInfo.Name;
+        VersionRun.Text = $"  v{AppInfo.Version}";
+        AppBadge.ToolTip = $"{AppInfo.Name} {AppInfo.Version}\n{AppInfo.BuildLine}\n{AppInfo.ExePath}";
+
+        foreach (var product in Products.All)
+        {
+            var card = new ProductCard(new ProductState(product, AppThemes.Read(product)));
+            card.PrimaryClicked += OnPrimary;
+            card.ThemeClicked += c => ShowAppThemeSheet(c);
+            card.MenuClicked += OnMenu;
+            _cards.Add(card);
+            Cards.Children.Add(card);
+        }
+
+        var saved = ClientSettings.Current;
+        if (saved.WindowLeft is double l && saved.WindowTop is double t && IsOnScreen(l, t))
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = l;
+            Top = t;
+        }
+
+        ThemeManager.Changed += OnThemeChanged;
+        OnThemeChanged();
+        // 원래: _feedTimer.Tick += (_, _) => UpdateFeedText();  (켤 때만 확인)
+        _feedTimer.Tick += (_, _) =>
+        {
+            UpdateFeedText();
+            RecheckIfStale(TimeSpan.FromHours(1));   // 켜 둔 채로 있어도 한 시간마다 새 버전 확인
+        };
+    }
+
+    public IReadOnlyList<ProductCard> CardsForTest => _cards;
+    public SheetFrame? SheetForTest => _sheet;
+    public ProductCard Card(Product product) => _cards.First(c => c.State.Product == product);
+
+    private static bool IsOnScreen(double left, double top)
+        => left > SystemParameters.VirtualScreenLeft - 100 && top > SystemParameters.VirtualScreenTop - 10
+           && left < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 200
+           && top < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 100;
+
+    private void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        RefreshLocal();
+        if (App.SnapshotDir is { } dir)
+        {
+            _ = Snapshot.RunAsync(this, dir);
+            return;
+        }
+        _feedTimer.Start();
+        _ = CheckReleasesAsync();
+    }
+
+    private void Window_Activated(object? sender, EventArgs e)
+    {
+        if (App.SnapshotDir != null) return;
+        RefreshLocal();
+        RecheckIfStale(TimeSpan.FromMinutes(30));   // 오래 다른 창에 있다가 돌아오면 다시 확인
+    }
+
+    // 마지막 확인이 오래됐으면 조용히 다시 확인. 설치/업데이트 중이거나 이미 확인 중이면 건너뜀.
+    // 확인에 실패한 상태면 2분마다 다시 시도 (인터넷이 돌아오면 저절로 풀림)
+    private DateTime? _lastAttempt;
+    private void RecheckIfStale(TimeSpan maxAge)
+    {
+        if (App.SnapshotDir != null || _checking || _cards.Any(c => c.State.Busy)) return;
+        var now = DateTime.Now;
+        bool stale = _feed == ProductCard.FeedState.Failed
+            ? _lastAttempt is not DateTime a || now - a > TimeSpan.FromMinutes(2)
+            : _checkedAt is not DateTime c || now - c > maxAge;
+        if (stale) _ = CheckReleasesAsync(quiet: _feed == ProductCard.FeedState.Ready);
+    }
+
+    private void OnThemeChanged()
+    {
+        try { Icon = BitmapFrame.Create(ThemePalette.IconUri(ThemeManager.Current)); }
+        catch { /* 아이콘을 못 읽어도 창은 그대로 */ }
+    }
+
+    // ---------- 상태 읽기 ----------
+
+    // 설치 목록 + 앱 테마 + 실행 중인지 (빠름: 레지스트리와 작은 파일만)
+    public void RefreshLocal()
+    {
+        foreach (var card in _cards)
+        {
+            var s = card.State;
+            if (s.Busy) continue;
+            s.Installed = FindInstalled(s.Product);
+            s.Theme = AppThemes.Read(s.Product);
+            s.Running = s.Installed != null && IsRunning(s.Product);
+            card.Render(_feed);
+        }
+    }
+
+    // quiet: 뒤에서 다시 확인할 때. 카드를 "확인 중"으로 바꾸지 않고 (깜빡임 없음) 받으면 그때 바꿈, 실패하면 전에 받은 것 그대로
+    private bool _checking;
+    public async Task CheckReleasesAsync(bool quiet = false)
+    {
+        if (_checking) return;
+        _checking = true;
+        _lastAttempt = DateTime.Now;
+        if (!quiet)
+        {
+            _feed = ProductCard.FeedState.Loading;
+            RefreshButton.IsEnabled = false;
+            UpdateFeedText();
+            foreach (var card in _cards) card.Render(_feed);
+        }
+        try
+        {
+            _releases = await FetchReleases(_closing.Token);
+            _feed = ProductCard.FeedState.Ready;
+            _checkedAt = DateTime.Now;
+        }
+        catch (OperationCanceledException) when (_closing.IsCancellationRequested)
+        {
+            return;
+        }
+        catch
+        {
+            if (!quiet) _feed = ProductCard.FeedState.Failed;
+        }
+        finally
+        {
+            _checking = false;
+        }
+        RefreshButton.IsEnabled = true;
+        ApplyReleases();
+    }
+
+    // 받아 둔 릴리스 목록으로 카드/Client 업데이트 알림 맞춤
+    public void ApplyReleases()
+    {
+        foreach (var card in _cards)
+        {
+            card.State.Latest = ReleaseFeed.Latest(_releases, card.State.Product.AssetPrefix);
+            card.Render(_feed);
+        }
+        _clientUpdate = ReleaseFeed.Latest(_releases, Products.ClientAssetPrefix) is { } c && c.Release.Version > ReleaseFeed.ParseVersion(AppInfo.Version)
+            ? c : null;
+        ClientUpdateBanner.Visibility = _clientUpdate != null ? Visibility.Visible : Visibility.Collapsed;
+        if (_clientUpdate is { } u) ClientUpdateText.Text = $"KSH Client {u.Release.VersionText} 업데이트";
+        UpdateFeedText();
+        StartPendingUpdate();
+    }
+
+    // 앱에서 [업데이트]를 눌러 켜졌으면 (또는 켜져 있는데 다시 눌렀으면) 그 카드를 바로 업데이트
+    private void StartPendingUpdate()
+    {
+        if (PendingUpdate is not { } key || _feed != ProductCard.FeedState.Ready) return;
+        PendingUpdate = null;
+        var card = _cards.FirstOrDefault(c => c.State.Product.Key == key);
+        if (card == null || card.State.Busy) return;
+        if (card.State.HasUpdate) _ = InstallAsync(card, tasks: null, themeKey: null, dark: false);
+    }
+
+    // 이미 켜져 있는 Client 에 [업데이트] 요청이 옴 (App.xaml.cs, 두 번째로 켠 쪽이 남긴 요청)
+    public void RequestUpdate(string key)
+    {
+        PendingUpdate = key;
+        RefreshLocal();
+        if (_checking) return;   // 지금 확인 중이면 끝나는 대로 시작
+        if (_feed == ProductCard.FeedState.Ready && _checkedAt is DateTime t && DateTime.Now - t < TimeSpan.FromMinutes(1)) StartPendingUpdate();
+        else _ = CheckReleasesAsync(quiet: _feed == ProductCard.FeedState.Ready);
+    }
+
+    // 점검 모드: 받은 것처럼 릴리스 목록을 넣음
+    public void SetReleasesForTest(IReadOnlyList<Release> releases, ProductCard.FeedState feed)
+    {
+        _releases = releases;
+        _feed = feed;
+        _checkedAt = feed == ProductCard.FeedState.Ready ? DateTime.Now : null;
+        RefreshButton.IsEnabled = feed != ProductCard.FeedState.Loading;
+        ApplyReleases();
+    }
+
+    private void UpdateFeedText()
+    {
+        FeedText.Text = _feed switch
+        {
+            ProductCard.FeedState.Loading => "새 버전 확인 중…",
+            ProductCard.FeedState.Failed => "새 버전을 확인하지 못함 · 인터넷 연결을 확인한 뒤 새로 확인",
+            _ => (_releases.Count > 0 ? $"최신 릴리스 v{_releases[0].VersionText}" : "올라온 릴리스 없음") + " · " + Ago(_checkedAt),
+        };
+    }
+
+    private static string Ago(DateTime? at)
+    {
+        if (at is not DateTime t) return "";
+        var span = DateTime.Now - t;
+        return span.TotalMinutes < 1 ? "방금 확인" : span.TotalHours < 1 ? $"{(int)span.TotalMinutes}분 전 확인" : $"{t:HH:mm} 확인";
+    }
+
+    // ---------- 카드 동작 ----------
+
+    private void OnPrimary(ProductCard card)
+    {
+        var s = card.State;
+        if (s.Busy) return;
+        if (s.Installed == null) ShowInstallSheet(card);
+        else if (s.HasUpdate) _ = InstallAsync(card, tasks: null, themeKey: null, dark: false);
+        else Open(card);
+    }
+
+    private void OnMenu(ProductCard card, string action)
+    {
+        var s = card.State;
+        switch (action)
+        {
+            case "open": Open(card); break;
+            case "folder":
+                if (s.Installed != null) TryStart("explorer.exe", $"\"{s.Installed.Folder}\"");
+                break;
+            case "reinstall": _ = InstallAsync(card, tasks: null, themeKey: null, dark: false); break;
+            case "uninstall": ShowUninstallSheet(card); break;
+            case "page": TryStart(s.Latest?.Release.PageUrl ?? ReleaseFeed.ReleasesPage, null); break;
+        }
+    }
+
+    private void Open(ProductCard card)
+    {
+        var s = card.State;
+        if (s.Installed == null) return;
+        try
+        {
+            LaunchApp(s.Installed.ExePath);
+            s.Running = true;
+            s.Error = null;
+        }
+        catch (Exception ex)
+        {
+            s.Error = "열지 못함 · " + ex.Message;
+        }
+        card.Render(_feed);
+    }
+
+    private static void TryStart(string target, string? args)
+    {
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true, Arguments = args ?? "" }); }
+        catch { /* 못 열어도 그냥 둠 */ }
+    }
+
+    // 설치 / 업데이트 / 다시 설치. tasks = null 이면 지난번에 고른 옵션 그대로 (업데이트)
+    public async Task InstallAsync(ProductCard card, IReadOnlyDictionary<string, bool>? tasks, string? themeKey, bool dark)
+    {
+        var s = card.State;
+        if (s.Busy || s.Latest is not { } latest) return;
+        bool update = s.Installed != null;
+        s.Error = null;
+        s.BusyLabel = "대기 중";
+        s.BusyDetail = "앞의 작업이 끝나면 시작";
+        card.Render(_feed);
+        await _gate.WaitAsync();
+        string? downloaded = null;
+        try
+        {
+            string setup;
+            var local = LocalPackages != null ? Path.Combine(LocalPackages, latest.Asset.Name) : null;
+            if (local != null && File.Exists(local)) setup = local;
+            else
+            {
+                s.BusyLabel = "받는 중";
+                s.BusyDetail = $"받는 중 · {Installer.Size(latest.Asset.Size)}";
+                s.Progress = 0;
+                card.Render(_feed);
+                var progress = new Progress<(long Done, long Total)>(p =>
+                {
+                    if (s.BusyLabel != "받는 중") return;
+                    s.Progress = p.Total > 0 ? (double)p.Done / p.Total : null;
+                    s.BusyDetail = $"받는 중 · {Installer.Size(p.Done)} / {Installer.Size(p.Total)}";
+                    card.Render(_feed);
+                });
+                setup = downloaded = await Download(latest.Asset, progress, _closing.Token);
+            }
+
+            s.BusyLabel = update ? "업데이트 중" : "설치 중";
+            s.BusyDetail = update ? $"{latest.Release.VersionText} 로 바꾸는 중 · 켜져 있으면 잠깐 닫힘" : $"{latest.Release.VersionText} 설치 중";
+            s.Progress = null;
+            card.Render(_feed);
+            bool wasRunning = IsRunning(s.Product);
+            // 테마는 설치 전에 편지로 (처음 켤 때 바로 그 테마로 뜨게)
+            if (themeKey != null) AppThemes.Write(s.Product, themeKey, dark);
+            if (wasRunning) await CloseApp(s.Product);   // 저장하고 꺼지게 (못 끄면 설치 파일이 마저 닫음)
+            int code = await RunSetup(setup, Installer.SetupArgs(tasks, Installer.LogPath(s.Product.AssetPrefix)));
+            if (code != 0) throw new InvalidOperationException($"설치 프로그램이 오류로 끝남 (코드 {code})");
+            s.Installed = FindInstalled(s.Product);
+            if (s.Installed == null) throw new InvalidOperationException("설치는 끝났는데 설치 목록에 없음");
+            if (wasRunning)
+            {
+                try { LaunchApp(s.Installed.ExePath); } catch { /* 다시 켜지 못해도 설치는 됨 */ }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            s.Error = (update ? "업데이트하지 못함 · " : "설치하지 못함 · ") + Short(ex);
+        }
+        finally
+        {
+            if (downloaded != null) { try { File.Delete(downloaded); } catch { } }
+            s.BusyLabel = null;
+            s.BusyDetail = null;
+            s.Progress = null;
+            _gate.Release();
+            if (!_closing.IsCancellationRequested)
+            {
+                s.Theme = AppThemes.Read(s.Product);
+                s.Running = s.Installed != null && IsRunning(s.Product);
+                card.Render(_feed);
+            }
+        }
+    }
+
+    public async Task UninstallAsync(ProductCard card)
+    {
+        var s = card.State;
+        if (s.Busy || s.Installed is not { } installed) return;
+        s.Error = null;
+        s.BusyLabel = "대기 중";
+        s.BusyDetail = "앞의 작업이 끝나면 시작";
+        card.Render(_feed);
+        await _gate.WaitAsync();
+        try
+        {
+            s.BusyLabel = "제거 중";
+            s.BusyDetail = $"{s.Product.Name} 를 닫고 지우는 중";
+            card.Render(_feed);
+            if (IsRunning(s.Product)) await CloseApp(s.Product);
+            int code = await Uninstall(s.Product, installed);
+            s.Installed = FindInstalled(s.Product);
+            if (s.Installed != null) s.Error = $"제거하지 못함 (코드 {code})";
+        }
+        catch (Exception ex)
+        {
+            s.Error = "제거하지 못함 · " + Short(ex);
+        }
+        finally
+        {
+            s.BusyLabel = null;
+            s.BusyDetail = null;
+            _gate.Release();
+            s.Running = false;
+            card.Render(_feed);
+        }
+    }
+
+    private static string Short(Exception ex) => ex switch
+    {
+        HttpRequestException => "인터넷 연결을 확인",
+        TaskCanceledException => "응답이 너무 늦음",
+        _ => ex.Message,
+    };
+
+    // ---------- 시트 ----------
+
+    public void ShowSheet(SheetFrame sheet)
+    {
+        _sheet = sheet;
+        SheetPresenter.Content = sheet;
+        SheetLayer.Visibility = Visibility.Visible;
+        SheetLayer.Opacity = 0;
+        SheetLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)));
+        var scale = new System.Windows.Media.ScaleTransform(0.97, 0.97);
+        sheet.RenderTransformOrigin = new Point(0.5, 0.5);
+        sheet.RenderTransform = scale;
+        var grow = new DoubleAnimation(0.97, 1, TimeSpan.FromMilliseconds(180)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+        scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleXProperty, grow);
+        scale.BeginAnimation(System.Windows.Media.ScaleTransform.ScaleYProperty, grow);
+    }
+
+    public void CloseSheet()
+    {
+        _sheet = null;
+        SheetLayer.BeginAnimation(OpacityProperty, null);
+        SheetLayer.Visibility = Visibility.Collapsed;
+        SheetPresenter.Content = null;
+    }
+
+    private void Scrim_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_sheet?.Dismissible == true) CloseSheet();
+    }
+
+    public SheetFrame ShowInstallSheet(ProductCard card)
+    {
+        var s = card.State;
+        var p = s.Product;
+        var (release, asset) = s.Latest!.Value;
+        var sheet = new SheetFrame($"{p.Name} 설치", $"{release.VersionText} · {Installer.Size(asset.Size)} · 관리자 권한 필요 없음", 560, ProductCard.AppIcon(p.DefaultTheme));
+        sheet.Body.Children.Add(SheetFrame.Section("설치 옵션"));
+        var toggles = new Dictionary<string, System.Windows.Controls.Primitives.ToggleButton>();
+        foreach (var option in p.Options)
+        {
+            var toggle = SheetFrame.Switch(option.Default);
+            toggles[option.Task] = toggle;
+            sheet.Body.Children.Add(SheetFrame.SwitchRow(option.Title, option.Description, toggle));
+        }
+        // 테마: 예전에 깔았다 지운 거면 그때 고른 테마가 남아 있어서 그걸로 시작
+        var current = AppThemes.Read(p);
+        sheet.Body.Children.Add(SheetFrame.Section("테마", 14));
+        var grid = new ThemeGrid(current.Theme, compact: true);
+        sheet.Body.Children.Add(grid);
+        var hint = SheetFrame.Note("설치한 뒤에도 카드의 테마 줄이나 앱 설정에서 바꿀 수 있음", 8);
+        hint.FontSize = 11;
+        hint.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
+        sheet.Body.Children.Add(hint);
+        sheet.AddButton("취소", "SecondaryButton", CloseSheet);
+        sheet.AddButton("설치", "PrimaryButton", () =>
+        {
+            CloseSheet();
+            var tasks = toggles.ToDictionary(t => t.Key, t => t.Value.IsChecked == true);
+            _ = InstallAsync(card, tasks, grid.Selected != current.Theme ? grid.Selected.Key : null, current.Dark);
+        }, isDefault: true);
+        ShowSheet(sheet);
+        return sheet;
+    }
+
+    public SheetFrame ShowAppThemeSheet(ProductCard card)
+    {
+        var s = card.State;
+        var p = s.Product;
+        var current = AppThemes.Read(p);
+        string Idle() => IsRunning(p) ? $"켜져 있는 {p.Name} 에 바로 적용됨" : $"{p.Name} 를 켜면 적용됨";
+        var sheet = new SheetFrame($"{p.Name} 테마", Idle(), 600, ProductCard.AppIcon(p.DefaultTheme));
+        var grid = new ThemeGrid(current.Theme, compact: false);
+        var dark = SheetFrame.Switch(current.Dark);
+        void Apply()
+        {
+            AppThemes.Write(p, grid.Selected.Key, dark.IsChecked == true);
+            s.Theme = AppThemes.Read(p);
+            card.Render(_feed);
+            _ = ConfirmAppliedAsync(card, sheet, Idle);
+        }
+        grid.Chosen += _ => Apply();
+        sheet.Body.Children.Add(grid);
+        sheet.Body.Children.Add(SheetFrame.Section("화면", 16));
+        sheet.Body.Children.Add(SheetFrame.SwitchRow("다크 모드", "캐릭터 그림은 그대로, 색만 어두운 원래 모습으로", dark, _ => Apply()));
+        sheet.AddButton("완료", "PrimaryButton", CloseSheet, isDefault: true);
+        ShowSheet(sheet);
+        return sheet;
+    }
+
+    // 켜져 있는 앱이 편지를 가져가면 "적용됨"
+    private async Task ConfirmAppliedAsync(ProductCard card, SheetFrame sheet, Func<string> idle)
+    {
+        var p = card.State.Product;
+        for (int i = 0; i < 15; i++)
+        {
+            await Task.Delay(100);
+            if (ThemeRequest.Peek(p.ThemeApp) == null) break;
+        }
+        card.State.Theme = AppThemes.Read(p);
+        card.Render(_feed);
+        if (_sheet == sheet) sheet.Subtitle = card.State.Theme.Pending ? $"{p.Name} 를 켜면 적용됨" : $"{p.Name} 에 적용됨";
+    }
+
+    public SheetFrame ShowSettingsSheet()
+    {
+        var sheet = new SheetFrame("KSH Client 설정", "이 창의 캐릭터와 색. Note, Source 테마는 각 카드의 테마 줄에서", 600, ProductCard.AppIcon(ThemeManager.DefaultKey));
+        var grid = new ThemeGrid(ThemeManager.Current, compact: false);
+        var dark = SheetFrame.Switch(ThemeManager.IsDark);
+        void Save()
+        {
+            ClientSettings.Current.Theme = ThemeManager.Current.Key;
+            ClientSettings.Current.DarkMode = ThemeManager.IsDark;
+            ClientSettings.Save();
+        }
+        grid.Chosen += theme =>
+        {
+            ThemeManager.Apply(theme.Key, ThemeManager.IsDark);
+            Save();
+        };
+        sheet.Body.Children.Add(grid);
+        sheet.Body.Children.Add(SheetFrame.Section("화면", 16));
+        sheet.Body.Children.Add(SheetFrame.SwitchRow("다크 모드", "캐릭터 그림은 그대로, 색만 어두운 원래 모습으로", dark, on =>
+        {
+            ThemeManager.Apply(ThemeManager.Current.Key, on);
+            Save();
+        }));
+        var version = SheetFrame.Note($"{AppInfo.Name} {AppInfo.Version} · {AppInfo.BuildLine}", 14);
+        version.FontSize = 11;
+        version.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
+        sheet.Body.Children.Add(version);
+        sheet.AddButton("완료", "PrimaryButton", CloseSheet, isDefault: true);
+        ShowSheet(sheet);
+        return sheet;
+    }
+
+    public SheetFrame ShowUninstallSheet(ProductCard card)
+    {
+        var p = card.State.Product;
+        var sheet = new SheetFrame($"{p.Name} 를 제거할까?", p.DataNote, 460, ProductCard.AppIcon(p.DefaultTheme));
+        sheet.Body.Children.Add(SheetFrame.Note("켜져 있으면 닫고 지움. 바로가기와 시작 메뉴도 같이 없어짐"));
+        sheet.AddButton("취소", "SecondaryButton", CloseSheet, isDefault: true);
+        sheet.AddButton("제거", "DangerButton", () =>
+        {
+            CloseSheet();
+            _ = UninstallAsync(card);
+        });
+        ShowSheet(sheet);
+        return sheet;
+    }
+
+    private void ClientUpdate_Click(object sender, MouseButtonEventArgs e) => ShowClientUpdateSheet();
+
+    public SheetFrame? ShowClientUpdateSheet()
+    {
+        if (_clientUpdate is not { } u) return null;
+        var sheet = new SheetFrame($"KSH Client {u.Release.VersionText} 로 업데이트", $"지금 {AppInfo.Version} · {Installer.Size(u.Asset.Size)} · 받은 뒤 잠깐 닫혔다가 다시 열림", 480,
+            ProductCard.AppIcon(ThemeManager.DefaultKey));
+        var status = SheetFrame.Note("Note, Source 는 그대로. 카드에서 따로 업데이트함");
+        sheet.Body.Children.Add(status);
+        sheet.AddButton("나중에", "SecondaryButton", CloseSheet);
+        Button? go = null;
+        go = sheet.AddButton("업데이트", "PrimaryButton", async () =>
+        {
+            sheet.Dismissible = false;
+            go!.IsEnabled = false;
+            try
+            {
+                var setup = await Download(u.Asset, new Progress<(long Done, long Total)>(p =>
+                    status.Text = $"받는 중 · {Installer.Size(p.Done)} / {Installer.Size(p.Total)}"), _closing.Token);
+                status.Text = "설치 프로그램을 여는 중";
+                // 설치 프로그램이 이 창을 닫고 바꾼 뒤 다시 켬 (KSHClient.iss [Run])
+                Process.Start(new ProcessStartInfo(setup, "/SILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CLOSEAPPLICATIONS") { UseShellExecute = false });
+                Application.Current.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                status.Text = "업데이트하지 못함 · " + Short(ex);
+                status.SetResourceReference(TextBlock.ForegroundProperty, "HoldTextBrush");
+                sheet.Dismissible = true;
+                go.IsEnabled = true;
+            }
+        }, isDefault: true);
+        ShowSheet(sheet);
+        return sheet;
+    }
+
+    // ---------- 제목 줄, 키 ----------
+
+    private void Settings_Click(object sender, RoutedEventArgs e) => ShowSettingsSheet();
+    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    private void Refresh_Click(object sender, RoutedEventArgs e) => _ = RefreshAllAsync();
+    private void ReleasePage_Click(object sender, RoutedEventArgs e) => TryStart(ReleaseFeed.ReleasesPage, null);
+
+    private async Task RefreshAllAsync()
+    {
+        RefreshLocal();
+        await CheckReleasesAsync();
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && _sheet != null)
+        {
+            if (_sheet.Dismissible) CloseSheet();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.OemComma && Keyboard.Modifiers == ModifierKeys.Control && _sheet == null)
+        {
+            ShowSettingsSheet();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F5 && _sheet == null)
+        {
+            _ = RefreshAllAsync();
+            e.Handled = true;
+        }
+    }
+
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        // 설치 중에 닫으면 받던 것이 끊기고 상태를 못 보여줌 -> 끝날 때까지 기다리게 함
+        if (App.SnapshotDir == null && _cards.Any(c => c.State.Busy && !c.State.Waiting))
+        {
+            e.Cancel = true;
+            var sheet = new SheetFrame("작업이 끝나면 닫을 수 있음", "설치나 제거가 진행 중", 420);
+            sheet.AddButton("확인", "PrimaryButton", CloseSheet, isDefault: true);
+            ShowSheet(sheet);
+            return;
+        }
+        _closing.Cancel();
+        if (WindowState == WindowState.Normal && App.SnapshotDir == null)
+        {
+            ClientSettings.Current.WindowLeft = Left;
+            ClientSettings.Current.WindowTop = Top;
+            ClientSettings.Save();
+        }
+    }
+}

@@ -6,7 +6,8 @@ namespace HinamizawaGit.Services;
 // 지금 실행 중인 프로그램 버전 (노트 앱 AppInfo 와 같은 방식)
 public static class AppInfo
 {
-    public const string Name = "Hinamizawa Git";
+    // v3.0: KSH Source (KSH Note, KSH Client 와 같은 이름 줄). 원래 값: "Hinamizawa Git"
+    public const string Name = "KSH Source";
 
     public static string Version { get; }
     public static string Commit { get; }

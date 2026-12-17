@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -27,71 +28,88 @@ public partial class SettingsPanel : UserControl
     // 열 때: 지금 상태로 표시 맞춤
     public void Activate() => Sync();
 
+    // v3.0: 작품 이름(작은 흐린 글자) + 카드 5개 한 줄. 작품이 늘어도 줄만 늘어남
     private void BuildCards()
     {
-        foreach (var theme in ThemeManager.All)
+        foreach (var series in ThemePalette.SeriesOrder)
         {
-            // 원형 얼굴 64 + 바깥 고리 (고르면 강조색)
-            var ring = new Ellipse { Width = 76, Height = 76, StrokeThickness = 2, Stroke = Brushes.Transparent };
-            var face = new Image
+            var title = new TextBlock
             {
-                Source = ThemeManager.Image(theme, "profile-144.png"), Width = 64, Height = 64,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                Text = series, FontSize = 11, Margin = new Thickness(4, ThemeCards.Children.Count == 0 ? 0 : 12, 0, 4)
             };
-            RenderOptions.SetBitmapScalingMode(face, BitmapScalingMode.HighQuality);
-
-            // 고른 표시: 오른쪽 아래 작은 체크 원 (바탕색 테두리로 얼굴과 띄움)
-            var mark = new TextBlock
-            {
-                Text = "", FontSize = 9, FontWeight = FontWeights.Bold,
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
-            };
-            mark.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
-            mark.SetResourceReference(TextBlock.ForegroundProperty, "OnAccentBrush");
-            var check = new Border
-            {
-                Width = 22, Height = 22, CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(2),
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(0, 0, 1, 1), Child = mark, Visibility = Visibility.Collapsed
-            };
-            check.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
-
-            var photo = new Grid { Width = 76, Height = 76, HorizontalAlignment = HorizontalAlignment.Center };
-            photo.Children.Add(ring);
-            photo.Children.Add(face);
-            photo.Children.Add(check);
-
-            var name = new TextBlock
-            {
-                Text = theme.Name, FontSize = 13, FontWeight = FontWeights.SemiBold,
-                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 9, 0, 0)
-            };
-            name.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
-            var full = new TextBlock
-            {
-                Text = theme.FullName, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0)
-            };
-            full.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-
-            var stack = new StackPanel();
-            stack.Children.Add(photo);
-            stack.Children.Add(name);
-            stack.Children.Add(full);
-
-            var card = new Border
-            {
-                Child = stack, CornerRadius = new CornerRadius(14), Padding = new Thickness(4, 14, 4, 12),
-                Margin = new Thickness(0, 0, 6, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand,
-                ToolTip = $"{theme.FullName} 테마", Tag = theme
-            };
-            ToolTipService.SetInitialShowDelay(card, 600);
-            card.MouseEnter += (_, _) => PaintCard(theme);
-            card.MouseLeave += (_, _) => PaintCard(theme);
-            card.MouseLeftButtonUp += (_, _) => Choose(theme.Key);
-
-            _cards.Add((theme, card, ring, check));
-            ThemeCards.Children.Add(card);
+            title.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
+            ThemeCards.Children.Add(title);
+            var row = new UniformGrid { Columns = 5 };
+            foreach (var theme in ThemeManager.All.Where(t => t.Series == series)) row.Children.Add(BuildCard(theme));
+            ThemeCards.Children.Add(row);
         }
+    }
+
+    private Border BuildCard(CharacterTheme theme)
+    {
+        // 원형 얼굴 64 + 바깥 고리 (고르면 강조색)
+        var ring = new Ellipse { Width = 76, Height = 76, StrokeThickness = 2, Stroke = Brushes.Transparent };
+        var face = new Image
+        {
+            Source = ThemeManager.Image(theme, "profile-144.png"), Width = 64, Height = 64,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        };
+        RenderOptions.SetBitmapScalingMode(face, BitmapScalingMode.HighQuality);
+
+        // 고른 표시: 오른쪽 아래 작은 체크 원 (바탕색 테두리로 얼굴과 띄움)
+        var mark = new TextBlock
+        {
+            Text = "", FontSize = 9, FontWeight = FontWeights.Bold,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+        };
+        mark.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
+        mark.SetResourceReference(TextBlock.ForegroundProperty, "OnAccentBrush");
+        var check = new Border
+        {
+            Width = 22, Height = 22, CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(2),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(0, 0, 1, 1), Child = mark, Visibility = Visibility.Collapsed
+        };
+        check.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+
+        var photo = new Grid { Width = 76, Height = 76, HorizontalAlignment = HorizontalAlignment.Center };
+        photo.Children.Add(ring);
+        photo.Children.Add(face);
+        photo.Children.Add(check);
+
+        var name = new TextBlock
+        {
+            Text = theme.Name, FontSize = 13, FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 9, 0, 0)
+        };
+        name.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        var full = new TextBlock
+        {
+            Text = theme.FullName, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0)
+        };
+        full.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        // v3.0: 이름과 같으면(하뉴, 루파) 두 번 쓰지 않음. 자리는 남겨서 칸 높이를 맞춤 (원래: 항상 보임)
+        if (theme.FullName == theme.Name) full.Visibility = Visibility.Hidden;
+
+        var stack = new StackPanel();
+        stack.Children.Add(photo);
+        stack.Children.Add(name);
+        stack.Children.Add(full);
+
+        var card = new Border
+        {
+            // v3.0: 두 줄이 돼서 위아래 여백 조금 줄임 (원래 Padding 4,14,4,12)
+            Child = stack, CornerRadius = new CornerRadius(14), Padding = new Thickness(4, 10, 4, 10),
+            Margin = new Thickness(0, 0, 6, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand,
+            ToolTip = $"{theme.FullName} 테마", Tag = theme
+        };
+        ToolTipService.SetInitialShowDelay(card, 600);
+        card.MouseEnter += (_, _) => PaintCard(theme);
+        card.MouseLeave += (_, _) => PaintCard(theme);
+        card.MouseLeftButtonUp += (_, _) => Choose(theme.Key);
+
+        _cards.Add((theme, card, ring, check));
+        return card;
     }
 
     // 카드 모양: 고른 것 = 카드 바탕 + 강조색 고리 + 체크, 마우스 올림 = 옅은 바탕
