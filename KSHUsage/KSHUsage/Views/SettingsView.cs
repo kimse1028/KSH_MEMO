@@ -5,15 +5,18 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using KshUsage.Core;
 using KshUsage.Services;
 
 namespace KshUsage.Views;
 
 // 설정 화면 (위젯 카드 안에서 사용량 자리를 바꿔 보여줌. KSH Note 설정 패널과 같은 방식)
-//   테마: 작품별 다섯 얼굴 + 다크 모드
-//   위젯: 항상 위 / 사용량 알림 / 새로고침 간격
+//   테마: 지금 캐릭터 한 줄(누르면 테마 화면) + 다크 모드
+//   위젯: 항상 위 / 사용량 알림 / 알림 영역 % 아이콘 / 새로고침 간격
 //   계정: 연결된 claude.ai 조직 · 로그아웃 (조직이 여럿이면 고르기)
 //   맨 아래: 버전, 원본 위젯 표시 (MIT)
+// 테마 화면(한 단계 안쪽): 작품별 다섯 얼굴. 뒤로(머리 화살표 / Esc)는 설정으로
+// 3.1.1: 원래 설정 첫 화면에 얼굴 10개가 다 있어서 길었음 (사용자 "테마도 테마 속의 테마로 숨겨줘")
 public sealed class SettingsView : StackPanel
 {
     public const string OriginalUrl = "https://github.com/SlavomirDurej/claude-usage-widget";
@@ -23,65 +26,70 @@ public sealed class SettingsView : StackPanel
     private readonly ToggleButton _dark;
     private readonly ToggleButton _topmost;
     private readonly ToggleButton _alerts;
+    private readonly ToggleButton _trayPercent;
     private readonly Dictionary<int, RadioButton> _refresh = new();
+    private readonly StackPanel _main = new();
+    private readonly StackPanel _themes = new() { Visibility = Visibility.Collapsed };
+    private readonly Ellipse _themeFace = new() { Width = 32, Height = 32 };
+    private readonly TextBlock _themeName = new() { FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _themeSeries = new() { FontSize = 11, Margin = new Thickness(0, 1, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly StackPanel _account = new();
     private bool _rendering;
 
     public SettingsView(MainWindow window)
     {
         _window = window;
+        Children.Add(_main);
+        Children.Add(_themes);
 
-        // ----- 테마 -----
-        Children.Add(Header("테마", top: 2));
-        foreach (var series in ThemePalette.SeriesOrder)
-        {
-            var name = new TextBlock { Text = series, FontSize = 11, Margin = new Thickness(0, 2, 0, 8) };
-            name.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
-            Children.Add(name);
-            var grid = new UniformGrid { Columns = 5, Margin = new Thickness(-4, 0, -4, 10) };
-            foreach (var theme in ThemePalette.All.Where(t => t.Series == series)) grid.Children.Add(Face(theme));
-            Children.Add(grid);
-        }
+        // ----- 테마: 지금 캐릭터 한 줄 (누르면 테마 화면) -----
+        _main.Children.Add(Header("테마", top: 2));
+        _main.Children.Add(ThemeRow());
         _dark = Switch(v => _window.SetTheme(ThemeManager.Current.Key, v));
-        Children.Add(Row("다크 모드", "캐릭터 그림은 그대로, 바탕만 어둡게", _dark));
+        _main.Children.Add(Row("다크 모드", "캐릭터 그림은 그대로, 바탕만 어둡게", _dark));
 
         // ----- 위젯 -----
-        Children.Add(Header("위젯", top: 18));
+        _main.Children.Add(Header("위젯", top: 18));
         _topmost = Switch(v => _window.SetPinned(v));
-        Children.Add(Row("항상 위에 표시", null, _topmost));
+        _main.Children.Add(Row("항상 위에 표시", null, _topmost));
         _alerts = Switch(v =>
         {
             UsageSettings.Current.Alerts = v;
             UsageSettings.Save();
         });
-        Children.Add(Row("사용량 알림", "75%, 90% 를 넘으면 알림 영역에서 알려 줌", _alerts));
+        _main.Children.Add(Row("사용량 알림", "75%, 90% 를 넘으면 알림 영역에서 알려 줌", _alerts));
+        _trayPercent = Switch(v => _window.SetTrayPercent(v));
+        _main.Children.Add(Row("알림 영역 % 아이콘", "이번 주 · 현재 세션 % 를 숫자 아이콘으로", _trayPercent));
 
+        // 원래: 1분 / 5분 / 10분 + 설명 "이 간격마다 claude.ai 에서 다시 읽음" (네 칸이 되면서 설명 자리가 없어 툴팁으로)
         var segments = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var minutes in new[] { 1, 5, 10 })
+        foreach (var seconds in UsageSettings.RefreshChoices)
         {
-            var radio = new RadioButton { Content = $"{minutes}분", GroupName = "refresh-" + GetHashCode() };
+            var radio = new RadioButton { Content = KoreanFormat.Every(seconds), GroupName = "refresh-" + GetHashCode() };
             radio.SetResourceReference(StyleProperty, "Segment");
             radio.Checked += (_, _) =>
             {
                 if (_rendering) return;
-                _window.SetRefreshMinutes(minutes);
+                _window.SetRefreshSeconds(seconds);
             };
-            _refresh[minutes] = radio;
+            _refresh[seconds] = radio;
             segments.Children.Add(radio);
         }
         var segmentBox = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = segments };
         segmentBox.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
-        Children.Add(Row("새로고침", "이 간격마다 claude.ai 에서 다시 읽음", segmentBox));
+        var refreshRow = Row("새로고침", null, segmentBox);
+        refreshRow.ToolTip = "이 간격마다 claude.ai 에서 다시 읽음";
+        _main.Children.Add(refreshRow);
 
         // ----- 계정 -----
-        Children.Add(Header("계정", top: 18));
-        Children.Add(_account);
+        _main.Children.Add(Header("계정", top: 18));
+        _main.Children.Add(_account);
 
         // ----- 맨 아래 -----
         var version = new TextBlock { Text = $"{AppInfo.Name} {AppInfo.Version} · {AppInfo.BuildLine}", FontSize = 11, Margin = new Thickness(0, 22, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
         version.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
         version.ToolTip = AppInfo.OneLine;
-        Children.Add(version);
+        _main.Children.Add(version);
         var credit = new TextBlock
         {
             Text = "원본 claude-usage-widget · MIT · Slavomir Durej", FontSize = 11, Margin = new Thickness(0, 3, 0, 0),
@@ -90,7 +98,66 @@ public sealed class SettingsView : StackPanel
         credit.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
         credit.MouseLeftButtonDown += (_, e) => e.Handled = true;
         credit.MouseLeftButtonUp += (_, _) => Open(OriginalUrl);
-        Children.Add(credit);
+        _main.Children.Add(credit);
+
+        // ===== 테마 화면: 작품별 다섯 얼굴 =====
+        bool first = true;
+        foreach (var series in ThemePalette.SeriesOrder)
+        {
+            var name = new TextBlock { Text = series, FontSize = 11, Margin = new Thickness(0, first ? 4 : 8, 0, 8) };
+            name.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
+            _themes.Children.Add(name);
+            var grid = new UniformGrid { Columns = 5, Margin = new Thickness(-4, 0, -4, 6) };
+            foreach (var theme in ThemePalette.All.Where(t => t.Series == series)) grid.Children.Add(Face(theme));
+            _themes.Children.Add(grid);
+            first = false;
+        }
+    }
+
+    public bool OnThemePage => _themes.Visibility == Visibility.Visible;
+    public string PageTitle => OnThemePage ? "테마" : "설정";
+
+    // 설정 첫 화면 <-> 테마 화면
+    public void ShowPage(bool themes)
+    {
+        _main.Visibility = themes ? Visibility.Collapsed : Visibility.Visible;
+        _themes.Visibility = themes ? Visibility.Visible : Visibility.Collapsed;
+        Render();
+        _window.SettingsPageChanged();
+    }
+
+    // [얼굴] 레나 / 쓰르라미 울 적에 ............ >
+    private Border ThemeRow()
+    {
+        RenderOptions.SetBitmapScalingMode(_themeFace, BitmapScalingMode.HighQuality);
+        _themeName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
+        _themeSeries.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 8, 0) };
+        text.Children.Add(_themeName);
+        text.Children.Add(_themeSeries);
+        var chevron = new TextBlock { Text = "\uE76C", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+        chevron.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
+        chevron.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+        var dock = new DockPanel();
+        DockPanel.SetDock(_themeFace, Dock.Left);
+        DockPanel.SetDock(chevron, Dock.Right);
+        dock.Children.Add(_themeFace);
+        dock.Children.Add(chevron);
+        dock.Children.Add(text);
+        var row = new Border
+        {
+            Child = dock, CornerRadius = new CornerRadius(10), Padding = new Thickness(6, 6, 8, 6), Margin = new Thickness(-6, -4, -6, 8),
+            Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "캐릭터 테마 고르기",
+        };
+        row.MouseEnter += (_, _) => row.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
+        row.MouseLeave += (_, _) => row.Background = Brushes.Transparent;
+        row.MouseLeftButtonDown += (_, e) => e.Handled = true;
+        row.MouseLeftButtonUp += (_, _) =>
+        {
+            row.Background = Brushes.Transparent;
+            ShowPage(themes: true);
+        };
+        return row;
     }
 
     public void Render()
@@ -104,7 +171,12 @@ public sealed class SettingsView : StackPanel
             _dark.IsChecked = ThemeManager.IsDark;
             _topmost.IsChecked = _window.Topmost;
             _alerts.IsChecked = s.Alerts;
-            foreach (var (minutes, radio) in _refresh) radio.IsChecked = minutes == s.RefreshMinutes;
+            _trayPercent.IsChecked = s.TrayPercent;
+            foreach (var (seconds, radio) in _refresh) radio.IsChecked = seconds == (s.RefreshSeconds ?? UsageSettings.DefaultRefreshSeconds);
+            var theme = ThemeManager.Current;
+            _themeFace.Fill = new ImageBrush(ThemePalette.Image(theme, "profile-144.png")) { Stretch = Stretch.UniformToFill };
+            _themeName.Text = theme.Name;
+            _themeSeries.Text = theme.Series;
             RenderAccount(s);
         }
         finally
@@ -113,6 +185,7 @@ public sealed class SettingsView : StackPanel
         }
     }
 
+    public string ThemeRowForTest => _themeName.Text + " / " + _themeSeries.Text;
     public bool ThemeSelectedForTest(string key) => _rings.TryGetValue(key, out var r) && r.Stroke == (Brush)FindResource("AccentBrush");
 
     private void RenderAccount(UsageSettings s)

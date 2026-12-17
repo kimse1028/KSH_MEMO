@@ -20,6 +20,14 @@ public class KoreanFormatTests
     [InlineData(183600, "2일 3시간")]
     public void Spans(int seconds, string text) => Assert.Equal(text, KoreanFormat.Span(TimeSpan.FromSeconds(seconds)));
 
+    [Theory]
+    [InlineData(30, "30초")]
+    [InlineData(60, "1분")]
+    [InlineData(90, "1분 30초")]
+    [InlineData(300, "5분")]
+    [InlineData(600, "10분")]
+    public void Refresh_intervals(int seconds, string text) => Assert.Equal(text, KoreanFormat.Every(seconds));
+
     [Fact]
     public void Times_relative_to_today()
     {

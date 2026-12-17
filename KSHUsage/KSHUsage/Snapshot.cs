@@ -105,6 +105,8 @@ public static class Snapshot
             File.WriteAllText(Path.Combine(dir, "version.txt"), AppInfo.OneLine);
             CheckThemes();
             CheckTooltip();
+            CheckRefreshSettings();
+            CheckTrayBadges(dir);
             var s = UsageSettings.Current;
             await Settle();
 
@@ -177,16 +179,54 @@ public static class Snapshot
             w.ShowUpdate(null);
 
             // ---------- 6) 설정 (조직 둘) ----------
+            // 화면 아래쪽에 둔 창: 설정이 길어 잠깐 올라가도, 돌아오면 원래 자리 (사용자 "설정 갔다 오면 창이 위로 확 올라감")
+            var area = SystemParameters.WorkArea;
+            double homeLeft = w.Left, homeTop = w.Top;
+            double lowTop = Math.Round(area.Bottom - 4 - w.ActualHeight + 16 - 10);
+            w.MoveForTest(homeLeft, lowTop);
+            await Settle();
+
             w.ShowScreen(MainWindow.Screen.Settings);
             await Settle();
+            Expect(!w.SettingsForTest.OnThemePage && w.TitleForTest == "설정", "설정이 첫 화면부터 안 열림");
+            Expect(w.SettingsForTest.ThemeRowForTest == "레나 / 쓰르라미 울 적에", "설정 테마 줄: " + w.SettingsForTest.ThemeRowForTest);
             Expect(w.SettingsForTest.ThemeSelectedForTest("rena"), "설정에서 기본 테마 레나가 선택돼 있지 않음");
+            Expect(w.Top + w.ActualHeight - 16 <= area.Bottom - 3, $"설정이 화면 아래로 넘침 (top {w.Top:0}, 높이 {w.ActualHeight:0}, 작업 영역 아래 {area.Bottom:0})");
+            Layout.AppendLine($"[position] usage top {lowTop:0} -> settings top {w.Top:0} (height {w.ActualHeight:0}, work area bottom {area.Bottom:0})");
             Save(w, dir, "06-settings.png");
 
-            // 테마 고르기 -> 저장
+            // 테마 화면 (설정 안쪽 한 단계)
+            w.SettingsForTest.ShowPage(themes: true);
+            await Settle();
+            Expect(w.SettingsForTest.OnThemePage && w.TitleForTest == "테마", "테마 화면이 안 열림");
+            Save(w, dir, "06b-settings-themes.png");
+
+            // 테마 고르기 -> 저장 (테마 화면에 그대로 있음)
             w.SetTheme("nina", false);
             await Settle();
             Expect(s.Theme == "nina" && w.SettingsForTest.ThemeSelectedForTest("nina"), "테마를 골랐는데 저장/표시가 안 됨");
+            Expect(w.SettingsForTest.OnThemePage, "테마를 고르니 테마 화면이 닫힘");
             w.SetTheme("rena", false);
+
+            // 뒤로: 테마 -> 설정 -> 사용량, 창은 원래 자리로
+            w.GoBackForTest();
+            await Settle();
+            Expect(w.Showing == MainWindow.Screen.Settings && !w.SettingsForTest.OnThemePage && w.TitleForTest == "설정", "테마 화면에서 뒤로 가면 설정이어야 함");
+            Expect(w.SettingsForTest.ThemeRowForTest.StartsWith("레나"), "테마 줄이 지금 테마를 안 따라감: " + w.SettingsForTest.ThemeRowForTest);
+            w.GoBackForTest();
+            await Settle();
+            Expect(w.Showing == MainWindow.Screen.Usage, "설정에서 뒤로 가면 사용량 화면이어야 함");
+            Expect(Math.Abs(w.Top - lowTop) < 1 && Math.Abs(w.HomeTopForTest - lowTop) < 1, $"설정 갔다 왔더니 창 위치가 바뀜 ({lowTop:0} -> {w.Top:0})");
+            w.MoveForTest(homeLeft, homeTop);
+            await Settle();
+
+            // 설정을 다시 열면 테마 화면이 아니라 첫 화면부터
+            w.ShowScreen(MainWindow.Screen.Settings);
+            w.SettingsForTest.ShowPage(themes: true);
+            w.ShowScreen(MainWindow.Screen.Usage);
+            w.ShowScreen(MainWindow.Screen.Settings);
+            Expect(!w.SettingsForTest.OnThemePage, "설정을 다시 열었는데 테마 화면이 남아 있음");
+            w.ShowScreen(MainWindow.Screen.Usage);
 
             // ---------- 7) 다크 ----------
             w.ShowScreen(MainWindow.Screen.Usage);
@@ -281,6 +321,103 @@ public static class Snapshot
             foreach (var res in new[] { "icon.ico", "head-48.png", "profile-144.png", "sd-384.png" })
                 Expect(Application.GetResourceStream(ThemePalette.PackUri(theme, res)) != null, $"테마 {theme.Key}: {res} 그림 없음");
         Expect(ThemeManager.Current.Key == "rena", "기본 테마가 레나가 아님");
+    }
+
+    // 새로고침 간격: 30초/1분/5분/10분, 3.1.0 설정(RefreshMinutes)은 초로 옮김
+    private static void CheckRefreshSettings()
+    {
+        Expect(UsageSettings.RefreshChoices.SequenceEqual(new[] { 30, 60, 300, 600 }), "새로고침 선택지가 다름");
+        foreach (var (json, want) in new[] { ("""{"RefreshMinutes":1}""", 60), ("""{"RefreshMinutes":10}""", 600), ("{}", 300), ("""{"RefreshSeconds":30}""", 30), ("""{"RefreshSeconds":15}""", 300) })
+        {
+            var old = JsonSerializer.Deserialize<UsageSettings>(json)!;
+            UsageSettings.Normalize(old);
+            Expect(old.RefreshSeconds == want, $"설정 {json} -> 새로고침 {old.RefreshSeconds}초 (기대 {want})");
+        }
+        Expect(JsonSerializer.Deserialize<UsageSettings>("{}")!.TrayPercent, "% 아이콘 기본값이 꺼짐");
+    }
+
+    // 알림 영역 % 아이콘 (원본처럼 주간 파랑 / 세션 보라, 75% 노랑, 90% 빨강, 99% 부터 X)
+    // 그림은 12-tray-badges.png: 작업 표시줄 어두운/밝은 바탕에 알림 영역 크기 16/20/24/32 로, 3배 확대(픽셀 그대로)
+    private static void CheckTrayBadges(string dir)
+    {
+        Expect(TrayBadge.ColorFor(17, session: false) == TrayBadge.WeeklyColor && TrayBadge.ColorFor(17, session: true) == TrayBadge.SessionColor, "평소 색이 다름");
+        Expect(TrayBadge.ColorFor(77, false) == TrayBadge.WarnColor && TrayBadge.ColorFor(92, true) == TrayBadge.DangerColor, "75/90% 색이 다름");
+        Expect(TrayBadge.TextFor(68.5) == "69" && TrayBadge.TextFor(0.2) == "0" && TrayBadge.TextFor(140) == "100", "숫자 글자가 다름");
+        Expect(TrayBadge.IsMaxed(99) && !TrayBadge.IsMaxed(98.9), "다 씀(X) 기준이 다름");
+
+        var snap = UsageParser.ParseUsage("""{"five_hour":{"utilization":94,"resets_at":"2026-12-17T09:40:00+00:00"},"seven_day":{"utilization":82,"resets_at":"2026-12-17T17:00:00+00:00"}}""");
+        Expect(snap.Weekly != null && snap.Session != null, "주간/세션 한도를 못 찾음");
+        var tip = TrayHost.BadgeTooltip(snap.Weekly!, session: false);
+        Expect(tip.StartsWith("이번 주 82%\n") && tip.Contains("초기화") && tip.EndsWith("남음"), "주간 아이콘 글자: " + tip);
+        Expect(TrayHost.BadgeTooltip(snap.Session!, session: true).StartsWith("현재 세션 94%"), "세션 아이콘 글자");
+
+        int[] sizes = { 16, 20, 24, 32 };
+        (double Percent, bool Session)[] samples = { (82, false), (94, true), (17, false), (69, true), (77, false), (92, true), (100, false), (100, true) };
+        foreach (var size in sizes)
+            foreach (var (p, sess) in samples)
+            {
+                var bmp = TrayBadge.Render(p, sess, size);
+                Expect(bmp.PixelWidth == size && bmp.PixelHeight == size, $"아이콘 크기 {bmp.PixelWidth} (기대 {size})");
+                using var icon = TrayBadge.ToIcon(bmp);
+                Expect(icon.Width == size && icon.Height == size, $"ICO 크기 {icon.Width} (기대 {size})");
+            }
+
+        // 그림: 한 줄 = [레나 얼굴][주간 82][세션 94]   [17][69][77][92][X][X]
+        const int scale = 3, gap = 6;
+        var rows = new List<(Color Bg, int Size)>();
+        foreach (var bg in new[] { Color.FromRgb(0x20, 0x20, 0x20), Color.FromRgb(0xF3, 0xF3, 0xF3) })
+            foreach (var size in sizes) rows.Add((bg, size));
+        int width = sizes.Max(size => gap + (size + gap) * 3 + gap * 3 + (size + gap) * 6);
+        int height = rows.Sum(r => r.Size + gap * 2);
+        var group = new DrawingGroup();
+        RenderOptions.SetBitmapScalingMode(group, BitmapScalingMode.NearestNeighbor);
+        using (var dc = group.Open())
+        {
+            int y = 0;
+            foreach (var (bg, size) in rows)
+            {
+                int rowH = size + gap * 2;
+                dc.DrawRectangle(new SolidColorBrush(bg), null, new Rect(0, y, width, rowH));
+                int x = gap;
+                void Put(BitmapSource img)
+                {
+                    dc.DrawImage(img, new Rect(x, y + gap, size, size));
+                    x += size + gap;
+                }
+                Put(FaceIcon(size));
+                Put(TrayBadge.Render(82, false, size));
+                Put(TrayBadge.Render(94, true, size));
+                x += gap * 3;
+                foreach (var (p, sess) in samples.Skip(2)) Put(TrayBadge.Render(p, sess, size));
+                y += rowH;
+            }
+        }
+        var visual = new DrawingVisual();
+        RenderOptions.SetBitmapScalingMode(visual, BitmapScalingMode.NearestNeighbor);
+        using (var dc = visual.RenderOpen())
+        {
+            dc.PushTransform(new ScaleTransform(scale, scale));
+            dc.DrawDrawing(group);
+        }
+        var final = new RenderTargetBitmap(width * scale, height * scale, 96, 96, PixelFormats.Pbgra32);
+        final.Render(visual);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(final));
+        using var fs = File.Create(Path.Combine(dir, "12-tray-badges.png"));
+        encoder.Save(fs);
+    }
+
+    // 알림 영역 얼굴 아이콘과 같은 그림 (테마 icon.ico 에서 그 크기)
+    private static BitmapSource FaceIcon(int size)
+    {
+        var info = Application.GetResourceStream(ThemeManager.IconUri(ThemeManager.Current))!;
+        using var stream = info.Stream;
+        var decoder = new IconBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+        var frame = decoder.Frames.OrderBy(f => Math.Abs(f.PixelWidth - size)).First();
+        if (frame.PixelWidth == size) return frame;
+        var scaled = new TransformedBitmap(frame, new ScaleTransform((double)size / frame.PixelWidth, (double)size / frame.PixelHeight));
+        scaled.Freeze();
+        return scaled;
     }
 
     private static void CheckTooltip()

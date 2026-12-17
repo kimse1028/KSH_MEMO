@@ -39,6 +39,14 @@ public static class KoreanFormat
     public static string Clock(DateTimeOffset local)
         => (local.Hour < 12 ? "오전 " : "오후 ") + (local.Hour % 12 == 0 ? 12 : local.Hour % 12) + local.ToString(":mm", Ko);
 
+    // 새로고침 간격: 30 -> "30초", 60 -> "1분", 90 -> "1분 30초", 600 -> "10분"
+    public static string Every(int seconds)
+    {
+        if (seconds < 60) return $"{Math.Max(1, seconds)}초";
+        int m = seconds / 60, s = seconds % 60;
+        return s == 0 ? $"{m}분" : $"{m}분 {s}초";
+    }
+
     // 마지막으로 읽은 때: "방금", "3분 전", "2시간 전", "어제"
     public static string Ago(TimeSpan span)
     {
