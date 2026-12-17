@@ -11,7 +11,7 @@ using KshUsage.Services;
 namespace KshUsage.Views;
 
 // 설정 화면 (위젯 카드 안에서 사용량 자리를 바꿔 보여줌. KSH Note 설정 패널과 같은 방식)
-//   테마: 지금 캐릭터 한 줄(누르면 테마 화면) + 다크 모드
+//   테마: 지금 캐릭터 한 줄(누르면 테마 화면) + 다크 모드 + 캐릭터 말투 (3.2)
 //   위젯: 항상 위 / 사용량 알림 / 알림 영역 % 아이콘 / 새로고침 간격
 //   계정: 연결된 claude.ai 조직 · 로그아웃 (조직이 여럿이면 고르기)
 //   맨 아래: 버전, 원본 위젯 표시 (MIT)
@@ -24,6 +24,8 @@ public sealed class SettingsView : StackPanel
     private readonly MainWindow _window;
     private readonly Dictionary<string, Ellipse> _rings = new();
     private readonly ToggleButton _dark;
+    private readonly ToggleButton _voice;
+    private readonly TextBlock _voiceDetail = new() { FontSize = 11, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap };
     private readonly ToggleButton _topmost;
     private readonly ToggleButton _alerts;
     private readonly ToggleButton _trayPercent;
@@ -47,6 +49,9 @@ public sealed class SettingsView : StackPanel
         _main.Children.Add(ThemeRow());
         _dark = Switch(v => _window.SetTheme(ThemeManager.Current.Key, v));
         _main.Children.Add(Row("다크 모드", "캐릭터 그림은 그대로, 바탕만 어둡게", _dark));
+        // 3.2 캐릭터 말투: 켜져 있으면 설명 자리에 지금 캐릭터 한 마디
+        _voice = Switch(v => _window.SetVoice(v));
+        _main.Children.Add(Row("캐릭터 말투", null, _voice, _voiceDetail));
 
         // ----- 위젯 -----
         _main.Children.Add(Header("위젯", top: 18));
@@ -169,6 +174,8 @@ public sealed class SettingsView : StackPanel
             foreach (var (key, ring) in _rings)
                 ring.SetResourceReference(Shape.StrokeProperty, key == ThemeManager.Current.Key ? "AccentBrush" : "TransparentBrush");
             _dark.IsChecked = ThemeManager.IsDark;
+            _voice.IsChecked = s.Voice;
+            _voiceDetail.Text = VoiceDetail(s.Voice, ThemeManager.Current.Key);
             _topmost.IsChecked = _window.Topmost;
             _alerts.IsChecked = s.Alerts;
             _trayPercent.IsChecked = s.TrayPercent;
@@ -186,6 +193,11 @@ public sealed class SettingsView : StackPanel
     }
 
     public string ThemeRowForTest => _themeName.Text + " / " + _themeSeries.Text;
+    public string VoiceDetailForTest => _voiceDetail.Text;
+
+    // 켜짐: “하우~ 오늘도 같이 힘내자…” / 꺼짐: 무엇이 바뀌는지
+    public static string VoiceDetail(bool on, string character)
+        => on ? $"“{KshVoice.Sample(character)}”" : "요약, 오류, 알림 글을 캐릭터 말투로";
     public bool ThemeSelectedForTest(string key) => _rings.TryGetValue(key, out var r) && r.Stroke == (Brush)FindResource("AccentBrush");
 
     private void RenderAccount(UsageSettings s)
@@ -269,8 +281,8 @@ public sealed class SettingsView : StackPanel
         return header;
     }
 
-    // [제목 / 설명] ............ [오른쪽 컨트롤]
-    private static Grid Row(string title, string? detail, FrameworkElement control)
+    // [제목 / 설명] ............ [오른쪽 컨트롤]. detailBlock 을 주면 설명은 그 글상자 (글자를 나중에 바꾸는 줄)
+    private static Grid Row(string title, string? detail, FrameworkElement control, TextBlock? detailBlock = null)
     {
         var grid = new Grid { Margin = new Thickness(0, 0, 0, 12) };
         grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -284,6 +296,11 @@ public sealed class SettingsView : StackPanel
             var d = new TextBlock { Text = detail, FontSize = 11, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
             d.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
             text.Children.Add(d);
+        }
+        if (detailBlock != null)
+        {
+            detailBlock.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            text.Children.Add(detailBlock);
         }
         grid.Children.Add(text);
         control.VerticalAlignment = VerticalAlignment.Center;

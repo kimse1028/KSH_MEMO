@@ -136,6 +136,7 @@
                     <TextBlock Text="바뀐 파일 없음" FontSize="13" FontWeight="SemiBold" Margin="0,10,0,0" HorizontalAlignment="Center"
                                Foreground="{DynamicResource SecondaryBrush}"/>
                     <TextBlock x:Name="CleanSub" Text="작업 폴더가 마지막 Commit과 같음" FontSize="11" Margin="0,3,0,0" HorizontalAlignment="Center"
+                               TextWrapping="Wrap" TextAlignment="Center" MaxWidth="260"
                                Foreground="{DynamicResource WaitingBrush}"/>
                 </StackPanel>
             </Grid>

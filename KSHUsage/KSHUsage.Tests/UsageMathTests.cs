@@ -99,6 +99,8 @@ public class UsageMathTests
         Assert.Equal("세션 한도를 다 씀", a.Headline);
         Assert.Equal("오후 4:56 초기화 · 2시간 남음", a.Detail);
         Assert.Equal(UsageLevel.Danger, a.Level);
+        // 3.2 캐릭터 말투용 조각
+        Assert.Equal((PaceKind.Maxed, "세션", "오후 4:56", "2시간"), (a.Kind, a.Subject, a.When, a.Left));
 
         var weekFull = new UsageSnapshot(new[] { Session(100, reset), Week(100, Now + TimeSpan.FromDays(2)) }, null);
         Assert.Equal("이번 주 한도를 다 씀", UsageMath.Summary(weekFull, Now, Seoul)!.Headline);
@@ -108,6 +110,7 @@ public class UsageMathTests
         Assert.Equal("이번 주 한도가 빠듯함", f.Headline);
         Assert.Equal("지금 속도면 토 오전 2:56쯤 다 씀", f.Detail);
         Assert.Equal(UsageLevel.Warn, f.Level);
+        Assert.Equal((PaceKind.Tight, "이번 주", "토 오전 2:56"), (f.Kind, f.Subject, f.When));
 
         // 80% 라도 이 속도면 초기화 때 86% -> 순조로움 (원래 "이번 주 사용량 주의")
         var close = new UsageSnapshot(new[] { Week(80, Now + TimeSpan.FromDays(0.5)) }, null);
@@ -127,7 +130,9 @@ public class UsageMathTests
 
         // 막 시작한 주: 속도 예측 안 함
         var fresh = new UsageSnapshot(new[] { Week(1, Now + TimeSpan.FromDays(6.9)) }, null);
-        Assert.Equal("12월 24일 초기화까지 여유 있게 쓸 수 있을 것 같음", UsageMath.Summary(fresh, Now, Seoul)!.Detail);
+        var fr = UsageMath.Summary(fresh, Now, Seoul)!;
+        Assert.Equal("12월 24일 초기화까지 여유 있게 쓸 수 있을 것 같음", fr.Detail);
+        Assert.Equal((PaceKind.OnPace, "12월 24일"), (fr.Kind, fr.Day));
         var midweek = new UsageSnapshot(new[] { Week(10, Now + TimeSpan.FromDays(4)) }, null);
         Assert.Equal("월요일 초기화까지 여유 있게 쓸 수 있을 것 같음", UsageMath.Summary(midweek, Now, Seoul)!.Detail);
 

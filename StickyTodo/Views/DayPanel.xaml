@@ -352,7 +352,9 @@
                 <!-- v2.10: 테마 캐릭터 SD (v2.8~2.9: mion-sd-384.png, Width 104, Opacity 0.55) -->
                 <Image Source="{DynamicResource MascotSdImage}" Height="122" Opacity="{DynamicResource EmptyMascotOpacity}"
                        HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
-                <TextBlock Text="할 일이 없음" FontSize="13" Margin="0,14,0,0"
+                <!-- v3.2: 캐릭터 말투 (오늘 / 다른 날). 한 마디가 길면 두 줄로 -->
+                <TextBlock x:Name="EmptyText" Text="할 일이 없음" FontSize="13" Margin="0,14,0,0" MaxWidth="300"
+                           TextWrapping="Wrap" TextAlignment="Center"
                            Foreground="{DynamicResource SecondaryBrush}" HorizontalAlignment="Center"/>
                 <!-- v2.8까지: 아래에 "위 입력줄에 적고 Enter" 안내 한 줄 더 (v2.8.1 사용자 요청으로 뺌) -->
             </StackPanel>

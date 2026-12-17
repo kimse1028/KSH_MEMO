@@ -113,7 +113,8 @@ public partial class RepoView
         {
             var client = await ReviewClientAsync();
             await client.ApproveAsync(detail, approve);
-            Main.ShowToast(approve ? $"#{detail.Info.Number} 승인함" : $"#{detail.Info.Number} 승인 취소함", detail.Info.Title, ToastKind.Success);
+            Main.ShowToast(approve ? $"#{detail.Info.Number} 승인함" : $"#{detail.Info.Number} 승인 취소함", detail.Info.Title, ToastKind.Success,
+                say: approve ? KshVoice.SayOrNull("source.pr.approved", detail.Info.Number) : null);
             return true;
         }
         catch (Exception ex)
@@ -368,7 +369,7 @@ public partial class RepoView
         bool onTarget = Status.Branch == pr.Target;
         var detail = $"{used.Name} · {pr.Source} → {pr.Target}" + (outcome.Note != null ? "\n" + outcome.Note : "");
         Main.ShowToast($"#{pr.Number} Merge 완료", detail, outcome.Note != null ? ToastKind.Info : ToastKind.Success,
-            onTarget ? "Pull" : null, onTarget ? () => _ = PullAsync() : null);
+            onTarget ? "Pull" : null, onTarget ? () => _ = PullAsync() : null, say: KshVoice.SayOrNull("source.pr.merged", pr.Number));
         if (HttpForTest == null && _hostRemote is { } remote) _ = AfterMergeAsync(remote);
         return true;
     }

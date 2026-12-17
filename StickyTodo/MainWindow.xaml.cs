@@ -27,7 +27,8 @@ public partial class MainWindow : Window
         TodoStore.Load();   // 달력이 그려지기 전에 데이터부터
         // v3.0: 꺼져 있는 동안 KSH Client 에서 테마를 바꿨으면 그걸로 (Shared/ThemeRequest.cs). 점검 모드는 임시 폴더라 상관없음
         TakeThemeRequest(save: true);
-        // v2.10: 화면을 만들기 전에 테마 색/그림부터 (저장된 캐릭터 + 다크 모드. 처음엔 미온)
+        // v2.10: 화면을 만들기 전에 테마 색/그림부터 (저장된 캐릭터 + 다크 모드. 처음엔 미온). v3.2: 캐릭터 말투 켜고 끄기도
+        KshVoice.Use(null, TodoStore.Data.Voice);
         ThemeManager.Apply(TodoStore.Data.Theme, TodoStore.Data.DarkMode);
         InitializeComponent();
 
@@ -140,7 +141,7 @@ public partial class MainWindow : Window
     {
         NewVersion = version;
         UpdateButton.Content = version != null ? $"{version} 업데이트" : null;
-        UpdateButton.ToolTip = version != null ? $"KSH Note {version} 이 나왔음 · KSH Client 에서 업데이트" : null;
+        UpdateButton.ToolTip = version != null ? $"{KshVoice.Say("update.title", $"KSH Note {version}")} · KSH Client 에서 업데이트" : null;
         UpdateButton.Visibility = version != null ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -690,7 +691,7 @@ public partial class MainWindow : Window
         {
             TodoStore.Data.TrayNoticeShown = true;
             TodoStore.Save();
-            _tray.ShowHint($"{AppInfo.Name}가 계속 실행 중입니다",
+            _tray.ShowHint(KshVoice.Say("note.hidden.title", AppInfo.Name),
                 $"작업표시줄 오른쪽 아래의 {ThemeManager.Current.Name} 아이콘을 클릭하면 다시 열 수 있습니다. " +
                 "완전히 종료하려면 아이콘을 마우스 오른쪽 버튼으로 클릭한 뒤 [종료]를 선택하세요.");
         }

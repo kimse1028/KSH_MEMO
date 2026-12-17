@@ -1,7 +1,17 @@
 namespace KshUsage.Core;
 
 // 한 줄 요약 (claude.ai 사용량 화면 맨 위 "순조롭습니다..." 같은 것): 큰 글자 + 작은 설명 + 색 단계
-public sealed record PaceSummary(string Headline, string Detail, UsageLevel Level);
+//  Headline/Detail = 원래 글자. 3.2 캐릭터 말투는 화면 쪽이 Kind + 조각(Subject/When/Left/Day)으로 다시 만듦 (Shared/Voice "usage.*")
+public sealed record PaceSummary(string Headline, string Detail, UsageLevel Level)
+{
+    public PaceKind Kind { get; init; } = PaceKind.OnPace;
+    public string Subject { get; init; } = "";   // 한도 이름: 세션 / 이번 주 / Fable
+    public string? When { get; init; }           // 다 쓴 한도: 초기화 시각, 빠듯한 한도: 다 쓰는 시각 ("오후 3:16")
+    public string? Left { get; init; }           // 다 쓴 한도: 초기화까지 남은 시간 ("3시간 44분")
+    public string? Day { get; init; }            // 순조로움: 초기화 날 ("내일")
+}
+
+public enum PaceKind { OnPace, Tight, Maxed }
 
 // 남은 시간, 지난 비율, 지금 속도로 초기화 때 몇 % 가 될지
 public static class UsageMath
@@ -59,18 +69,29 @@ public static class UsageMath
         var maxed = snapshot.Limits.Where(l => l.Percent >= 100)
             .OrderByDescending(l => l.ResetsAt ?? DateTimeOffset.MaxValue).FirstOrDefault();
         if (maxed != null)
-            return new PaceSummary($"{Name(maxed)} 한도를 다 씀", Reset(maxed, now, zone), UsageLevel.Danger);
+            return new PaceSummary($"{Name(maxed)} 한도를 다 씀", Reset(maxed, now, zone), UsageLevel.Danger)
+            {
+                Kind = PaceKind.Maxed, Subject = Name(maxed),
+                When = maxed.ResetsAt is { } mr ? KoreanFormat.When(mr, now, zone) : null,
+                Left = maxed.ResetsAt is { } ml ? KoreanFormat.Span(ml - now) : null,
+            };
 
         var tight = snapshot.Limits.Select(l => (Limit: l, At: RunsOutAt(l, now)))
             .Where(x => x.At != null).OrderBy(x => x.At).FirstOrDefault();
         if (tight.Limit != null)
-            return new PaceSummary($"{Name(tight.Limit)} 한도가 빠듯함",
-                $"지금 속도면 {KoreanFormat.When(tight.At!.Value, now, zone)}쯤 다 씀", UsageLevel.Warn);
+        {
+            var at = KoreanFormat.When(tight.At!.Value, now, zone);
+            return new PaceSummary($"{Name(tight.Limit)} 한도가 빠듯함", $"지금 속도면 {at}쯤 다 씀", UsageLevel.Warn)
+            {
+                Kind = PaceKind.Tight, Subject = Name(tight.Limit), When = at,
+            };
+        }
 
         var until = week?.ResetsAt ?? session?.ResetsAt;
+        var day = until is { } r ? KoreanFormat.Day(r, now, zone) : null;
         return new PaceSummary("순조로움",
-            until is { } r ? $"{KoreanFormat.Day(r, now, zone)} 초기화까지 여유 있게 쓸 수 있을 것 같음" : "여유 있게 쓸 수 있을 것 같음",
-            UsageLevel.Normal);
+            day != null ? $"{day} 초기화까지 여유 있게 쓸 수 있을 것 같음" : "여유 있게 쓸 수 있을 것 같음",
+            UsageLevel.Normal) { Kind = PaceKind.OnPace, Day = day };
     }
 
     // 요약에 쓰는 한도 이름: 세션 / 이번 주 / Fable

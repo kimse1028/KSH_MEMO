@@ -85,6 +85,7 @@ public partial class MainWindow : Window
 
         ThemeManager.Changed += OnThemeChanged;
         OnThemeChanged();
+        KshVoice.Changed += OnVoiceChanged;
         _clock.Tick += (_, _) => Tick();
         _savePosition.Tick += (_, _) =>
         {
@@ -262,8 +263,14 @@ public partial class MainWindow : Window
         // ----- 요약 -----
         if (snap != null && UsageMath.Summary(snap, now) is { } sum)
         {
-            SummaryHeadline.Text = sum.Headline;
-            SummaryDetail.Text = sum.Detail;
+            // 3.2: 캐릭터 말투 (끄면 sum.Headline / sum.Detail 과 같은 글자)
+            (SummaryHeadline.Text, SummaryDetail.Text) = sum.Kind switch
+            {
+                PaceKind.Maxed => (KshVoice.Say("usage.maxed.title", sum.Subject),
+                    sum.When != null ? KshVoice.Say("usage.maxed.detail", sum.When, sum.Left) : sum.Detail),
+                PaceKind.Tight => (KshVoice.Say("usage.tight.title", sum.Subject), KshVoice.Say("usage.tight.detail", sum.When)),
+                _ => (KshVoice.Say("usage.ok.title"), sum.Day != null ? KshVoice.Say("usage.ok.detail", sum.Day) : KshVoice.Say("usage.ok.detail.free")),
+            };
             SummaryDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, sum.Level switch
             {
                 UsageLevel.Danger => "HoldBrush",
@@ -274,8 +281,8 @@ public partial class MainWindow : Window
         }
         else if (snap == null)
         {
-            SummaryHeadline.Text = _errorKind == null ? "불러오는 중" : "아직 못 읽음";
-            SummaryDetail.Text = _errorKind == null ? "claude.ai 에서 사용량을 읽는 중" : "아래 이유를 확인해 줘";
+            SummaryHeadline.Text = KshVoice.Say(_errorKind == null ? "usage.loading.title" : "usage.failed.title");
+            SummaryDetail.Text = KshVoice.Say(_errorKind == null ? "usage.loading.detail" : "usage.failed.detail");
             SummaryDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "WaitingBrush");
             SummaryBlock.Visibility = Visibility.Visible;
         }
@@ -320,11 +327,11 @@ public partial class MainWindow : Window
         {
             var (text, action) = kind switch
             {
-                FetchErrorKind.Network => ("인터넷 연결을 확인해 줘", "다시"),
-                FetchErrorKind.RateLimited => ("잠깐 쉬었다가 다시 읽음", null),
-                FetchErrorKind.Blocked => ("claude.ai 보안 확인에 막힘", "로그인 창"),
-                FetchErrorKind.NoOrganization => ("채팅을 쓰는 계정이 없음", "로그인"),
-                _ => ("claude.ai 응답을 못 읽음", "다시"),
+                FetchErrorKind.Network => (KshVoice.Say("usage.err.network"), "다시"),
+                FetchErrorKind.RateLimited => (KshVoice.Say("usage.err.rate"), null),
+                FetchErrorKind.Blocked => (KshVoice.Say("usage.err.blocked"), "로그인 창"),
+                FetchErrorKind.NoOrganization => (KshVoice.Say("usage.err.noorg"), "로그인"),
+                _ => (KshVoice.Say("usage.err.other"), "다시"),
             };
             // 원래: 뒤에 " · 5분 전 값" 을 붙였음. 3.1.2 부터 머리 오른쪽에 "5분 전 업데이트" 가 있어서 뺌
             FooterText.Text = text;
@@ -402,7 +409,7 @@ public partial class MainWindow : Window
         catch (UsageFetchException ex) when (ex.Kind == FetchErrorKind.SignedOut)
         {
             _errorKind = null;
-            ShowLoginNeeded("로그인이 만료됨. 다시 로그인해 줘");
+            ShowLoginNeeded(KshVoice.Say("usage.login.expired"));
         }
         catch (UsageFetchException ex)
         {
@@ -467,7 +474,7 @@ public partial class MainWindow : Window
             {
                 var when = limit.ResetsAt is { } r ? $"{KoreanFormat.When(r, Now())} 초기화 · {KoreanFormat.Span(r - Now())} 남음" : "";
                 Tray?.ShowHint($"{limit.Label} {KoreanFormat.Percent(limit.Percent)}",
-                    (level == UsageLevel.Danger ? "거의 다 씀. " : "75% 를 넘음. ") + when);
+                    KshVoice.Say(level == UsageLevel.Danger ? "usage.alert.danger" : "usage.alert.warn", when));
             }
             var next = $"{stamp}|{(int)(level > previous ? level : previous)}";
             if (record != next)
@@ -663,6 +670,21 @@ public partial class MainWindow : Window
         UsageSettings.Save();
     }
 
+    // 캐릭터 말투 켜고 끄기 (3.2). 글자는 KshVoice.Changed -> OnVoiceChanged 가 다시 그림
+    public void SetVoice(bool on)
+    {
+        UsageSettings.Current.Voice = on;
+        UsageSettings.Save();
+        KshVoice.Use(ThemeManager.Current.Key, on);
+        if (Showing == Screen.Settings) _settings.Render();
+    }
+
+    private void OnVoiceChanged()
+    {
+        if (!IsLoaded) return;
+        RenderUsage();
+    }
+
     // 알림 영역 % 아이콘 켜고 끄기 (사용량 화면이 아니면 지금 값만 숨김 상태 그대로)
     public void SetTrayPercent(bool on)
     {
@@ -695,7 +717,7 @@ public partial class MainWindow : Window
         var latest = await KshUpdate.CheckAsync("KSHUsage", AppInfo.Version);
         ShowUpdate(latest);
         if (latest != null && KshUpdate.FirstNotice("KSHUsage", latest))
-            Tray?.ShowHint($"KSH Usage {latest}", "새 버전이 있음. 위젯 위쪽 알약을 누르면 KSH Client 에서 업데이트");
+            Tray?.ShowHint(KshVoice.Say("update.title", $"KSH Usage {latest}"), "위젯 위쪽 알약을 누르면 KSH Client 에서 업데이트");   // 원래: 제목 "KSH Usage x.y.z", 본문 "새 버전이 있음. 위젯 위쪽 ..."
     }
 
     public void ShowUpdate(string? version)

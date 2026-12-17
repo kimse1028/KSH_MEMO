@@ -91,6 +91,9 @@ public static class Snapshot
             w.ShowDay(today.AddDays(12));
             await Settle();
             Save(w, dir, "04-empty-day.png");
+            // v3.2 캐릭터 말투 (기본 미온)
+            if (w.DayView.EmptyText.Text != KshVoice.Say("note.empty") || !KshVoice.Enabled || KshVoice.Character != "mion")
+                throw new InvalidOperationException($"빈 날 글자가 미온 말투가 아님: {w.DayView.EmptyText.Text} ({KshVoice.Character}, {KshVoice.Enabled})");
             if (w.DayView.Mascot.Visibility == Visibility.Visible) throw new InvalidOperationException("빈 날인데 오른쪽 아래 SD가 가운데 안내와 같이 보임");
 
             // 동작 점검: 추가 -> 시작 -> 종료 -> 삭제 -> 되돌리기
@@ -108,6 +111,7 @@ public static class Snapshot
             w.DayView.DeleteForTest(item);
             await Settle();
             Save(w, dir, "06-undo-toast.png");
+            if (w.DayView.UndoText.Text != KshVoice.Say("note.undo", "점검용 할 일")) throw new InvalidOperationException("삭제 알림 말투: " + w.DayView.UndoText.Text);
             w.DayView.Undo();
             if (w.DayView.LastOwnItem != item) throw new InvalidOperationException("되돌리기 후 할 일이 복구 안 됨");
 
@@ -259,6 +263,8 @@ public static class Snapshot
                     throw new InvalidOperationException($"테마 {theme.Key}: 상단 바 얼굴이나 달력 뒤 그림이 안 바뀜");
                 if (!w.SettingsView.IsCheckShownForTest(theme.Key)) throw new InvalidOperationException($"테마 {theme.Key}: 고른 카드에 체크가 없음");
                 if (w.Icon == null) throw new InvalidOperationException($"테마 {theme.Key}: 창 아이콘이 없음");
+                if (KshVoice.Character != theme.Key || w.SettingsView.VoiceDetailForTest != $"“{KshVoice.Sample(theme.Key)}”")
+                    throw new InvalidOperationException($"테마 {theme.Key}: 설정 말투 한 마디가 안 바뀜 ({w.SettingsView.VoiceDetailForTest})");
                 Save(w, dir, $"14-theme-{theme.Key}.png");
             }
             // v3.0: KSH Client 가 보낸 테마 편지 -> 켜져 있는 앱이 바로 바꾸고 저장, 편지는 지움
@@ -295,6 +301,20 @@ public static class Snapshot
             Save(w, dir, "17-today-dark.png");
             w.SettingsView.SetDarkForTest(false);
             w.SettingsView.ChooseForTest(ThemeManager.DefaultKey);
+            await Settle();
+
+            // v3.2 캐릭터 말투: 끄면 원래 글자 (저장), 다시 켜면 말투
+            w.ShowDay(today.AddDays(12));
+            w.SettingsView.SetVoiceForTest(false);
+            await Settle();
+            if (w.DayView.EmptyText.Text != "할 일이 없음" || TodoStore.Data.Voice || w.SettingsView.VoiceDetailForTest.StartsWith("“"))
+                throw new InvalidOperationException("말투를 꺼도 원래 글자가 아님: " + w.DayView.EmptyText.Text);
+            Save(w, dir, "19-voice-off.png");
+            w.SettingsView.SetVoiceForTest(true);
+            await Settle();
+            if (w.DayView.EmptyText.Text != KshVoice.Say("note.empty") || !TodoStore.Data.Voice)
+                throw new InvalidOperationException("말투를 다시 켰는데 글자가 그대로: " + w.DayView.EmptyText.Text);
+            w.ShowDay(today);
             await Settle();
 
             // 달 이동, 패널 닫기. 6주짜리 달도 한 장 (높이는 그대로여야 함)

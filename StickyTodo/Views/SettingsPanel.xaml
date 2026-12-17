@@ -106,17 +106,36 @@
         <!-- ===== 화면 ===== -->
         <StackPanel Grid.Row="2" Margin="0,24,0,0">
             <TextBlock Text="화면" Style="{StaticResource SettingsHeader}"/>
-            <Border x:Name="DarkRow" CornerRadius="10" Padding="14,12,12,12" Background="{DynamicResource SurfaceBrush}"
-                    Cursor="Hand" MouseLeftButtonUp="DarkRow_MouseLeftButtonUp">
-                <Grid>
-                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                        <TextBlock Text="다크 모드" FontSize="13" Foreground="{DynamicResource TextBrush}"/>
-                        <TextBlock Text="캐릭터 그림은 그대로 두고, 색만 어두운 원래 모습으로" FontSize="11" Margin="0,3,0,0"
-                                   Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
-                    </StackPanel>
-                    <ToggleButton x:Name="DarkSwitch" Style="{StaticResource Switch}" HorizontalAlignment="Right"
-                                  VerticalAlignment="Center" Click="DarkSwitch_Click"/>
-                </Grid>
+            <!-- v3.2: 다크 모드 + 캐릭터 말투를 한 카드에 두 줄 (가는 선으로 나눔). 원래: 다크 모드 카드 하나 -->
+            <Border CornerRadius="10" Background="{DynamicResource SurfaceBrush}">
+                <StackPanel>
+                    <Border x:Name="DarkRow" Padding="14,12,12,12" Background="Transparent"
+                            Cursor="Hand" MouseLeftButtonUp="DarkRow_MouseLeftButtonUp">
+                        <Grid>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,56,0">
+                                <TextBlock Text="다크 모드" FontSize="13" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Text="캐릭터 그림은 그대로 두고, 색만 어두운 원래 모습으로" FontSize="11" Margin="0,3,0,0"
+                                           Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleButton x:Name="DarkSwitch" Style="{StaticResource Switch}" HorizontalAlignment="Right"
+                                          VerticalAlignment="Center" Click="DarkSwitch_Click"/>
+                        </Grid>
+                    </Border>
+                    <Border Height="1" Margin="14,0,0,0" Background="{DynamicResource LineBrush}"/>
+                    <!-- 켜져 있으면 설명 자리에 지금 캐릭터 한 마디 -->
+                    <Border x:Name="VoiceRow" Padding="14,12,12,12" Background="Transparent"
+                            Cursor="Hand" MouseLeftButtonUp="VoiceRow_MouseLeftButtonUp">
+                        <Grid>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,56,0">
+                                <TextBlock Text="캐릭터 말투" FontSize="13" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock x:Name="VoiceDetail" FontSize="11" Margin="0,3,0,0"
+                                           Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleButton x:Name="VoiceSwitch" Style="{StaticResource Switch}" HorizontalAlignment="Right"
+                                          VerticalAlignment="Center" Click="VoiceSwitch_Click"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
             </Border>
         </StackPanel>
 

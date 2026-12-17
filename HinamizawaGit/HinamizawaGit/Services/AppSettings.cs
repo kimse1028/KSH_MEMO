@@ -15,6 +15,8 @@ public sealed class AppSettings
 {
     public string? Theme { get; set; }
     public bool DarkMode { get; set; }
+    // v3.2: 알림·빈 화면 글을 캐릭터 말투로 (끄면 v3.1 글 그대로)
+    public bool Voice { get; set; } = true;
     public List<RecentRepo> Recent { get; set; } = new();
     public List<string> OpenTabs { get; set; } = new();
     public int ActiveTab { get; set; }

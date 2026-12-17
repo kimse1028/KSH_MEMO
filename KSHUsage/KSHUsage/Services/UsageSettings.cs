@@ -21,6 +21,8 @@ public sealed class UsageSettings
     public bool Alerts { get; set; } = true;
     // 알림 영역에 주간 % · 세션 % 숫자 아이콘 두 개 (3.1.1, 기본 켬)
     public bool TrayPercent { get; set; } = true;
+    // 요약 한 줄·오류·알림을 고른 캐릭터 말투로 (3.2, 기본 켬. 끄면 3.1 글자 그대로. Shared/Voice)
+    public bool Voice { get; set; } = true;
 
     // 설정 화면에 보이는 새로고침 간격 (원본은 15초/30초/1분/2분/5분, 기본 5분. 15초는 claude.ai 에 너무 자주 물어서 뺌)
     public static readonly int[] RefreshChoices = { 30, 60, 300, 600 };

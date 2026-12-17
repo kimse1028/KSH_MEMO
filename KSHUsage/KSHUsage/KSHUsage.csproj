@@ -43,6 +43,7 @@
     <Compile Include="..\..\Shared\KshThemes.cs" Link="Shared\KshThemes.cs" />
     <Compile Include="..\..\Shared\ThemeRequest.cs" Link="Shared\ThemeRequest.cs" />
     <Compile Include="..\..\Shared\KshUpdate.cs" Link="Shared\KshUpdate.cs" />
+    <Compile Include="..\..\Shared\Voice\*.cs" Link="Shared\Voice\%(Filename)%(Extension)" />
     <Using Include="Ksh.Themes" />
     <Using Include="KshUsage.Core" />
   </ItemGroup>

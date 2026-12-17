@@ -145,9 +145,11 @@ public partial class RepoView
         }
         if (_disposed) return;
         bool here = Main.ActiveRepo == this;
-        var title = (here ? "" : $"{Repo.Name} · ") + $"{upstream} 에 새 Commit {count}개";
-        if (here) Main.ShowToast(title, detail, ToastKind.Info, "Pull", () => _ = PullAsync());
-        else Main.ShowToast(title, detail, ToastKind.Info, "보기", () => Main.Activate(this));
+        var where = here ? "" : $"{Repo.Name} · ";
+        var title = where + $"{upstream} 에 새 Commit {count}개";
+        var say = KshVoice.SayOrNull("source.newCommits", upstream, count) is { } line ? where + line : null;   // v3.2 캐릭터 말투 (다른 저장소면 이름은 그대로 앞에)
+        if (here) Main.ShowToast(title, detail, ToastKind.Info, "Pull", () => _ = PullAsync(), say: say);
+        else Main.ShowToast(title, detail, ToastKind.Info, "보기", () => Main.Activate(this), say: say);
     }
 
     // 직접 한 페치/풀/푸시가 성공: 로그인이 됐다는 뜻이라 자동 페치를 다시 켬

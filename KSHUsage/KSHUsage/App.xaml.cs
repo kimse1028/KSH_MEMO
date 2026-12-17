@@ -58,6 +58,7 @@ public partial class App : Application
             s.DarkMode = letter.DarkMode;
             UsageSettings.Save();
         }
+        KshVoice.Use(null, s.Voice);
         ThemeManager.Apply(s.Theme, s.DarkMode);
 
         var window = new MainWindow();

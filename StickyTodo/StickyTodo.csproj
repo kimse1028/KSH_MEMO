@@ -49,6 +49,8 @@
     <Compile Include="..\Shared\KshThemes.cs" Link="Shared\KshThemes.cs" />
     <Compile Include="..\Shared\ThemeRequest.cs" Link="Shared\ThemeRequest.cs" />
     <Compile Include="..\Shared\KshUpdate.cs" Link="Shared\KshUpdate.cs" />
+    <!-- v3.2 캐릭터 말투 (네 앱 공용 대사표) -->
+    <Compile Include="..\Shared\Voice\*.cs" Link="Shared\Voice\%(Filename)%(Extension)" />
     <Using Include="Ksh.Themes" />
   </ItemGroup>
 

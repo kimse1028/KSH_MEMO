@@ -138,6 +138,8 @@ public static class Snapshot
             // ---------- 처음: 아무것도 안 깔림, 릴리스 확인 중 -> 받음 ----------
             if (ThemeManager.Current.Key != "nina") throw new InvalidOperationException($"기본 캐릭터가 니나가 아님: {ThemeManager.Current.Key}");
             if (w.Title != $"{AppInfo.Name} {AppInfo.Version}") throw new InvalidOperationException($"창 제목이 다름: {w.Title}");
+            // v3.2 캐릭터 말투: 머리 한 줄이 니나 말투
+            if (w.HelloTextForTest != KshVoice.Line("nina", "client.hello")) throw new InvalidOperationException("머리 한 줄이 니나 말투가 아님: " + w.HelloTextForTest);
             w.SetReleasesForTest(Array.Empty<Release>(), ProductCard.FeedState.Loading);
             w.RefreshLocal();
             await Settle();
@@ -226,6 +228,8 @@ public static class Snapshot
 
             // ---------- 제거 ----------
             Save(w, dir, "07-uninstall-sheet.png", () => w.ShowUninstallSheet(source));
+            if (w.SheetForTest?.TitleText != KshVoice.Line("nina", "client.remove.ask", "KSH Source"))
+                throw new InvalidOperationException("제거 시트 제목이 니나 말투가 아님: " + w.SheetForTest?.TitleText);
             w.CloseSheet();
             await w.UninstallAsync(source);
             await Settle();
@@ -239,7 +243,20 @@ public static class Snapshot
             await Settle();
             if (ThemeManager.Current.Key != "subaru" || ClientSettings.Current.Theme != "subaru") throw new InvalidOperationException("설정에서 Client 테마를 골라도 안 바뀌거나 저장 안 됨");
             if (ThemeRequest.Peek(ThemeRequest.Note) is not { Theme: "momoka" }) throw new InvalidOperationException("Client 테마를 바꿨는데 Note 테마 편지가 바뀜 (앱별로 따로여야 함)");
+            if (!settings.Body.Children.OfType<Border>().Any(b => Texts(b).Contains($"“{KshVoice.Sample("subaru")}”")))
+                throw new InvalidOperationException("설정 캐릭터 말투 줄이 스바루 한 마디가 아님");
             Save(w, dir, "08-settings.png");
+            // v3.2: 캐릭터 말투 끄기 -> v3.1 글자 그대로, 다시 켜기
+            w.SetVoice(false);
+            await Settle();
+            if (KshVoice.Enabled || ClientSettings.Current.Voice || w.HelloTextForTest != "업데이트, 실행, 제거, 앱별 테마까지 여기서 한 번에")
+                throw new InvalidOperationException("캐릭터 말투를 꺼도 머리 한 줄이 원래 글자가 아님: " + w.HelloTextForTest);
+            if (!settings.Body.Children.OfType<Border>().Any(b => Texts(b).Contains("인사, 오류, 확인 글을 캐릭터 말투로")))
+                throw new InvalidOperationException("말투를 꺼도 설정 줄 설명이 그대로");
+            Save(w, dir, "08c-voice-off.png");
+            w.SetVoice(true);
+            await Settle();
+            if (w.HelloTextForTest != KshVoice.Line("subaru", "client.hello")) throw new InvalidOperationException("캐릭터 말투를 다시 켜도 그대로");
             ThemeManager.Apply("subaru", true);
             await Settle();
             Save(w, dir, "08b-settings-dark.png");
@@ -262,6 +279,7 @@ public static class Snapshot
             w.RefreshLocal();
             await Settle();
             if (note.PrimaryEnabledForTest || !note.StatusTextForTest.Contains("못 찾음")) throw new InvalidOperationException("인터넷이 없는데 설치 버튼이 눌리거나 상태가 다름");
+            if (w.FeedTextForTest != KshVoice.Line("nina", "client.feed.failed")) throw new InvalidOperationException("새 버전 확인 실패 글이 니나 말투가 아님: " + w.FeedTextForTest);
             Save(w, dir, "11-offline.png");
 
             // ---------- 설치 실패 ----------
@@ -270,6 +288,7 @@ public static class Snapshot
             await w.InstallAsync(source, null, null, false);
             await Settle();
             if (!source.StatusTextForTest.Contains("코드 5") || source.PrimaryTextForTest != "설치") throw new InvalidOperationException($"설치 실패가 안 보임: {source.StatusTextForTest}");
+            if (!source.StatusTextForTest.StartsWith(KshVoice.Line("nina", "oops", ""))) throw new InvalidOperationException("오류 글 앞에 캐릭터 감탄사가 없음: " + source.StatusTextForTest);
             Save(w, dir, "12-error.png");
 
             // ---------- Note/Source 의 [업데이트] 알약으로 켜짐 (--update source) -> 릴리스를 받자마자 그 앱만 업데이트 ----------
@@ -367,6 +386,15 @@ public static class Snapshot
     }
 
     private static Task Settle() => Task.Delay(500);
+
+    // 요소 안 TextBlock 글자 전부
+    private static List<string> Texts(DependencyObject root)
+    {
+        var list = new List<string>();
+        if (root is TextBlock tb) list.Add(tb.Text);
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>()) list.AddRange(Texts(child));
+        return list;
+    }
 
     private static void Save(MainWindow w, string dir, string name, Func<SheetFrame>? open = null)
     {

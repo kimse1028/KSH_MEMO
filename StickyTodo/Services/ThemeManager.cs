@@ -56,6 +56,7 @@ public static class ThemeManager
         bool changed = Current != theme || IsDark != dark;
         Current = theme;
         IsDark = dark;
+        KshVoice.Use(theme.Key, KshVoice.Enabled);   // v3.2: 말투도 캐릭터를 따라감 (켜고 끄기는 AppData.Voice)
         if (changed || !_applied) Changed?.Invoke();
         _applied = true;
     }

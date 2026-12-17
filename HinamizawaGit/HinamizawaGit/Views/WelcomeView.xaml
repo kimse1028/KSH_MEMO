@@ -47,7 +47,7 @@
                     </Border>
                     <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="KSH Source" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
-                        <TextBlock x:Name="Subtitle" Text="저장소를 열어서 시작" FontSize="13" Margin="1,2,0,0"
+                        <TextBlock x:Name="Subtitle" Text="저장소를 열어서 시작" FontSize="13" Margin="1,2,0,0" MaxWidth="470" TextTrimming="CharacterEllipsis"
                                    Foreground="{DynamicResource MutedBrush}"/>
                     </StackPanel>
                 </StackPanel>

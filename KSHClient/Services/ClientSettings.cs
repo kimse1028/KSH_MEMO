@@ -9,6 +9,8 @@ public sealed class ClientSettings
 {
     public string? Theme { get; set; }
     public bool DarkMode { get; set; }
+    // v3.2: 인사·오류·확인 글을 캐릭터 말투로 (끄면 v3.1 글 그대로)
+    public bool Voice { get; set; } = true;
     public double? WindowLeft { get; set; }
     public double? WindowTop { get; set; }
 

@@ -11,6 +11,7 @@ namespace KshClient.Views;
 public sealed class SheetFrame : Border
 {
     public StackPanel Body { get; } = new();
+    public string TitleText { get; }
     private readonly StackPanel _buttons = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
     private readonly TextBlock _subtitle;
 
@@ -37,6 +38,7 @@ public sealed class SheetFrame : Border
         var t = new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         t.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         titles.Children.Add(t);
+        TitleText = title;
         _subtitle = new TextBlock { Text = subtitle ?? "", FontSize = 12, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
         _subtitle.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         _subtitle.Visibility = string.IsNullOrEmpty(subtitle) ? Visibility.Collapsed : Visibility.Visible;
