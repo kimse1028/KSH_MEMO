@@ -335,7 +335,8 @@ public partial class MainWindow : Window
             if (themeKey != null) AppThemes.Write(s.Product, themeKey, dark);
             if (wasRunning) await CloseApp(s.Product);   // 저장하고 꺼지게 (못 끄면 설치 파일이 마저 닫음)
             int code = await RunSetup(setup, Installer.SetupArgs(tasks, Installer.LogPath(s.Product.AssetPrefix)));
-            if (code != 0) throw new InvalidOperationException($"설치 프로그램이 오류로 끝남 (코드 {code})");
+            // 원래 "설치 프로그램이 오류로 끝남 (코드 n)" -> 카드 세 장(v3.1)에서 상태 줄이 좁아져 잘려서 짧게
+            if (code != 0) throw new InvalidOperationException($"설치 프로그램 오류 (코드 {code})");
             s.Installed = FindInstalled(s.Product);
             if (s.Installed == null) throw new InvalidOperationException("설치는 끝났는데 설치 목록에 없음");
             if (wasRunning)
