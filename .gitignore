@@ -19,3 +19,7 @@ setups/
 dist/
 publish-usage/
 snapshots-usage/
+# CI 간소화 (2026-12-17): check 는 build/<앱>, package 는 publish/<앱>, 캡처 snapshots-<앱>
+/build/
+selftest-bin/
+snapshots-source/

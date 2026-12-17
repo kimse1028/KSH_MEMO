@@ -1,11 +1,10 @@
 name: ksh
 
-# KSH Note / KSH Source / KSH Usage / KSH Client 를 한 번에 빌드·점검하고, 태그 v* 를 올리면 한 릴리스로 냄 (v3.0 부터, Usage 는 v3.1 부터)
-# 원래: build.yml (노트, 태그 v*) + git-client.yml (Git 앱, 태그 git-v*) 따로. git-v 태그는 v3.0 부터 안 씀
-#  - version: Directory.Build.props 의 <Version>, 태그 v3.1.0 이면 3.1.0
-#  - note / source / usage / client: 단일 exe -> 점검 모드 실행(화면 캡처 + 동작) -> Inno Setup 설치 파일 (넷이 동시에)
-#  - integration: 진짜 설치 파일로 KSH Client 자체 점검 (옛 Hinamizawa 설치 위 업데이트, 옵션, 테마 편지, 제거)
-#  - release: 태그일 때만. 설치 파일 넷 + portable zip 셋
+# KSH Note / Source / Usage / Client 빌드·점검·릴리스 (2026-12-17 간소화, 사용자 "액션이 너무 오래 걸림, 간소화")
+#  - PR · main: 바뀐 앱만 빌드 + 테스트 + 점검 모드(화면 캡처 + 동작). 설치 파일은 .iss 를 고친 앱만 만들어 봄. 보통 2~4분
+#  - 태그 v*: 앱 넷 단일 exe + 설치 파일 + portable zip -> 한 릴리스 (화면 캡처·설치 점검 없이, PR 에서 이미 봤으니)
+#  - 수동 실행(Actions > ksh > Run workflow): 앱 넷 전부 점검 + 설치 파일, "selftest" 를 켜면 진짜 설치 점검(integration)까지
+# 원래(v3.0~v3.1.0): 무엇을 고치든 매번 앱 넷 단일 exe·캡처·설치 파일 + 진짜 설치 점검(integration)까지 돌았음 (7~9분, integration 이 가끔 러너째 멈춤)
 on:
   push:
     branches: [main]
@@ -14,286 +13,129 @@ on:
   pull_request:
     paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
+    inputs:
+      selftest:
+        description: '진짜 설치 점검(integration)까지 (설치 파일로 설치·업데이트·테마 편지·제거, 약 3분 더)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
 
+# 같은 PR 에 새로 올리면 앞의 실행은 취소 (기다릴 필요 없음). 태그·main 은 끝까지
+concurrency:
+  group: ksh-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_NOLOGO: '1'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
   # 초안 릴리스(화면 캡처)는 같은 저장소 브랜치에서만 (포크 PR 은 쓰기 권한 없음)
   CAN_WRITE: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
-  version:
+  # 버전 + 무엇을 돌릴지 (바뀐 파일로 앱 고르기). 앱 목록은 tools/ci/plan.py 한 곳
+  plan:
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.ver.outputs.version }}
+      version: ${{ steps.plan.outputs.version }}
+      check: ${{ steps.plan.outputs.check }}
+      check_matrix: ${{ steps.plan.outputs.check_matrix }}
+      package: ${{ steps.plan.outputs.package }}
+      package_matrix: ${{ steps.plan.outputs.package_matrix }}
+      selftest: ${{ steps.plan.outputs.selftest }}
     steps:
       - uses: actions/checkout@v5
-      - id: ver
-        shell: bash
-        run: |
-          v=$(python3 -c "import xml.etree.ElementTree as E; print(E.parse('Directory.Build.props').find('.//Version').text.strip())")
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "::notice title=KSH version::$v"
-
-  note:
-    needs: version
-    runs-on: windows-latest
-    timeout-minutes: 30   # 멈추면 기본 6시간 대신 이 안에 끝냄 (v3.1)
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: '10.0.x'
-
-      - name: Publish (single exe, .NET 설치 없이 실행)
-        run: dotnet publish StickyTodo/StickyTodo.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish
-
-      # 예시 데이터로 화면 캡처 + 추가/상태 변경/삭제/되돌리기/달 이동/테마 10개/Client 테마 편지
-      - name: UI smoke test + screenshots
-        shell: pwsh
-        run: ./tools/ci/run-snapshot.ps1 -Exe publish\StickyTodo.exe -Out snapshots-note -TimeoutSec 180 -Title 'KSH Note'
-
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: snapshots-note
-          path: snapshots-note
-          if-no-files-found: ignore
-
-      - name: Screenshots to draft release
-        if: always() && env.CAN_WRITE == 'true'
-        shell: pwsh
+          fetch-depth: 0
+      - id: plan
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./tools/ci/upload-draft.ps1 -Folder snapshots-note -Name ci-snapshots-note -Notes 'KSH Note CI 화면 캡처'
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SELFTEST: ${{ inputs.selftest }}
+        run: python3 tools/ci/plan.py
 
-      - name: Zip (설치 없이 쓰는 버전)
-        shell: pwsh
-        run: Compress-Archive -Path publish/* -DestinationPath KSHNote-${{ env.VERSION }}-win-x64-portable.zip
-
-      - name: Install Inno Setup
-        shell: pwsh
-        run: choco install innosetup -y --no-progress
-
-      - name: Build installer
-        shell: pwsh
-        run: |
-          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          & $iscc "/DMyAppVersion=${{ env.VERSION }}" "/DPublishDir=..\publish" installer\StickyTodo.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: note
-          path: |
-            KSHNote-*-portable.zip
-            installer-out/KSHNote-Setup-*.exe
-
-  source:
-    needs: version
+  # PR · main · 수동: 앱마다 테스트 -> 빌드 -> 점검 모드 (바뀐 앱만, 동시에)
+  check:
+    needs: plan
+    if: needs.plan.outputs.check == 'true'
     runs-on: windows-latest
-    timeout-minutes: 30   # 멈추면 기본 6시간 대신 이 안에 끝냄 (v3.1)
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.check_matrix) }}
+    name: check (${{ matrix.key }})
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
-      # git 핵심 라이브러리 테스트: 진짜 git 으로 임시 저장소를 만들어 상태/diff/줄 단위 스테이지/브랜치/병합/스태시/원격을 확인
       - name: Core tests
-        run: dotnet test HinamizawaGit/HinamizawaGit.Tests -c Release --logger "console;verbosity=normal"
+        if: matrix.tests != ''
+        run: dotnet test ${{ matrix.tests }} -c Release
 
-      - name: Publish (single exe, .NET 설치 없이 실행)
-        run: dotnet publish HinamizawaGit/HinamizawaGit/HinamizawaGit.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish-git
+      # 단일 exe 대신 그냥 빌드 (훨씬 빠름. 러너엔 .NET 이 있어서 그대로 켜짐). 원래는 매번 단일 exe publish
+      - name: Build
+        run: dotnet build ${{ matrix.project }} -c Release -o build/${{ matrix.key }}
 
-      # 예시 저장소로 화면 캡처 + 줄 단위 올리기/Commit/검색/Pull/Push/충돌 Merge/테마 10개/Client 테마 편지
       - name: UI smoke test + screenshots
         shell: pwsh
-        run: ./tools/ci/run-snapshot.ps1 -Exe publish-git\HinamizawaGit.exe -Out snapshots-git -TimeoutSec 300 -Title 'KSH Source'
+        run: ./tools/ci/run-snapshot.ps1 -Exe build\${{ matrix.key }}\${{ matrix.exe }} -Out snapshots-${{ matrix.key }} -TimeoutSec ${{ matrix.timeout }} -Title '${{ matrix.name }}'
 
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: snapshots-source
-          path: snapshots-git
-          if-no-files-found: ignore
-
-      # 원래 이름: ci-snapshots-git (git-client.yml)
       - name: Screenshots to draft release
         if: always() && env.CAN_WRITE == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./tools/ci/upload-draft.ps1 -Folder snapshots-git -Name ci-snapshots-git -Notes 'KSH Source CI 화면 캡처'
+        run: ./tools/ci/upload-draft.ps1 -Folder snapshots-${{ matrix.key }} -Name ${{ matrix.draft }} -Notes '${{ matrix.name }} CI 화면 캡처'
 
-      - name: Zip (설치 없이 쓰는 버전)
+      # 설치 스크립트(.iss)를 고친 PR 이면 그 앱 설치 파일도 만들어 봄
+      - name: Installer (iss 바뀐 때만)
+        if: matrix.pack
         shell: pwsh
-        run: Compress-Archive -Path publish-git/* -DestinationPath KSHSource-${{ env.VERSION }}-win-x64-portable.zip
+        run: ./tools/ci/package.ps1 -Key ${{ matrix.key }} -Project ${{ matrix.project }} -Iss ${{ matrix.iss }} -IssPublish '${{ matrix.iss_publish }}' -Version ${{ needs.plan.outputs.version }}
 
-      - name: Install Inno Setup
-        shell: pwsh
-        run: choco install innosetup -y --no-progress
-
-      - name: Build installer
-        shell: pwsh
-        run: |
-          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          & $iscc "/DMyAppVersion=${{ env.VERSION }}" "/DPublishDir=..\..\publish-git" HinamizawaGit\installer\HinamizawaGit.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: source
-          path: |
-            KSHSource-*-portable.zip
-            installer-out/KSHSource-Setup-*.exe
-
-  # v3.1: KSH Usage (Claude 사용량 위젯). Core 테스트 -> 단일 exe -> 점검 모드(가짜 claude.ai) -> 설치 파일
-  usage:
-    needs: version
+  # 태그 · 수동: 앱 넷 단일 exe + 설치 파일 (+ zip)
+  package:
+    needs: plan
+    if: needs.plan.outputs.package == 'true'
     runs-on: windows-latest
-    timeout-minutes: 30   # 멈추면 기본 6시간 대신 이 안에 끝냄 (v3.1)
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.package_matrix) }}
+    name: package (${{ matrix.key }})
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-
-      # claude.ai 응답 예시(세션/주간/모델별/오류/Cloudflare)로 읽기·남은 시간·속도 계산 점검
-      - name: Core tests
-        run: dotnet test KSHUsage/KSHUsage.Tests -c Release --logger "console;verbosity=normal"
-
-      - name: Publish (single exe, .NET 설치 없이 실행)
-        run: dotnet publish KSHUsage/KSHUsage/KSHUsage.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish-usage
-
-      # 가짜 claude.ai 로 로그인(세션 키)/사용량/많이 쓴 날/인터넷 끊김/로그인 만료/설정/다크/테마 10개/Client 테마 편지/로그아웃 캡처 + 동작
-      - name: UI smoke test + screenshots
+      - name: Publish + installer
         shell: pwsh
-        run: ./tools/ci/run-snapshot.ps1 -Exe publish-usage\KSHUsage.exe -Out snapshots-usage -TimeoutSec 240 -Title 'KSH Usage'
-
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: snapshots-usage
-          path: snapshots-usage
-          if-no-files-found: ignore
-
-      - name: Screenshots to draft release
-        if: always() && env.CAN_WRITE == 'true'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./tools/ci/upload-draft.ps1 -Folder snapshots-usage -Name ci-snapshots-usage -Notes 'KSH Usage CI 화면 캡처'
-
-      - name: Zip (설치 없이 쓰는 버전)
-        shell: pwsh
-        run: Compress-Archive -Path publish-usage/* -DestinationPath KSHUsage-${{ env.VERSION }}-win-x64-portable.zip
-
-      - name: Install Inno Setup
-        shell: pwsh
-        run: choco install innosetup -y --no-progress
-
-      - name: Build installer
-        shell: pwsh
-        run: |
-          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          & $iscc "/DMyAppVersion=${{ env.VERSION }}" "/DPublishDir=..\..\publish-usage" KSHUsage\installer\KSHUsage.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
+        run: ./tools/ci/package.ps1 -Key ${{ matrix.key }} -Project ${{ matrix.project }} -Iss ${{ matrix.iss }} -IssPublish '${{ matrix.iss_publish }}' -Version ${{ needs.plan.outputs.version }} -Zip:$${{ matrix.zip }} -Prefix ${{ matrix.prefix }}
       - uses: actions/upload-artifact@v6
         with:
-          name: usage
+          name: ${{ matrix.key }}
           path: |
-            KSHUsage-*-portable.zip
-            installer-out/KSHUsage-Setup-*.exe
+            ${{ matrix.prefix }}-*-portable.zip
+            installer-out/${{ matrix.prefix }}-Setup-*.exe
+            selftest-bin/*
 
-  client:
-    needs: version
-    runs-on: windows-latest
-    timeout-minutes: 30   # 멈추면 기본 6시간 대신 이 안에 끝냄 (v3.1)
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Publish (single exe, .NET 설치 없이 실행)
-        run: dotnet publish KSHClient/KSHClient.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ env.VERSION }} -o publish-client
-
-      # 가짜 설치 상태로 카드 화면·설치 시트·받는 중·업데이트·앱 테마·제거·설정·오프라인·오류·테마 10개 캡처 + 동작 점검
-      - name: UI smoke test + screenshots
-        shell: pwsh
-        run: ./tools/ci/run-snapshot.ps1 -Exe publish-client\KSHClient.exe -Out snapshots-client -TimeoutSec 240 -Title 'KSH Client'
-
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: snapshots-client
-          path: snapshots-client
-          if-no-files-found: ignore
-
-      - name: Screenshots to draft release
-        if: always() && env.CAN_WRITE == 'true'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./tools/ci/upload-draft.ps1 -Folder snapshots-client -Name ci-snapshots-client -Notes 'KSH Client CI 화면 캡처'
-
-      - name: Install Inno Setup
-        shell: pwsh
-        run: choco install innosetup -y --no-progress
-
-      - name: Build installer
-        shell: pwsh
-        run: |
-          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          & $iscc "/DMyAppVersion=${{ env.VERSION }}" "/DPublishDir=..\..\publish-client" KSHClient\installer\KSHClient.iss
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: client
-          path: |
-            installer-out/KSHClient-Setup-*.exe
-            publish-client/KSHClient.exe
-
-  # 진짜 설치 파일로 Client 가 하는 일을 그대로: 옛 Hinamizawa Note/Git 을 깔고 -> 새 설치 파일로 업데이트(이름·바로가기 바뀜)
-  # -> 옵션 끄고 새로 설치 -> 테마 편지(꺼진 앱/켜진 앱) -> 정상 종료 후 업데이트 -> 제거 -> Client 설치 파일 설치·제거
+  # 수동 실행에서 selftest 를 켰을 때만: 진짜 설치 파일로 Client 가 하는 일을 그대로
+  # 옛 Hinamizawa Note/Git 을 깔고 -> 새 설치 파일로 업데이트 -> 옵션 끄고 새로 설치 -> 테마 편지 -> 정상 종료 후 업데이트 -> 제거 -> Client 설치·제거
   integration:
-    needs: [version, note, source, usage, client]
+    needs: [plan, package]
+    if: needs.plan.outputs.selftest == 'true'
     runs-on: windows-latest
-    timeout-minutes: 25   # 멈추면 기본 6시간 대신 이 안에 끝냄 (v3.1)
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
-
       - uses: actions/download-artifact@v7
         with:
-          name: note
           path: dist
-      - uses: actions/download-artifact@v7
-        with:
-          name: source
-          path: dist
-      - uses: actions/download-artifact@v7
-        with:
-          name: usage
-          path: dist
-      - uses: actions/download-artifact@v7
-        with:
-          name: client
-          path: dist
+          merge-multiple: true
 
       - name: Setups folder
         shell: pwsh
@@ -323,7 +165,7 @@ jobs:
           $setups = Join-Path $pwd 'setups'
           # ShellExecute 로 켬: 이 단계의 출력 파이프를 Client·설치 파일이 물려받지 않게.
           # 원래 Start-Process 로 켰더니, 멈춘 설치 파일이 파이프를 쥐고 있어서 Client 를 끝내도 단계가 안 끝났음 (30~45분 뒤 취소, 로그도 없음)
-          $psi = [System.Diagnostics.ProcessStartInfo]::new((Resolve-Path 'dist\publish-client\KSHClient.exe').Path)
+          $psi = [System.Diagnostics.ProcessStartInfo]::new((Resolve-Path 'dist\selftest-bin\KSHClient.exe').Path)
           $psi.UseShellExecute = $true
           $psi.Arguments = "--selftest `"$setups`" `"$out`""
           $p = [System.Diagnostics.Process]::Start($psi)
@@ -363,30 +205,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./tools/ci/upload-draft.ps1 -Folder selftest -Name ci-selftest -Notes 'KSH Client 실제 설치 점검 결과'
 
-  # 태그 v* 를 올리면 GitHub Releases 에 셋을 한 릴리스로 (KSH Client 설치 파일이 기본)
+  # 태그 v* 를 올리면 GitHub Releases 에 넷을 한 릴리스로 (KSH Client 설치 파일이 기본)
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [version, note, source, usage, client, integration]
+    needs: [plan, package]
     runs-on: ubuntu-latest
     env:
-      VERSION: ${{ needs.version.outputs.version }}
+      VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: note
           path: dist
-      - uses: actions/download-artifact@v7
-        with:
-          name: source
-          path: dist
-      - uses: actions/download-artifact@v7
-        with:
-          name: usage
-          path: dist
-      - uses: actions/download-artifact@v7
-        with:
-          name: client
-          path: dist
+          merge-multiple: true
 
       - name: Release
         uses: softprops/action-gh-release@v3
