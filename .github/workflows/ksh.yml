@@ -42,6 +42,7 @@ jobs:
   note:
     needs: version
     runs-on: windows-latest
+    timeout-minutes: 30   # 멈추면 기본 6시간 대신 이 안에 끝냄 (v3.1)
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -97,6 +98,7 @@ jobs:
   source:
     needs: version
     runs-on: windows-latest
+    timeout-minutes: 30   # 멈추면 기본 6시간 대신 이 안에 끝냄 (v3.1)
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -158,6 +160,7 @@ jobs:
   usage:
     needs: version
     runs-on: windows-latest
+    timeout-minutes: 30   # 멈추면 기본 6시간 대신 이 안에 끝냄 (v3.1)
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -217,6 +220,7 @@ jobs:
   client:
     needs: version
     runs-on: windows-latest
+    timeout-minutes: 30   # 멈추면 기본 6시간 대신 이 안에 끝냄 (v3.1)
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -270,6 +274,7 @@ jobs:
   integration:
     needs: [version, note, source, usage, client]
     runs-on: windows-latest
+    timeout-minutes: 25   # 멈추면 기본 6시간 대신 이 안에 끝냄 (v3.1)
     steps:
       - uses: actions/checkout@v5
 
@@ -312,15 +317,30 @@ jobs:
 
       - name: Client selftest (real install)
         shell: pwsh
+        timeout-minutes: 15
         run: |
           $out = Join-Path $pwd 'selftest'
           $setups = Join-Path $pwd 'setups'
-          $p = Start-Process -FilePath 'dist\publish-client\KSHClient.exe' -ArgumentList @('--selftest', "`"$setups`"", "`"$out`"") -PassThru
+          # ShellExecute 로 켬: 이 단계의 출력 파이프를 Client·설치 파일이 물려받지 않게.
+          # 원래 Start-Process 로 켰더니, 멈춘 설치 파일이 파이프를 쥐고 있어서 Client 를 끝내도 단계가 안 끝났음 (30~45분 뒤 취소, 로그도 없음)
+          $psi = [System.Diagnostics.ProcessStartInfo]::new((Resolve-Path 'dist\publish-client\KSHClient.exe').Path)
+          $psi.UseShellExecute = $true
+          $psi.Arguments = "--selftest `"$setups`" `"$out`""
+          $p = [System.Diagnostics.Process]::Start($psi)
           $null = $p.Handle
-          $done = $p.WaitForExit(600000)
-          if (-not $done) { $p.Kill() }
+          $done = $p.WaitForExit(720000)
+          if (-not $done) {
+            # 12분 넘으면 Client 와 그 아래(설치 파일, 앱)까지 끝내고 어느 단계였는지 보여 줌
+            & taskkill /T /F /PID $p.Id 2>&1 | Out-Null
+            foreach ($n in 'KSHClient', 'StickyTodo', 'HinamizawaGit', 'KSHUsage', 'ie4uinit') { Get-Process -Name $n -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+            Get-Process | Where-Object { $_.ProcessName -like '*-Setup-*' -or $_.ProcessName -like 'unins*' -or $_.ProcessName -like '_iu*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
           if (Test-Path "$out\selftest.txt") { Get-Content "$out\selftest.txt" }
-          if (-not $done) { Write-Output "::error title=Client selftest::timeout"; exit 1 }
+          if (-not $done) {
+            $now = if (Test-Path "$out\selftest-now.txt") { Get-Content "$out\selftest-now.txt" -Raw } else { '?' }
+            Write-Output "::error title=Client selftest::timeout (12분). 멈춘 단계: $now"
+            exit 1
+          }
           if ($p.ExitCode -ne 0 -or -not (Test-Path "$out\selftest-ok.txt")) {
             $fail = if (Test-Path "$out\selftest.txt") { (Get-Content "$out\selftest.txt" | Where-Object { $_ -like 'FAIL*' } | Select-Object -First 1) } else { "exit $($p.ExitCode)" }
             Write-Output "::error title=Client selftest::$fail"

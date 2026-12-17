@@ -84,7 +84,7 @@ public static class SelfTest
         if (Find(product) is { } leftover)
         {
             Line($"먼저 깔려 있던 {leftover.Version} 지움");
-            await Installer.UninstallAsync(product, leftover);
+            await Limited($"먼저 깔려 있던 {product.Name} 제거", ct => Installer.UninstallAsync(product, leftover, ct));
         }
 
         // ---------- 1) 옛 이름으로 깔린 PC -> 업데이트 ----------
@@ -198,7 +198,7 @@ public static class SelfTest
         var installed = Find(product) ?? throw new InvalidOperationException($"{what}: 설치돼 있지 않음");
         if (Installer.IsRunning(product)) await Installer.CloseAsync(product);
         var sw = Stopwatch.StartNew();
-        int code = await Installer.UninstallAsync(product, installed);
+        int code = await Limited(what, ct => Installer.UninstallAsync(product, installed, ct));
         Check(code == 0, $"{what}: 제거 프로그램 코드 {code}");
         Check(Find(product) == null, $"{what}: 제거했는데 설치 목록에 남음");
         await WaitAsync(() => !File.Exists(installed.ExePath), 10000, $"{what}: 실행 파일이 남음");
@@ -233,7 +233,7 @@ public static class SelfTest
         Line($"ok Client {version} 설치 ({installed.Folder})");
 
         var uninstaller = installed.Uninstaller ?? Path.Combine(installed.Folder, "unins000.exe");
-        int code = await Installer.RunAsync(uninstaller, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART");
+        int code = await Limited("Client 제거", ct => Installer.RunAsync(uninstaller, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART", ct));
         Check(code == 0, $"Client 제거 코드 {code}");
         await WaitAsync(() => InstallRegistry.Find(Products.ClientAppId, "KSHClient.exe") == null, 20000, "Client 가 설치 목록에 남음");
         CheckGone(Path.Combine(StartMenu, "KSH Client.lnk"), "Client 시작 메뉴 바로가기");
@@ -247,9 +247,33 @@ public static class SelfTest
     private static async Task RunSetupAsync(string exe, string args, string what)
     {
         var sw = Stopwatch.StartNew();
-        int code = await Installer.RunAsync(exe, args);
+        int code = await Limited(what, ct => Installer.RunAsync(exe, args, ct));
         Check(code == 0, $"{what}: 설치 프로그램 코드 {code} (로그 {Installer.TempFolder})");
         Line($"   {what} ({sw.ElapsedMilliseconds} ms)");
+    }
+
+    // 설치·제거 프로그램 하나에 3분까지. 넘으면 멈춘 걸로 보고 그 프로그램을 끝낸 뒤 어느 단계인지 FAIL 로 남김
+    // (전에는 제한이 없어서 멈추면 CI integration 이 30~45분 돌다 취소됐고 로그도 안 남았음)
+    private static readonly TimeSpan StepLimit = TimeSpan.FromMinutes(3);
+
+    private static async Task<int> Limited(string what, Func<CancellationToken, Task<int>> run)
+    {
+        Now(what);
+        using var cts = new CancellationTokenSource(StepLimit);
+        try
+        {
+            return await run(cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            throw new InvalidOperationException($"{what}: 설치/제거 프로그램이 {StepLimit.TotalMinutes:0}분 넘게 안 끝남 (멈춤, 로그 {Installer.TempFolder})");
+        }
+    }
+
+    // 지금 하는 단계 (CI 가 시간 초과로 끊을 때 어디서 멈췄는지 보여 줌)
+    private static void Now(string what)
+    {
+        try { File.WriteAllText(Path.Combine(_out, "selftest-now.txt"), $"{DateTime.Now:HH:mm:ss} {what}"); } catch { }
     }
 
     private static string VersionOf(string setup, string prefix) => Path.GetFileNameWithoutExtension(setup)[(prefix.Length + "-Setup-".Length)..];

@@ -77,17 +77,28 @@ public static class Installer
     {
         using var process = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true })
                             ?? throw new InvalidOperationException("설치 파일을 실행하지 못함");
-        await process.WaitForExitAsync(ct);
+        try
+        {
+            await process.WaitForExitAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // 그만 기다리면 멈춘 설치 파일(과 그 아래 Setup.tmp 등)도 끝냄. 남겨 두면 CI 단계가 몇십 분씩 안 끝났음
+            try { process.Kill(entireProcessTree: true); } catch { }
+            throw;
+        }
         return process.ExitCode;
     }
 
     // 제거: 앱 폴더의 unins000.exe 를 조용히. 제거 프로그램은 임시 폴더로 자기를 복사해 이어서 돌기도 해서
     // 끝난 뒤 설치 목록에서 사라질 때까지 잠깐 더 기다림
-    public static async Task<int> UninstallAsync(Product product, Installed installed)
+    public static Task<int> UninstallAsync(Product product, Installed installed) => UninstallAsync(product, installed, default);
+
+    public static async Task<int> UninstallAsync(Product product, Installed installed, CancellationToken ct)
     {
         var uninstaller = installed.Uninstaller ?? Path.Combine(installed.Folder, "unins000.exe");
         if (!File.Exists(uninstaller)) throw new FileNotFoundException("제거 프로그램이 없음", uninstaller);
-        int code = await RunAsync(uninstaller, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART");
+        int code = await RunAsync(uninstaller, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART", ct);
         for (int i = 0; i < 100 && InstallRegistry.Find(product.AppId, product.ExeName) != null; i++)
             await Task.Delay(200);
         return code;
