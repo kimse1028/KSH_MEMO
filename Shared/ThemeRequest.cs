@@ -86,18 +86,20 @@ public static class ThemeRequest
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime,
             };
             var dispatcher = Application.Current.Dispatcher;
-            void OnEvent(object? sender, FileSystemEventArgs e)
+            // 같은 편지에 이벤트가 여러 번 와도 Take 가 한 번만 성공함
+            void Check() => dispatcher.BeginInvoke(() =>
             {
-                // 같은 편지에 이벤트가 여러 번 와도 Take 가 한 번만 성공함
-                dispatcher.BeginInvoke(() =>
-                {
-                    if (Take(app) is { } letter) apply(letter);
-                });
-            }
+                if (Take(app) is { } letter) apply(letter);
+            });
+            void OnEvent(object? sender, FileSystemEventArgs e) => Check();
             watcher.Created += OnEvent;
             watcher.Changed += OnEvent;
             watcher.Renamed += (s, e) => OnEvent(s, e);
+            watcher.Error += (_, _) => Check();   // 이벤트가 넘쳐 놓쳤을 수 있으면 직접 확인 (v3.1)
             watcher.EnableRaisingEvents = true;
+            // v3.1: 켤 때 Take 한 뒤 지켜보기를 시작하기 전 사이에 온 편지는 이벤트가 안 옴 -> 시작하자마자 한 번 더 확인.
+            // CI 자체 점검에서 KSH Source 가 가끔 켜진 채로 편지를 못 받던 원인 (켤 때 테마 적용이 1.5초 넘게 걸리면 그 사이 편지를 놓침)
+            Check();
             return watcher;
         }
         catch

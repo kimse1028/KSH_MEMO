@@ -298,7 +298,19 @@ public static class SelfTest
     private static string Describe(Product p)
     {
         var t = AppThemes.ReadFromDisk(p);
-        return $"{t.Theme.Key}{(t.Dark ? " 다크" : "")}{(t.Pending ? " 편지 남음" : "")}, 실행 {(Installer.IsRunning(p) ? "중" : "안 함")}";
+        return $"{t.Theme.Key}{(t.Dark ? " 다크" : "")}{(t.Pending ? " 편지 남음" : "")}, 실행 {(Installer.IsRunning(p) ? "중" : "안 함")}{Responding(p)}";
+    }
+
+    // 켜져 있는데 창이 응답 없음이면 그것도 적음 (편지를 못 받은 게 감시 문제인지, 앱이 멈춘 건지 구분)
+    private static string Responding(Product p)
+    {
+        try
+        {
+            var processes = Process.GetProcessesByName(p.ProcessName);
+            try { return processes.Any(x => x.MainWindowHandle != IntPtr.Zero && !x.Responding) ? ", 창 응답 없음" : ""; }
+            finally { foreach (var x in processes) x.Dispose(); }
+        }
+        catch { return ""; }
     }
 
     private static async Task WaitAsync(Func<bool> done, int timeoutMs, string failure)
