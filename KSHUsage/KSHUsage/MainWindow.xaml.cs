@@ -86,6 +86,7 @@ public partial class MainWindow : Window
         ThemeManager.Changed += OnThemeChanged;
         OnThemeChanged();
         KshVoice.Changed += OnVoiceChanged;
+        ShowLoginTexts();
         _clock.Tick += (_, _) => Tick();
         _savePosition.Tick += (_, _) =>
         {
@@ -498,7 +499,15 @@ public partial class MainWindow : Window
     }
 
     // 원래: "이 PC 에 Microsoft Edge WebView2 런타임이 없음. 아래 버튼으로 설치한 뒤 다시 켜 줘" (한 줄이 길어 끝 낱말이 혼자 내려감)
-    private const string RuntimeMissingText = "이 PC 에 WebView2 런타임이 없음\n위 버튼으로 설치한 뒤 다시 켜 줘";
+    // v3.2: const "이 PC 에 WebView2 런타임이 없음\n위 버튼으로 설치한 뒤 다시 켜 줘" -> v3.3 캐릭터 말투 (말투 끄면 같은 글)
+    private static string RuntimeMissingText => KshVoice.Say("usage.login.runtime");
+
+    // 로그인 화면 안내 두 덩어리 (v3.3 캐릭터 말투). 원래: XAML 의 <Run/><LineBreak/><Run/>
+    private void ShowLoginTexts()
+    {
+        LoginIntro.Text = KshVoice.Say("usage.login.intro");
+        LoginPrivacy.Text = KshVoice.Say("usage.login.privacy");
+    }
 
     private void ShowRuntimeMissing()
     {
@@ -551,7 +560,7 @@ public partial class MainWindow : Window
         if (key.Length < 20)
         {
             // 원래: "세션 키를 붙여 넣어 줘 (claude.ai 쿠키 sessionKey 값, sk-ant-sid 로 시작)" (sk- 에서 줄이 끊겼음)
-            ShowLoginNeeded("세션 키를 붙여 넣어 줘\n(claude.ai 쿠키의 sessionKey 값)");
+            ShowLoginNeeded(KshVoice.Say("usage.login.key"));   // 원래: "세션 키를 붙여 넣어 줘\n(claude.ai 쿠키의 sessionKey 값)"
             return;
         }
         if (!Source.Available)
@@ -568,7 +577,7 @@ public partial class MainWindow : Window
     private async Task ConnectAsync()
     {
         LoginButton.IsEnabled = false;
-        LoginStatus.Text = "연결하는 중";
+        LoginStatus.Text = KshVoice.Say("usage.login.connecting");   // 원래: "연결하는 중"
         LoginStatus.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
         LoginStatus.Visibility = Visibility.Visible;
         try
@@ -596,12 +605,13 @@ public partial class MainWindow : Window
             LoginStatus.SetResourceReference(TextBlock.ForegroundProperty, "HoldTextBrush");
             LoginStatus.Text = ex.Kind switch
             {
-                FetchErrorKind.SignedOut => "로그인이 확인되지 않음. 다시 해 줘",
-                FetchErrorKind.Blocked => "claude.ai 보안 확인에 막힘. 로그인 창에서 확인을 통과해 줘",
-                FetchErrorKind.Network => "인터넷 연결을 확인해 줘",
-                FetchErrorKind.RateLimited => "잠깐 너무 자주 물어봄. 조금 뒤에 다시 해 줘",
-                FetchErrorKind.NoOrganization => ex.Message,
-                _ => "claude.ai 응답을 못 읽음 (" + ex.Message + ")",
+                // v3.3 캐릭터 말투 (원래 글은 Shared/Voice/Voice.Apps.cs 두 번째 인자. NoOrganization 은 원래 ex.Message = 같은 글)
+                FetchErrorKind.SignedOut => KshVoice.Say("usage.login.signedOut"),
+                FetchErrorKind.Blocked => KshVoice.Say("usage.login.blocked"),
+                FetchErrorKind.Network => KshVoice.Say("usage.err.network"),
+                FetchErrorKind.RateLimited => KshVoice.Say("usage.login.rate"),
+                FetchErrorKind.NoOrganization => KshVoice.Say("usage.login.noorg"),
+                _ => KshVoice.Say("usage.login.other", ex.Message),
             };
             ShowScreen(Screen.Login);
         }
@@ -681,6 +691,7 @@ public partial class MainWindow : Window
 
     private void OnVoiceChanged()
     {
+        ShowLoginTexts();
         if (!IsLoaded) return;
         RenderUsage();
     }
@@ -717,7 +728,7 @@ public partial class MainWindow : Window
         var latest = await KshUpdate.CheckAsync("KSHUsage", AppInfo.Version);
         ShowUpdate(latest);
         if (latest != null && KshUpdate.FirstNotice("KSHUsage", latest))
-            Tray?.ShowHint(KshVoice.Say("update.title", $"KSH Usage {latest}"), "위젯 위쪽 알약을 누르면 KSH Client 에서 업데이트");   // 원래: 제목 "KSH Usage x.y.z", 본문 "새 버전이 있음. 위젯 위쪽 ..."
+            Tray?.ShowHint(KshVoice.Say("update.title", $"KSH Usage {latest}"), KshVoice.Say("usage.update.hint"));   // 원래: 제목 "KSH Usage x.y.z", 본문 "새 버전이 있음. 위젯 위쪽 ..."
     }
 
     public void ShowUpdate(string? version)

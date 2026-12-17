@@ -164,6 +164,29 @@ public static partial class KshVoice
 
     public static IEnumerable<string> Keys => PlainLines.Keys;
 
+    // ---------- v3.3: 키 하나에 원래 글 + 열 명 대사를 같이 적는 표 (Voice.Source.cs, Voice.Apps.cs) ----------
+    // 이름 붙인 인자라서 한 명이라도 빠뜨리면 컴파일이 안 됨. 위 v3.2 표(캐릭터마다 한 덩어리)는 그대로 둠
+    // must: 대사에 꼭 남아야 하는 경고 낱말 ("되돌릴 수 없" 처럼, | 로 여럿 중 하나). 테스트가 확인
+    internal readonly record struct Entry(string Key, string Plain, string[] Voices, string? Must);
+
+    private static Entry E(string key, string plain,
+        string mion, string rena, string rika, string hanyu, string satoko,
+        string nina, string momoka, string subaru, string tomo, string rupa, string? must = null)
+        => new(key, plain, new[] { mion, rena, rika, hanyu, satoko, nina, momoka, subaru, tomo, rupa }, must);
+
+    internal static readonly Dictionary<string, string> Must = new();
+
+    // 필드 초기화(위 v3.2 표)가 다 끝난 뒤에 v3.3 표를 합침. 같은 키가 두 번 있으면 Add 가 바로 터짐 (테스트에서 걸림)
+    static KshVoice()
+    {
+        foreach (var e in SourceEntries().Concat(AppEntries()))
+        {
+            PlainLines.Add(e.Key, e.Plain);
+            for (int i = 0; i < Characters.Count; i++) Lines[Characters[i]].Add(e.Key, e.Voices[i]);
+            if (e.Must != null) Must[e.Key] = e.Must;
+        }
+    }
+
     // {0} {1} ... 자리 번호 (테스트용)
     internal static IReadOnlySet<int> Slots(string text)
         => Regex.Matches(text, @"\{(\d+)\}").Select(m => int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).ToHashSet();

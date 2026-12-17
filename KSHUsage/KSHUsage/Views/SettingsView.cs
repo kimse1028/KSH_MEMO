@@ -26,6 +26,9 @@ public sealed class SettingsView : StackPanel
     private readonly ToggleButton _dark;
     private readonly ToggleButton _voice;
     private readonly TextBlock _voiceDetail = new() { FontSize = 11, Margin = new Thickness(0, 2, 0, 0), TextWrapping = TextWrapping.Wrap };
+    // v3.3: 설명 줄도 캐릭터 말투라 Render 때마다 다시 씀 (한 줄, 넘치면 …)
+    private readonly TextBlock _darkNote = Note(), _alertsNote = Note(), _trayNote = Note();
+    private static TextBlock Note() => new() { FontSize = 11, Margin = new Thickness(0, 2, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly ToggleButton _topmost;
     private readonly ToggleButton _alerts;
     private readonly ToggleButton _trayPercent;
@@ -48,7 +51,7 @@ public sealed class SettingsView : StackPanel
         _main.Children.Add(Header("테마", top: 2));
         _main.Children.Add(ThemeRow());
         _dark = Switch(v => _window.SetTheme(ThemeManager.Current.Key, v));
-        _main.Children.Add(Row("다크 모드", "캐릭터 그림은 그대로, 바탕만 어둡게", _dark));
+        _main.Children.Add(Row("다크 모드", null, _dark, _darkNote));   // 원래 설명: "캐릭터 그림은 그대로, 바탕만 어둡게"
         // 3.2 캐릭터 말투: 켜져 있으면 설명 자리에 지금 캐릭터 한 마디
         _voice = Switch(v => _window.SetVoice(v));
         _main.Children.Add(Row("캐릭터 말투", null, _voice, _voiceDetail));
@@ -62,9 +65,9 @@ public sealed class SettingsView : StackPanel
             UsageSettings.Current.Alerts = v;
             UsageSettings.Save();
         });
-        _main.Children.Add(Row("사용량 알림", "75%, 90% 를 넘으면 알림 영역에서 알려 줌", _alerts));
+        _main.Children.Add(Row("사용량 알림", null, _alerts, _alertsNote));   // 원래 설명: "75%, 90% 를 넘으면 알림 영역에서 알려 줌"
         _trayPercent = Switch(v => _window.SetTrayPercent(v));
-        _main.Children.Add(Row("알림 영역 % 아이콘", "이번 주 · 현재 세션 % 를 숫자 아이콘으로", _trayPercent));
+        _main.Children.Add(Row("알림 영역 % 아이콘", null, _trayPercent, _trayNote));   // 원래 설명: "이번 주 · 현재 세션 % 를 숫자 아이콘으로"
 
         // 원래: 1분 / 5분 / 10분 + 설명 "이 간격마다 claude.ai 에서 다시 읽음" (네 칸이 되면서 설명 자리가 없어 툴팁으로)
         var segments = new StackPanel { Orientation = Orientation.Horizontal };
@@ -176,6 +179,9 @@ public sealed class SettingsView : StackPanel
             _dark.IsChecked = ThemeManager.IsDark;
             _voice.IsChecked = s.Voice;
             _voiceDetail.Text = VoiceDetail(s.Voice, ThemeManager.Current.Key);
+            _darkNote.Text = KshVoice.Say("usage.set.dark");
+            _alertsNote.Text = KshVoice.Say("usage.set.alerts");
+            _trayNote.Text = KshVoice.Say("usage.set.trayPercent");
             _topmost.IsChecked = _window.Topmost;
             _alerts.IsChecked = s.Alerts;
             _trayPercent.IsChecked = s.TrayPercent;
@@ -206,7 +212,7 @@ public sealed class SettingsView : StackPanel
         var org = s.Organization;
         if (org == null)
         {
-            var none = new TextBlock { Text = "연결 안 됨", FontSize = 13, Margin = new Thickness(0, 4, 0, 0) };
+            var none = new TextBlock { Text = KshVoice.Say("usage.set.notConnected"), FontSize = 13, Margin = new Thickness(0, 4, 0, 0) };
             none.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
             _account.Children.Add(none);
             return;
@@ -216,7 +222,7 @@ public sealed class SettingsView : StackPanel
         signOut.SetResourceReference(StyleProperty, "TextButton");
         signOut.SetResourceReference(Control.ForegroundProperty, "HoldTextBrush");
         signOut.Click += async (_, _) => await _window.SignOutAsync();
-        _account.Children.Add(Row(PlanLine(org), "claude.ai 에 연결됨", signOut));
+        _account.Children.Add(Row(PlanLine(org), KshVoice.Say("usage.set.connected"), signOut));
 
         if (s.Organizations.Count > 1)
         {

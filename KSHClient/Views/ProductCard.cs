@@ -216,7 +216,7 @@ public sealed class ProductCard : Border
             dot = "WaitingBrush";
             if (s.Latest is { } l) status = $"설치 안 됨 · {l.Release.VersionText} · {Installer.Size(l.Asset.Size)}";
             else if (feedState == FeedState.Loading) { status = "설치 안 됨 · 새 버전 확인 중"; enabled = false; }
-            else { status = "설치 안 됨 · 받을 수 있는 릴리스를 못 찾음"; enabled = false; }
+            else { status = KshVoice.Say("client.card.noRelease"); enabled = false; }   // 원래: "설치 안 됨 · 받을 수 있는 릴리스를 못 찾음"
         }
         else if (s.HasUpdate)
         {

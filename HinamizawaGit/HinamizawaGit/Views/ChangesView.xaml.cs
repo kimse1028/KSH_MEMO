@@ -47,7 +47,10 @@ public partial class ChangesView : UserControl
 
     // 원래: CleanSub.Text = s.IsUnborn ? "아직 Commit이 없음. 파일을 만들면 여기 보임" : "작업 폴더가 마지막 Commit과 같음";
     private void ShowCleanText()
-        => CleanSub.Text = _unborn ? "아직 Commit이 없음. 파일을 만들면 여기 보임" : KshVoice.Say("source.clean");
+    {
+        CleanSub.Text = _unborn ? "아직 Commit이 없음. 파일을 만들면 여기 보임" : KshVoice.Say("source.clean");
+        StagedEmpty.Text = KshVoice.Say("source.hint.stagedEmpty");   // v3.3. 원래: XAML 의 "Commit할 파일을 아래에서 올리기 (+)"
+    }
 
     public string CleanTextForTest => CleanSub.Text;
 
@@ -248,9 +251,9 @@ public partial class ChangesView : UserControl
         if (files.Count == 0) return;
         int untracked = files.Count(f => f.Kind == ChangeKind.Untracked);
         var what = files.Count == 1 ? files[0].FileName : $"파일 {files.Count}개";
-        var sheet = new Sheet($"{what}의 변경을 버릴까?")
+        var sheet = new Sheet(KshVoice.Say("source.ask.discard", what))
         {
-            Message = "작업 폴더에서 아직 올리지 않은 변경이 사라짐. 되돌릴 수 없음"
+            Message = KshVoice.Say("source.msg.discard")
                       + (untracked > 0 ? $"\n새 파일 {untracked}개는 휴지통으로 감." : ""),
             PrimaryText = "버리기",
             Danger = true,
@@ -262,7 +265,7 @@ public partial class ChangesView : UserControl
         }
         catch (GitException ex)
         {
-            MainWindow.Current.ShowGitError("버리지 못함", ex.Result);
+            MainWindow.Current.ShowGitError("버리지 못함", ex.Result, say: KshVoice.SayOrNull("source.couldnt", "버리지"));
         }
         await _owner.RefreshAsync(full: false);
     }
@@ -314,9 +317,9 @@ public partial class ChangesView : UserControl
                     if (patch == null) return;
                     if (action == DiffAction.Discard && lines == null)
                     {
-                        var ok = await MainWindow.Current.ShowSheetAsync(new Sheet("이 덩어리를 버릴까?")
+                        var ok = await MainWindow.Current.ShowSheetAsync(new Sheet(KshVoice.Say("source.ask.discardHunk"))
                         {
-                            Message = "작업 폴더에서 이 부분의 변경이 사라짐. 되돌릴 수 없음", PrimaryText = "버리기", Danger = true,
+                            Message = KshVoice.Say("source.msg.discardHunk"), PrimaryText = "버리기", Danger = true,
                         });
                         if (!ok) return;
                     }
@@ -327,7 +330,7 @@ public partial class ChangesView : UserControl
         }
         catch (GitException ex)
         {
-            MainWindow.Current.ShowGitError("적용하지 못함", ex.Result);
+            MainWindow.Current.ShowGitError("적용하지 못함", ex.Result, say: KshVoice.SayOrNull("source.couldnt", "적용하지"));
         }
         await _owner.RefreshAsync(full: false);
     }
@@ -629,11 +632,11 @@ public partial class ChangesView : UserControl
             var add = string.Join("\n", patterns.Select(p => "/" + p.TrimStart('/')).Select(p => p.StartsWith("/*") ? p[1..] : p));
             var text = existing.Length == 0 || existing.EndsWith('\n') ? existing + add + "\n" : existing + "\n" + add + "\n";
             await File.WriteAllTextAsync(path, text);
-            MainWindow.Current.ShowToast(".gitignore 에 추가함", string.Join(", ", patterns), ToastKind.Success);
+            MainWindow.Current.ShowToast(".gitignore 에 추가함", string.Join(", ", patterns), ToastKind.Success, say: KshVoice.SayOrNull("source.gitignore"));
         }
         catch (Exception ex)
         {
-            MainWindow.Current.ShowError(".gitignore 를 고치지 못함", ex.Message);
+            MainWindow.Current.ShowError(".gitignore 를 고치지 못함", ex.Message, say: KshVoice.SayOrNull("source.couldnt", ".gitignore 를 고치지"));
         }
         await _owner.RefreshAsync(full: false);
     }
@@ -789,7 +792,7 @@ public partial class ChangesView : UserControl
                 var staged = await Repo.StageAllAsync();
                 if (!staged.Ok)
                 {
-                    MainWindow.Current.ShowGitError("올리지 못함", staged);
+                    MainWindow.Current.ShowGitError("올리지 못함", staged, say: KshVoice.SayOrNull("source.couldnt", "올리지"));
                     return false;
                 }
             }
@@ -798,7 +801,7 @@ public partial class ChangesView : UserControl
                 r = await Repo.CommitAsync(message, amend);
             if (!r.Ok)
             {
-                MainWindow.Current.ShowGitError("Commit하지 못함", r);
+                MainWindow.Current.ShowGitError("Commit하지 못함", r, say: KshVoice.SayOrNull("source.couldnt", "Commit하지"));
                 await _owner.RefreshAsync(full: false);
                 return false;
             }

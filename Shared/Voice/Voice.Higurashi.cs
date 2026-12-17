@@ -24,7 +24,7 @@ public static partial class KshVoice
         ["usage.maxed.detail"] = "{0} 초기화 · {1} 남았어. 좀 쉬자고",
         ["usage.loading.title"] = "잠깐만, 확인 중~",
         ["usage.loading.detail"] = "claude.ai 에서 사용량 가져오는 중이야",
-        ["usage.failed.title"] = "아직 못 읽었어",
+        ["usage.failed.title"] = "아직 못 읽었어!",   // v3.2: "아직 못 읽었어" (네 명이 같은 말이라 바꿈)
         ["usage.failed.detail"] = "아래 이유 좀 봐 줄래?",
         ["usage.err.network"] = "인터넷이 끊겼나 봐. 확인해 봐!",
         ["usage.err.rate"] = "너무 자주 물었네. 쉬었다 다시!",

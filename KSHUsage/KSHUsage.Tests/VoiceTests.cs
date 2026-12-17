@@ -67,7 +67,45 @@ public class VoiceTests
         ["source.newCommits"] = new object[] { "origin/main", 12 },
         ["source.abort"] = new object[] { "Cherry-pick" },
         ["client.remove.ask"] = new object[] { "KSH Source" },
+        // v3.3
+        ["source.git.old"] = new object[] { "2.20.1" },
+        ["source.saved"] = new object[] { "App.xaml.cs" },
+        ["source.fileSolved"] = new object[] { "App.xaml.cs" },
+        ["source.host.signedIn"] = new object[] { "Bitbucket" },
+        ["source.detached"] = new object[] { "PR 을 만들" },
+        ["source.failed"] = new object[] { "Cherry-pick" },
+        ["source.couldnt"] = new object[] { "Branch를 바꾸지" },
+        ["source.deleted"] = new object[] { "Tag v3.3.0" },
+        ["source.tag.made"] = new object[] { "v3.3.0" },
+        ["source.tag.pushed"] = new object[] { "v3.3.0" },
+        ["source.pr.unapproved"] = new object[] { 123 },
+        ["source.diverged"] = new object[] { "main" },
+        ["source.hint.prNone"] = new object[] { "Pull Request" },
+        ["source.hint.remain"] = new object[] { 12 },
+        ["note.hidden.body"] = new object[] { "사토코" },
+        ["usage.login.other"] = new object[] { "HTTP 500" },
+        ["client.card.download"] = new object[] { "12.3 MB / 45.6 MB" },
+        ["client.card.updating"] = new object[] { "3.3.0" },
+        ["client.card.installing"] = new object[] { "3.3.0" },
+        ["client.card.removing"] = new object[] { "KSH Source" },
+        ["client.card.installFailed"] = new object[] { "인터넷 연결을 확인" },
+        ["client.card.updateFailed"] = new object[] { "인터넷 연결을 확인" },
+        ["client.card.removeFailed"] = new object[] { "응답이 너무 늦음" },
+        ["client.card.removeCode"] = new object[] { 1603 },
+        ["client.card.openFailed"] = new object[] { "응답이 너무 늦음" },
+        ["client.theme.live"] = new object[] { "KSH Source" },
+        ["client.theme.later"] = new object[] { "KSH Source" },
+        ["client.theme.applied"] = new object[] { "KSH Source" },
+        ["client.opt.desktop"] = new object[] { "KSH Source" },
     };
+
+    // 위에 없는 자리는 이 값으로 채움 (긴 문장이 들어가는 곳: 확인 창 본문, 알림 설명 ...)
+    private static object[] Args(string key)
+    {
+        if (SampleArgs.TryGetValue(key, out var a)) return a;
+        int n = KshVoice.Slots(KshVoice.PlainLines[key]).DefaultIfEmpty(-1).Max() + 1;
+        return Enumerable.Repeat<object>("feature/login", n).ToArray();
+    }
 
     // 자리 너비 (한글 한 글자 = 1). 키 앞부분이 맞는 가장 긴 규칙을 씀
     //  위젯 요약 큰 글자 17pt 한 줄 ~310px / 설명 12pt 한 줄 (CI 캡처: 25.5 넘으면 "요" 한 글자만 다음 줄로 넘어가서 한 줄로 맞춤)
@@ -82,6 +120,15 @@ public class VoiceTests
         ("source.welcome.", 34), ("source.clean", 30), ("source.", 21.5),
         ("client.hello", 50), ("client.feed.", 60), ("client.remove.", 22), ("client.busy", 22),
         ("sample", 44), ("oops", 34), ("update.", 21.5),
+        // v3.3 (두 줄 글은 줄마다 잼)
+        //  Source: 알림 설명 줄·확인 창 본문·git 오류 풀이는 감싸서 여러 줄, 확인 창 질문은 시트 제목 한 줄, 빈 화면은 가운데 몇 줄
+        ("source.tip.", 70), ("source.msg.", 120), ("source.ask.", 24), ("source.hint.", 45), ("source.hint.stagedEmpty", 22), ("source.why.", 95),
+        ("note.hidden.body", 120), ("note.search.placeholder", 20), ("note.set.", 40), ("note.set.sub", 20),
+        //  Usage 카드 폭 372: 로그인 안내 12pt 한 줄 ~26, 아래 11pt ~28, 설정 설명 11pt 한 줄 (오른쪽 스위치) ~23, 막대 아래 11pt
+        ("usage.login.intro", 25), ("usage.login.privacy", 27), ("usage.loginWindow.", 40), ("usage.row.", 24), ("usage.set.", 22), ("usage.update.", 60),
+        //  Client 카드 상태 줄 12pt 한 줄 ~23 (점, 여백 빼고), 시트 설명은 감싸서 여러 줄
+        ("client.card.", 21), ("client.err.", 13), ("client.install.", 60), ("client.theme.", 40), ("client.settings.", 70), ("client.dark", 40),
+        ("client.remove.note", 60), ("client.data.", 60), ("client.opt.", 40), ("client.self.", 60), ("client.busy.detail", 40),
     };
 
     [Fact]
@@ -90,10 +137,13 @@ public class VoiceTests
         foreach (var character in KshVoice.Characters)
         foreach (var (key, _) in KshVoice.Lines[character])
         {
-            var max = Room.Where(r => key.StartsWith(r.Prefix, StringComparison.Ordinal)).OrderByDescending(r => r.Prefix.Length).First().Max;
-            var args = SampleArgs.TryGetValue(key, out var a) ? a : Array.Empty<object>();
-            var text = KshVoice.Line(character, key, args);
-            Assert.True(Width(text) <= max, $"{character} {key}: 너비 {Width(text):0.0} > {max} -> {text}");
+            var room = Room.Where(r => key.StartsWith(r.Prefix, StringComparison.Ordinal)).OrderByDescending(r => r.Prefix.Length).First().Max;
+            var args = Args(key);
+            // 원래 글자가 예시 값 때문에 이미 자리를 넘으면 (긴 파일 이름 ...) 원래 글자 + 2 까지만
+            var plain = KshVoice.Plain(key, args).Split('\n').Max(Width);
+            var max = Math.Max(room, plain + 2);
+            foreach (var line in KshVoice.Line(character, key, args).Split('\n'))
+                Assert.True(Width(line) <= max, $"{character} {key}: 너비 {Width(line):0.0} > {max:0.0} -> {line}");
         }
     }
 
@@ -105,6 +155,34 @@ public class VoiceTests
         _ when c < 128 => 0.55,
         _ => 1.0,
     });
+
+    // 위험한 확인 창·안심시키는 말은 말투가 바뀌어도 경고 낱말이 남아야 함 ("되돌릴 수 없", "사라" ...). | 는 그중 하나
+    [Fact]
+    public void WarningsSurvive()
+    {
+        Assert.NotEmpty(KshVoice.Must);
+        foreach (var (key, must) in KshVoice.Must)
+        {
+            var words = must.Split('|');
+            Assert.True(words.Any(KshVoice.PlainLines[key].Contains), $"원래 글자 {key} 에 {must} 없음");
+            foreach (var character in KshVoice.Characters)
+            {
+                var line = KshVoice.Lines[character][key];
+                Assert.True(words.Any(line.Contains), $"{character} {key}: 경고 낱말 '{must}' 가 빠짐 -> {line}");
+            }
+        }
+    }
+
+    // 같은 키를 두 캐릭터가 똑같이 말하면 재미가 줄어듦 -> 한 키에서 똑같은 대사는 최대 둘까지
+    [Fact]
+    public void CharactersSoundDifferent()
+    {
+        var bad = new List<string>();
+        foreach (var key in KshVoice.PlainLines.Keys.Where(k => k != "sample"))
+        foreach (var g in KshVoice.Characters.GroupBy(c => KshVoice.Lines[c][key]).Where(g => g.Count() > 2))
+            bad.Add($"{key}: {string.Join(",", g)} = {g.Key}");
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
 
     [Fact]
     public void SayFollowsSwitchAndCharacter()

@@ -114,11 +114,11 @@ public partial class PullRequestView : UserControl
         }
 
         ListEmpty.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        ListEmptyText.Text = emptyText ?? $"열린 {Word} 없음";
+        ListEmptyText.Text = emptyText ?? KshVoice.Say("source.hint.prNone", Word);   // 원래: $"열린 {Word} 없음"
         _listEmptyAction = action;
         ListEmptyButton.Content = actionText;
         ListEmptyButton.Visibility = actionText != null && action != null ? Visibility.Visible : Visibility.Collapsed;
-        if (_pr == null) DetailEmptyText.Text = rows.Count == 0 ? (emptyText ?? $"열린 {Word} 없음") : $"왼쪽에서 {Word} 를 고르면 대화와 바뀐 내용이 보임";
+        if (_pr == null) DetailEmptyText.Text = rows.Count == 0 ? (emptyText ?? KshVoice.Say("source.hint.prNone", Word)) : KshVoice.Say("source.hint.prPick", Word);
 
         if (_wanted is int n && rows.FirstOrDefault(r => r.Pr.Number == n) is { } wanted)
         {
@@ -214,7 +214,7 @@ public partial class PullRequestView : UserControl
         }
         _loading = true;
         if (!quiet || !same) Render();
-        else LoadingText.Text = "새로 읽는 중…";
+        else LoadingText.Text = KshVoice.Say("source.hint.reloading");   // 원래: "새로 읽는 중…"
 
         var localTask = _owner.LoadPrLocalAsync(pr);
         try

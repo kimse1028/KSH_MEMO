@@ -225,7 +225,7 @@ public partial class RepoView
             remote = Refs.FirstOrDefault(r => r.Kind == RefKind.RemoteBranch && r.Remote == _hostRemote && r.ShortName == pr.Source);
         }
         if (remote != null) await CheckoutRemoteAsync(remote);
-        else Main.ShowToast("Branch를 못 찾음", $"{pr.Source} 가 Remote에 없음 (다른 저장소에서 온 PR 일 수 있음)");
+        else Main.ShowToast("Branch를 못 찾음", $"{pr.Source} 가 Remote에 없음 (다른 저장소에서 온 PR 일 수 있음)", say: KshVoice.SayOrNull("source.pr.noBranch"));
     }
 
     // ===================== 로그인 =====================
@@ -308,7 +308,7 @@ public partial class RepoView
             }
         };
         bool ok = await Main.ShowSheetAsync(sheet);
-        if (ok) Main.ShowToast($"{host.Name} 로그인함", _prs.Count > 0 ? $"열린 PR {_prs.Count}개" : "열린 PR 없음", ToastKind.Success);
+        if (ok) Main.ShowToast($"{host.Name} 로그인함", _prs.Count > 0 ? $"열린 PR {_prs.Count}개" : "열린 PR 없음", ToastKind.Success, say: KshVoice.SayOrNull("source.host.signedIn", host.Name));
         return ok;
     }
 
@@ -344,13 +344,13 @@ public partial class RepoView
         var remote = _hostRemote;
         if (host == null || remote == null || !host.SupportsPullRequests)
         {
-            Main.ShowToast("PR 을 만들 곳이 없음", Remotes.Count == 0 ? "Remote를 먼저 추가해야 함" : "Remote 주소가 GitHub · Bitbucket · GitLab 이 아님");
+            Main.ShowToast("PR 을 만들 곳이 없음", Remotes.Count == 0 ? KshVoice.Say("source.tip.addRemote") : KshVoice.Say("source.tip.notHost"), say: KshVoice.SayOrNull("source.pr.noHost"));
             return;
         }
         var branch = branchName ?? Status.Branch;
         if (branch == null)
         {
-            Main.ShowToast("Branch 밖에서는 PR 을 만들 수 없음", "Branch로 돌아간 뒤 해야 함");
+            Main.ShowToast("Branch 밖에서는 PR 을 만들 수 없음", KshVoice.Say("source.tip.backToBranch"), say: KshVoice.SayOrNull("source.detached", "PR 을 만들"));
             return;
         }
         var found = Refs.FirstOrDefault(r => r.Kind == RefKind.LocalBranch && r.Name == branch);
@@ -369,7 +369,7 @@ public partial class RepoView
             .Select(r => r.ShortName).ToList();
         if (targets.Count == 0)
         {
-            Main.ShowToast("받을 Branch가 없음", $"{remote} 에 다른 Branch가 없음. Fetch한 뒤 다시 해보면 됨", ToastKind.Info, "Fetch", () => _ = FetchAsync(remote));
+            Main.ShowToast("받을 Branch가 없음", KshVoice.Say("source.tip.noBranches", remote), ToastKind.Info, "Fetch", () => _ = FetchAsync(remote), say: KshVoice.SayOrNull("source.noBranches"));
             return;
         }
         var remoteDefault = await Repo.GetRemoteDefaultBranchAsync(remote);
@@ -613,7 +613,7 @@ public partial class RepoView
                 say: KshVoice.SayOrNull("source.pr.made", word, created.Number));
             _ = LoadPullRequestsAsync(force: true);
         }
-        else if (!host.HasApi) Main.ShowToast("브라우저에서 이어서 만들면 됨", $"{remoteBranch} → {target}", ToastKind.Info);
+        else if (!host.HasApi) Main.ShowToast("브라우저에서 이어서 만들면 됨", $"{remoteBranch} → {target}", ToastKind.Info, say: KshVoice.SayOrNull("source.pr.browser"));
     }
 
     private Sheet? _prSheet;
@@ -627,12 +627,12 @@ public partial class RepoView
         var s = Status;
         if (s.Branch == null)
         {
-            Main.ShowError("Branch 밖에서는 Push할 수 없음", "새 Branch를 만든 뒤 Push해야 함");
+            Main.ShowError("Branch 밖에서는 Push할 수 없음", KshVoice.Say("source.tip.newBranchPush"), say: KshVoice.SayOrNull("source.detached", "Push할"));
             return;
         }
         if (s.IsUnborn)
         {
-            Main.ShowToast("아직 Commit이 없음", "첫 Commit을 만든 뒤 Push할 수 있음");
+            Main.ShowToast("아직 Commit이 없음", KshVoice.Say("source.tip.firstCommit"), say: KshVoice.SayOrNull("source.noCommits"));
             return;
         }
         if (Remotes.Count == 0)
@@ -650,11 +650,11 @@ public partial class RepoView
         {
             bool nothing = r.Message.Contains("Everything up-to-date");
             Main.ShowToast(nothing ? "올릴 Commit이 없음" : force ? "강제 Push 완료" : "Push 완료", nothing ? null : $"{options.Remote}/{options.RemoteBranch ?? options.LocalBranch}", ToastKind.Success,
-                say: nothing ? KshVoice.SayOrNull("source.push.none") : force ? null : KshVoice.SayOrNull("source.push"));
+                say: nothing ? KshVoice.SayOrNull("source.push.none") : force ? KshVoice.SayOrNull("source.push.force") : KshVoice.SayOrNull("source.push"));
         }
         else if (r.Message.Contains("[rejected]") || r.Message.Contains("non-fast-forward") || r.Message.Contains("fetch first"))
-            Main.ShowGitError("Push 거절됨", r, "Pull 하기", () => _ = PullAsync());
-        else Main.ShowGitError("Push 실패", r);
+            Main.ShowGitError("Push 거절됨", r, "Pull 하기", () => _ = PullAsync(), KshVoice.SayOrNull("source.push.rejected"));
+        else Main.ShowGitError("Push 실패", r, say: KshVoice.SayOrNull("source.failed", "Push"));
     }
 
     private async Task<PushOptions?> PreparePushAsync(string branch, bool force, bool preview)
@@ -681,7 +681,7 @@ public partial class RepoView
             if (local.Behind > 0)
             {
                 sheet.Into = sheet.Footer;
-                var warn = sheet.Note($"{up} 에 아직 안 받은 Commit {local.Behind}개가 있음. Push가 거절되면 먼저 Pull 하면 됨", muted: false);
+                var warn = sheet.Note(KshVoice.Say("source.msg.behind", up, local.Behind), muted: false);
                 warn.SetResourceReference(TextBlock.ForegroundProperty, "ProgressTextBrush");
                 sheet.Into = null;
             }
@@ -691,7 +691,7 @@ public partial class RepoView
         // 처음 올리기: 원격과 이름을 고르고 추적 연결 (올라갈 커밋도 같이 보여줌)
         var first = new Sheet("처음 Push")
         {
-            Message = $"{branch} Branch를 Remote에 올리고 연결함. 다음부터는 Push만 누르면 됨",
+            Message = KshVoice.Say("source.msg.firstPush", branch),
             PrimaryText = "Push", Width = 560,
         };
         var choices = new List<(RadioButton Button, string Name)>();
@@ -729,7 +729,7 @@ public partial class RepoView
         await RefreshAsync(full: true);
         if (!fetched.Ok)
         {
-            Main.ShowGitError("Pull 실패", fetched);
+            Main.ShowGitError("Pull 실패", fetched, say: KshVoice.SayOrNull("source.failed", "Pull"));
             return;
         }
         var s = Status;
@@ -738,7 +738,7 @@ public partial class RepoView
         var incoming = await Repo.GetIncomingAsync(branch, up, 101);
         if (incoming.Count == 0)
         {
-            if (s.Ahead > 0) Main.ShowToast("이미 최신", $"받을 Commit은 없음. 올릴 Commit {s.Ahead}개는 Push하면 올라감", ToastKind.Success, "Push", () => _ = PushAsync(), say: KshVoice.SayOrNull("source.latest"));
+            if (s.Ahead > 0) Main.ShowToast("이미 최신", KshVoice.Say("source.tip.aheadOnly", s.Ahead), ToastKind.Success, "Push", () => _ = PushAsync(), say: KshVoice.SayOrNull("source.latest"));
             else Main.ShowToast("이미 최신", $"{up} 와 같음", ToastKind.Success, say: KshVoice.SayOrNull("source.latest"));
             return;
         }
@@ -774,7 +774,7 @@ public partial class RepoView
             warn.Margin = new Thickness(0);
         }
         else if (s.TotalChanges > 0)
-            sheet.Note("Commit 안 한 변경은 잠깐 치워 뒀다가 받은 뒤 그대로 다시 꺼냄").Margin = new Thickness(0);
+            sheet.Note(KshVoice.Say("source.msg.autostash")).Margin = new Thickness(0);
         sheet.Into = null;
 
         if (!await Main.ShowSheetAsync(sheet)) return;

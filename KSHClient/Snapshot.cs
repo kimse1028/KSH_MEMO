@@ -207,7 +207,7 @@ public static class Snapshot
             themeSheet.Body.Children.OfType<ThemeGrid>().Single().ChooseForTest("momoka");
             await Task.Delay(1800);   // 앱이 꺼져 있으니 편지가 그대로 남아야 함
             if (ThemeRequest.Peek(ThemeRequest.Note) is not { Theme: "momoka", DarkMode: false }) throw new InvalidOperationException("앱 테마 시트에서 고른 모모카 편지가 없음");
-            if (!themeSheet.Subtitle.Contains("켜면 적용")) throw new InvalidOperationException($"꺼진 앱인데 시트 설명이 다름: {themeSheet.Subtitle}");
+            if (themeSheet.Subtitle != KshVoice.Say("client.theme.later", "KSH Note")) throw new InvalidOperationException($"꺼진 앱인데 시트 설명이 다름: {themeSheet.Subtitle}");
             Save(w, dir, "05-app-theme-sheet.png");
             w.CloseSheet();
             if (!note.ThemeNameForTest.StartsWith("모모카") || !Shows(note.WatermarkForTest, "momoka")) throw new InvalidOperationException("앱 테마를 바꿨는데 카드가 안 바뀜");
@@ -278,7 +278,7 @@ public static class Snapshot
             w.SetReleasesForTest(Array.Empty<Release>(), ProductCard.FeedState.Failed);
             w.RefreshLocal();
             await Settle();
-            if (note.PrimaryEnabledForTest || !note.StatusTextForTest.Contains("못 찾음")) throw new InvalidOperationException("인터넷이 없는데 설치 버튼이 눌리거나 상태가 다름");
+            if (note.PrimaryEnabledForTest || note.StatusTextForTest != KshVoice.Say("client.card.noRelease")) throw new InvalidOperationException("인터넷이 없는데 설치 버튼이 눌리거나 상태가 다름");
             if (w.FeedTextForTest != KshVoice.Line("nina", "client.feed.failed")) throw new InvalidOperationException("새 버전 확인 실패 글이 니나 말투가 아님: " + w.FeedTextForTest);
             Save(w, dir, "11-offline.png");
 

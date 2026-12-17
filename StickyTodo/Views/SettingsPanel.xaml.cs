@@ -133,6 +133,10 @@ public partial class SettingsPanel : UserControl
         DarkSwitch.IsChecked = ThemeManager.IsDark;
         VoiceSwitch.IsChecked = KshVoice.Enabled;
         VoiceDetail.Text = VoiceText(KshVoice.Enabled, ThemeManager.Current.Key);
+        // v3.3: 설명 줄도 캐릭터 말투 (원래 글은 XAML 의 Text)
+        SubtitleText.Text = KshVoice.Say("note.set.sub");
+        ThemeNote.Text = KshVoice.Say("note.set.theme");
+        DarkNote.Text = KshVoice.Say("note.set.dark");
     }
 
     // 켜짐: “부활동 회칙! ...” (지금 캐릭터 한 마디) / 꺼짐: 무엇이 바뀌는지
