@@ -69,6 +69,7 @@ public class VoiceTests
         ["client.remove.ask"] = new object[] { "KSH Source" },
         // v3.3
         ["source.git.old"] = new object[] { "2.20.1" },
+        ["source.git.oldText"] = new object[] { "2.31.0" },
         ["source.saved"] = new object[] { "App.xaml.cs" },
         ["source.fileSolved"] = new object[] { "App.xaml.cs" },
         ["source.host.signedIn"] = new object[] { "Bitbucket" },
@@ -88,11 +89,11 @@ public class VoiceTests
         ["client.card.updating"] = new object[] { "3.3.0" },
         ["client.card.installing"] = new object[] { "3.3.0" },
         ["client.card.removing"] = new object[] { "KSH Source" },
-        ["client.card.installFailed"] = new object[] { "인터넷 연결을 확인" },
-        ["client.card.updateFailed"] = new object[] { "인터넷 연결을 확인" },
-        ["client.card.removeFailed"] = new object[] { "응답이 너무 늦음" },
+        ["client.card.installFailed"] = new object[] { "설치 프로그램 오류 (코드 5)" },
+        ["client.card.updateFailed"] = new object[] { "설치 프로그램 오류 (코드 5)" },
+        ["client.card.removeFailed"] = new object[] { "설치 프로그램 오류 (코드 5)" },
         ["client.card.removeCode"] = new object[] { 1603 },
-        ["client.card.openFailed"] = new object[] { "응답이 너무 늦음" },
+        ["client.card.openFailed"] = new object[] { "설치 프로그램 오류 (코드 5)" },
         ["client.theme.live"] = new object[] { "KSH Source" },
         ["client.theme.later"] = new object[] { "KSH Source" },
         ["client.theme.applied"] = new object[] { "KSH Source" },
@@ -122,32 +123,86 @@ public class VoiceTests
         ("sample", 44), ("oops", 34), ("update.", 21.5),
         // v3.3 (두 줄 글은 줄마다 잼)
         //  Source: 알림 설명 줄·확인 창 본문·git 오류 풀이는 감싸서 여러 줄, 확인 창 질문은 시트 제목 한 줄, 빈 화면은 가운데 몇 줄
+        //  첫 화면 git 안내 카드: 본문 12.5pt 폭 ~465px 한 줄 ~37 (두 줄 74, 경로 줄 따로), 아래 깜빡이 줄 11.5pt 한 줄
+        ("source.git.needText", 76), ("source.git.oldText", 76), ("source.git.brokenText", 37), ("source.git.watch", 40),
         ("source.tip.", 70), ("source.msg.", 120), ("source.ask.", 24), ("source.hint.", 45), ("source.hint.stagedEmpty", 22), ("source.why.", 95),
         ("note.hidden.body", 120), ("note.search.placeholder", 20), ("note.set.", 40), ("note.set.sub", 20),
         //  Usage 카드 폭 372: 로그인 안내 12pt 한 줄 ~26, 아래 11pt ~28, 설정 설명 11pt 한 줄 (오른쪽 스위치) ~23, 막대 아래 11pt
         ("usage.login.intro", 25), ("usage.login.privacy", 27), ("usage.loginWindow.", 40), ("usage.row.", 24), ("usage.set.", 22), ("usage.update.", 60),
-        //  Client 카드 상태 줄 12pt 한 줄 ~23 (점, 여백 빼고), 시트 설명은 감싸서 여러 줄
-        ("client.card.", 21), ("client.err.", 13), ("client.install.", 60), ("client.theme.", 40), ("client.settings.", 70), ("client.dark", 40),
+        //  Client 카드 상태 줄 12pt 한 줄 233px ~19.9 (CI 캡처 12-error 에서 잼), 시트 설명은 감싸서 여러 줄
+        ("client.card.", 19.9), ("client.err.", 13), ("client.install.", 60), ("client.theme.", 40), ("client.settings.", 70), ("client.dark", 40),
         ("client.remove.note", 60), ("client.data.", 60), ("client.opt.", 40), ("client.self.", 60), ("client.busy.detail", 40),
     };
 
     [Fact]
     public void LinesFitTheirPlace()
     {
+        var bad = new List<string>();
         foreach (var character in KshVoice.Characters)
         foreach (var (key, _) in KshVoice.Lines[character])
         {
             var room = Room.Where(r => key.StartsWith(r.Prefix, StringComparison.Ordinal)).OrderByDescending(r => r.Prefix.Length).First().Max;
             var args = Args(key);
-            // 원래 글자가 예시 값 때문에 이미 자리를 넘으면 (긴 파일 이름 ...) 원래 글자 + 2 까지만
+            // 원래 글자가 예시 값 때문에 이미 자리를 넘으면 (긴 파일 이름 ...) 원래 글자 + 2 까지만.
+            // Client 카드 줄은 한 줄이라 원래 글자보다 길면 끝(오류 코드)이 잘림 -> 원래 글자까지만
             var plain = KshVoice.Plain(key, args).Split('\n').Max(Width);
-            var max = Math.Max(room, plain + 2);
+            var max = plain > room ? plain + (key.StartsWith("client.card.", StringComparison.Ordinal) ? 0 : 2) : room;
             foreach (var line in KshVoice.Line(character, key, args).Split('\n'))
-                Assert.True(Width(line) <= max, $"{character} {key}: 너비 {Width(line):0.0} > {max:0.0} -> {line}");
+                if (Width(line) > max) bad.Add($"{character} {key}: 너비 {Width(line):0.0} > {max:0.0} -> {line}");
         }
+        // 하나씩 고치다 다시 돌리지 않게 넘치는 줄을 한 번에 다 보여 줌
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
     }
 
     // 맑은 고딕 기준 대략: 한글·기호 1, 영문·숫자 0.55, 빈칸 0.3, 문장부호 0.35
+    // 감싸는 글 (Source 확인 창 본문, 알림 설명): 끝 줄에 "요…" 같은 한두 글자만 넘어가면 보기 싫음 (CI 캡처 15d 에서 봄).
+    // 한 줄 너비는 캡처에서 잼: 확인 창 460 (본문 412px, 13pt 한 칸 ~12.9px) ~31.6, Clone 창 520 ~36.3, 알림 380 (본문 ~310px, 12pt ~11.6px) ~27
+    private static readonly (string Prefix, double Line)[] Wraps =
+    {
+        ("source.msg.", 31.6), ("source.msg.clone", 36.3), ("source.tip.", 27), ("source.why.", 27),
+        ("source.git.needText", 37), ("source.git.oldText", 37),
+    };
+
+    [Fact]
+    public void WrappedLinesDoNotLeaveOneWordBehind()
+    {
+        var bad = new List<string>();
+        foreach (var character in KshVoice.Characters)
+        foreach (var (key, _) in KshVoice.Lines[character])
+        {
+            var wrap = Wraps.Where(r => key.StartsWith(r.Prefix, StringComparison.Ordinal)).OrderByDescending(r => r.Prefix.Length).FirstOrDefault();
+            // {0} 이 들어가는 글은 이름 길이에 따라 감기는 곳이 달라서 못 맞춤 -> 고정 글만 봄
+            if (wrap.Prefix == null || KshVoice.Line(character, key).Contains('{')) continue;
+            foreach (var line in KshVoice.Line(character, key, Args(key)).Split('\n'))
+            {
+                // 너비 셈이 어림이라 넉넉히: 끝 줄은 4 이상, 한 줄 글은 끝에서 0.8 안쪽 (딱 차면 실제로는 넘어갈 수 있음)
+                var last = LastLine(line, wrap.Line);
+                if (last != null && Width(last) < 4) bad.Add($"{character} {key}: 끝 줄 \"{last}\" -> {line}");
+                else if (last == null && Width(line) > wrap.Line - 0.8) bad.Add($"{character} {key}: 한 줄 꽉 참 {Width(line):0.0} -> {line}");
+            }
+        }
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
+    }
+
+    // WPF 처럼 감쌈: 한글은 글자 사이에서, 영어·숫자는 낱말째, 문장 부호는 앞 글자에 붙음. 한 줄이면 null
+    private static string? LastLine(string text, double room)
+    {
+        var parts = Regex.Matches(text, @"[A-Za-z0-9_\-]+[.,!?:)…~]*|\s+|.[.,!?:)…~]*").Select(m => m.Value).ToList();
+        var lines = new List<string>();
+        var current = "";
+        foreach (var part in parts)
+        {
+            if (Width((current + part).TrimEnd()) > room && current.Trim().Length > 0)
+            {
+                lines.Add(current);
+                current = part.TrimStart();
+            }
+            else current += part;
+        }
+        lines.Add(current);
+        return lines.Count > 1 ? lines[^1].Trim() : null;
+    }
+
     private static double Width(string text) => text.Sum(c => c switch
     {
         ' ' => 0.3,

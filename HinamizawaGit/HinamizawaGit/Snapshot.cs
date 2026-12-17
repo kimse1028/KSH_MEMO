@@ -62,7 +62,7 @@ public static class Snapshot
             Save(w, dir, "01b-welcome-no-git.png");
             App.SetGitForTest(runnerGit, GitHealth.Old, new Version(2, 20, 1));
             await Settle();
-            if (!w.Welcome.IsNoGitCardShownForTest || !w.Welcome.NoGitTitleForTest.Contains("오래됨") || !w.Welcome.ActionsEnabledForTest)
+            if (!w.Welcome.IsNoGitCardShownForTest || w.Welcome.NoGitTitleForTest != KshVoice.Say("source.git.old", App.GitVersion) || !w.Welcome.ActionsEnabledForTest)
                 throw new InvalidOperationException("오래된 git 안내가 이상함: " + w.Welcome.NoGitTitleForTest);
             Save(w, dir, "01c-welcome-old-git.png");
             App.SetGitForTest(null);

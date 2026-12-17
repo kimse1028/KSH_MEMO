@@ -76,7 +76,7 @@
                             <StackPanel x:Name="NoGitWatch" Orientation="Horizontal" Margin="1,14,0,0" Background="Transparent"
                                         ToolTip="찾아보는 곳: PATH, Program Files\Git, SourceTree 내장 Git, GitHub Desktop 안의 git">
                                 <Ellipse x:Name="WatchDot" Width="6" Height="6" VerticalAlignment="Center" Fill="{DynamicResource AccentBrush}"/>
-                                <TextBlock Text="설치가 끝나면 알아서 찾음 · 다시 켤 필요 없음" FontSize="11.5" Margin="8,0,0,0"
+                                <TextBlock x:Name="NoGitWatchText" Text="설치가 끝나면 알아서 찾음 · 다시 켤 필요 없음" FontSize="11.5" Margin="8,0,0,0"
                                            Foreground="{DynamicResource MutedBrush}"/>
                             </StackPanel>
                         </StackPanel>
