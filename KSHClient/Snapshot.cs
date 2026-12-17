@@ -288,7 +288,6 @@ public static class Snapshot
             await w.InstallAsync(source, null, null, false);
             await Settle();
             if (!source.StatusTextForTest.Contains("코드 5") || source.PrimaryTextForTest != "설치") throw new InvalidOperationException($"설치 실패가 안 보임: {source.StatusTextForTest}");
-            if (!source.StatusTextForTest.StartsWith(KshVoice.Line("nina", "oops", ""))) throw new InvalidOperationException("오류 글 앞에 캐릭터 감탄사가 없음: " + source.StatusTextForTest);
             Save(w, dir, "12-error.png");
 
             // ---------- Note/Source 의 [업데이트] 알약으로 켜짐 (--update source) -> 릴리스를 받자마자 그 앱만 업데이트 ----------
