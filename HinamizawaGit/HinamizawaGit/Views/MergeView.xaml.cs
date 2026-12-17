@@ -414,7 +414,7 @@ public partial class MergeView : UserControl
             p.Hint = new TextBlock
             {
                 // 원래: $"← {_sides.Ours}  또는  {_sides.Theirs} →  고르기, 아니면 여기에 직접 쓰기" (좁은 창에서 잘림. 이름은 머리글에 있음)
-                Text = "←  한쪽을 고르거나 여기에 직접 쓰기  →",
+                Text = KshVoice.Say("source.hint.mergeHint"),   // v3.3.1. 원래: "←  한쪽을 고르거나 여기에 직접 쓰기  →"
                 FontSize = 11.5, Margin = new Thickness(8, 2, 8, 0), IsHitTestVisible = false, TextTrimming = TextTrimming.CharacterEllipsis,
             };
             p.Hint.SetResourceReference(TextBlock.ForegroundProperty, "HoldTextBrush");

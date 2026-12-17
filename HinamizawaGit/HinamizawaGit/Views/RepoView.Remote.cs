@@ -164,9 +164,10 @@ public partial class RepoView
         string? hint = !host.HasApi ? "브라우저에서 보기"
             : _prState switch
             {
-                PrState.NeedsLogin => "로그인하면 열린 PR 이 보임",
-                PrState.Error => "목록을 못 읽음 · 다시 시도",
-                PrState.Loaded when items.Count == 0 => "열린 PR 없음",
+                // v3.3.1 말투. 원래: "로그인하면 열린 PR 이 보임" / "목록을 못 읽음 · 다시 시도" / "열린 PR 없음"
+                PrState.NeedsLogin => KshVoice.Say("source.hint.prLoginSide"),
+                PrState.Error => KshVoice.Say("source.hint.prError") + " · 다시 시도",
+                PrState.Loaded when items.Count == 0 => KshVoice.Say("source.hint.prNone", "PR"),
                 _ => null,
             };
         PrHint.Text = hint ?? "";
@@ -182,10 +183,11 @@ public partial class RepoView
         {
             var (emptyText, actionText, action) = _prState switch
             {
-                PrState.NeedsLogin => ($"{host.Name} 에 로그인하면 열린 {host.PullRequestWord} 가 보임", "로그인", (Action?)(() => _ = SignInAsync())),
-                PrState.Error => ($"목록을 못 읽음\n{_prError}", "다시 시도", () => _ = LoadPullRequestsAsync(force: true)),
-                PrState.None => (Offline ? $"열린 {host.PullRequestWord} 없음" : "불러오는 중…", null, null),
-                _ => ($"열린 {host.PullRequestWord} 없음", $"{host.PullRequestWord} 만들기", () => _ = CreatePullRequestAsync()),
+                // v3.3.1 말투. 원래: $"{host.Name} 에 로그인하면 열린 {word} 가 보임" / $"목록을 못 읽음\n{_prError}" / $"열린 {word} 없음" / "불러오는 중…"
+                PrState.NeedsLogin => (KshVoice.Say("source.hint.prLogin", host.Name, host.PullRequestWord), "로그인", (Action?)(() => _ = SignInAsync())),
+                PrState.Error => (KshVoice.Say("source.hint.prError") + $"\n{_prError}", "다시 시도", () => _ = LoadPullRequestsAsync(force: true)),
+                PrState.None => (Offline ? KshVoice.Say("source.hint.prNone", host.PullRequestWord) : KshVoice.Say("source.hint.prLoading"), null, null),
+                _ => (KshVoice.Say("source.hint.prNone", host.PullRequestWord), $"{host.PullRequestWord} 만들기", () => _ = CreatePullRequestAsync()),
             };
             Review.UpdateList(_prState == PrState.Loaded ? _prs : Array.Empty<PullRequestInfo>(), emptyText, actionText, action);
         }
@@ -446,7 +448,7 @@ public partial class RepoView
         void ShowCommits()
         {
             commitsHost.Children.Clear();
-            var caption = Caption(commits.Count == 0 ? $"{target} 에 없는 Commit이 없음 (보낼 내용이 없음)"
+            var caption = Caption(commits.Count == 0 ? KshVoice.Say("source.hint.nothingToSend", target)   // 원래: $"{target} 에 없는 Commit이 없음 (보낼 내용이 없음)"
                 : commits.Count > 100 ? $"들어갈 Commit 100개 넘음" : $"들어갈 Commit {commits.Count}개");
             caption.Margin = new Thickness(0, 0, 0, 6);
             commitsHost.Children.Add(caption);

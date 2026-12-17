@@ -125,6 +125,11 @@ public class VoiceTests
         //  Source: 알림 설명 줄·확인 창 본문·git 오류 풀이는 감싸서 여러 줄, 확인 창 질문은 시트 제목 한 줄, 빈 화면은 가운데 몇 줄
         //  첫 화면 git 안내 카드: 본문 12.5pt 폭 ~465px 한 줄 ~37 (두 줄 74, 경로 줄 따로), 아래 깜빡이 줄 11.5pt 한 줄
         ("source.git.needText", 76), ("source.git.oldText", 76), ("source.git.brokenText", 37), ("source.git.watch", 40),
+        //  v3.3.1 빈 화면 한 줄: 바뀐 내용 칸 ~366px 12pt (한 줄, 가운데), History 아래 칸 ~383px, 왼쪽 목록 안내는 11pt 감쌈, 충돌 칸 안내는 잘림
+        ("source.hint.noChanges", 28), ("source.hint.diff", 28), ("source.hint.noCommits", 60), ("source.hint.commitPick", 30), ("source.hint.workingRow", 30),
+        ("source.hint.noRemote", 37), ("source.hint.prLoginSide", 37), ("source.hint.prError", 14), ("source.hint.mergeHint", 21),
+        ("source.hint.mergeOnly", 30), ("source.hint.noFiles", 30), ("source.hint.binary", 34), ("source.hint.noContent", 34),
+        ("source.hint.noPreview", 30), ("source.hint.nothingToSend", 36), ("source.hint.conflict", 70),
         ("source.tip.", 70), ("source.msg.", 120), ("source.ask.", 24), ("source.hint.", 45), ("source.hint.stagedEmpty", 22), ("source.why.", 95),
         ("note.hidden.body", 120), ("note.search.placeholder", 20), ("note.set.", 40), ("note.set.sub", 20),
         //  Usage 카드 폭 372: 로그인 안내 12pt 한 줄 ~26, 아래 11pt ~28, 설정 설명 11pt 한 줄 (오른쪽 스위치) ~23, 막대 아래 11pt
@@ -161,6 +166,8 @@ public class VoiceTests
     {
         ("source.msg.", 31.6), ("source.msg.clone", 36.3), ("source.tip.", 27), ("source.why.", 27),
         ("source.git.needText", 37), ("source.git.oldText", 37),
+        //  왼쪽 목록 안내 11pt (폭 ~204px) ~19, 충돌 카드 안내 12pt ~29
+        ("source.hint.noRemote", 19), ("source.hint.prLoginSide", 19), ("source.hint.conflict", 29),
     };
 
     [Fact]

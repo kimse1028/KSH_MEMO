@@ -129,7 +129,7 @@ public partial class ChangesView : UserControl
         if (row == null)
         {
             HideCard();
-            Diff.Clear(Status.IsClean ? "바뀐 파일이 없음" : "파일을 고르면 바뀐 내용이 보임");
+            Diff.Clear(Status.IsClean ? KshVoice.Say("source.hint.noChanges") : null);   // v3.3.1. 원래: Status.IsClean ? "바뀐 파일이 없음" : "파일을 고르면 바뀐 내용이 보임" (null 이면 source.hint.diff)
             return;
         }
         if (row.Change.Kind == ChangeKind.Conflicted && !_raw)
@@ -465,9 +465,10 @@ public partial class ChangesView : UserControl
         }, 13, "SecondaryBrush", 14);
         if (cf != null)
         {
-            string counts = cf.IsBinary ? "바이너리 파일이라 줄 단위로 합칠 수 없음. 한쪽을 골라야 함"
-                : cf.TooLarge ? "파일이 커서 3단으로 열지 않음. 한쪽을 고르거나 다른 편집기에서 풀어야 함"
-                : cf.ConflictCount == 0 ? "줄이 부딪히는 곳은 없음. 열어서 확인하고 저장하면 됨"
+            // v3.3.1 말투 (원래 글자는 source.hint.conflictBinary / conflictLarge / conflictNoLines 의 plain)
+            string counts = cf.IsBinary ? KshVoice.Say("source.hint.conflictBinary")
+                : cf.TooLarge ? KshVoice.Say("source.hint.conflictLarge")
+                : cf.ConflictCount == 0 ? KshVoice.Say("source.hint.conflictNoLines")
                 : $"충돌 {cf.ConflictCount}곳" + (cf.AutoCount > 0 ? $" · 자동으로 합칠 곳 {cf.AutoCount}곳" : "");
             Text(counts, 12, cf.CanMerge && cf.ConflictCount > 0 ? "HoldTextBrush" : "MutedBrush", 4);
         }
@@ -569,9 +570,8 @@ public partial class ChangesView : UserControl
         if (links.Children.Count > 0) CardPanel.Children.Add(links);
 
         // 안내
-        string help = cf is { CanMerge: true }
-            ? "충돌 풀기에서 덩어리마다 왼쪽·오른쪽을 고르거나 둘 다 남기고, 가운데 결과를 직접 고칠 수 있음"
-            : "한쪽을 고르면 해결됨으로 표시됨";
+        // v3.3.1 말투. 원래: "충돌 풀기에서 덩어리마다 ... 직접 고칠 수 있음" / "한쪽을 고르면 해결됨으로 표시됨"
+        string help = KshVoice.Say(cf is { CanMerge: true } ? "source.hint.conflictHelp" : "source.hint.conflictPickOne");
         if (Status.State == RepoState.Rebasing) help += $"\nRebase 중이라 왼쪽이 이미 반영된 {o}, 오른쪽이 옮기는 내 Commit";
         var note = Text(help, 11.5, "WaitingBrush", 16);
         note.TextAlignment = TextAlignment.Center;

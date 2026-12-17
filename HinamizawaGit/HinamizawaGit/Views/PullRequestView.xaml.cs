@@ -345,12 +345,12 @@ public partial class PullRequestView : UserControl
             {
                 var remote = _owner.HostRemote ?? "Remote";
                 string which = _local.HeadSha == null ? pr.Source : pr.Target;
-                note = $"내 PC 에 {remote}/{which} 가 없음. Fetch하면 Commit과 바뀐 파일이 보임\n(다른 저장소(포크)에서 온 {Word} 면 브라우저에서 봐야 함)";
+                note = KshVoice.Say("source.hint.prNotFetched", $"{remote}/{which}", Word);   // 원래: $"내 PC 에 {remote}/{which} 가 없음. Fetch하면 ... 브라우저에서 봐야 함)"
                 button = "Fetch";
                 act = () => _ = FetchAsync();
             }
-            else if (tab == "commits" && _local.Commits.Count == 0) note = $"{pr.Target} 에 없는 Commit이 없음 (이미 다 들어감)";
-            else if (tab == "files" && _local.Files.Count == 0) note = "바뀐 파일이 없음";
+            else if (tab == "commits" && _local.Commits.Count == 0) note = KshVoice.Say("source.hint.prNoCommits", pr.Target);   // 원래: $"{pr.Target} 에 없는 Commit이 없음 (이미 다 들어감)"
+            else if (tab == "files" && _local.Files.Count == 0) note = KshVoice.Say("source.hint.noChanges");   // 원래: "바뀐 파일이 없음"
         }
 
         TalkScroll.Visibility = tab == "talk" && note == null ? Visibility.Visible : Visibility.Collapsed;
@@ -436,7 +436,7 @@ public partial class PullRequestView : UserControl
 
         var comments = _review.Comments;
         if (_review.CommentsError != null) TalkPanel.Children.Add(Muted($"댓글을 못 읽음: {_review.CommentsError}", 8));
-        else if (comments.Count == 0) TalkPanel.Children.Add(Muted("아직 댓글이 없음. 아래에 첫 댓글을 남기면 됨", 14));
+        else if (comments.Count == 0) TalkPanel.Children.Add(Muted(KshVoice.Say("source.hint.noComments"), 14));   // 원래: "아직 댓글이 없음. 아래에 첫 댓글을 남기면 됨"
 
         // 답글은 첫 댓글 밑에 모음 (답글의 답글도 한 단계로)
         var byId = comments.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First());
@@ -689,7 +689,7 @@ public partial class PullRequestView : UserControl
         FileList.ItemsSource = rows;
         var again = rows.FirstOrDefault(r => r.Change.Path == selected);
         if (again != null) FileList.SelectedItem = again;
-        else Diff.Clear(rows.Count > 0 ? "파일을 고르면 바뀐 내용이 보임" : null);
+        else Diff.Clear();   // 원래: Diff.Clear(rows.Count > 0 ? "파일을 고르면 바뀐 내용이 보임" : null) - 둘 다 source.hint.diff
     }
 
     private async void FileList_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -524,6 +524,7 @@ public partial class RepoView : UserControl, IDisposable
             }
             Fill(RemoteList, remotes);
             RemoteCount.Text = remotes.Count(i => i.Kind == SideKind.Remote) is int rc and > 0 ? $"  {rc}" : "";
+            NoRemoteText.Text = KshVoice.Say("source.hint.noRemote");   // v3.3.1. 원래: "Remote가 없음. + 로 추가하면 Push할 수 있음"
             NoRemoteText.Visibility = Remotes.Count == 0 && !_collapsed.Contains("remote") ? Visibility.Visible : Visibility.Collapsed;
 
             var tags = Refs.Where(r => r.Kind == RefKind.Tag).OrderByDescending(r => r.Date ?? DateTimeOffset.MinValue).ThenByDescending(r => r.Name)
@@ -575,6 +576,7 @@ public partial class RepoView : UserControl, IDisposable
         if (!_collapsed.Add(key)) _collapsed.Remove(key);
         ApplyCollapsed();
         FillPullRequests();
+        NoRemoteText.Text = KshVoice.Say("source.hint.noRemote");
         NoRemoteText.Visibility = Remotes.Count == 0 && !_collapsed.Contains("remote") ? Visibility.Visible : Visibility.Collapsed;
     }
 
