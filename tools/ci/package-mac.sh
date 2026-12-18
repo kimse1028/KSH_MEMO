@@ -25,9 +25,12 @@ plutil -lint "$APP/Contents/Info.plist"
 chmod +x "$APP/Contents/MacOS/StickyTodo"
 rm -f "$APP/Contents/MacOS/"*.pdb
 
-# 안쪽 파일부터 하나씩 ad-hoc 서명, 마지막에 .app (Avalonia 안내: --deep 은 안 씀)
-find "$APP/Contents/MacOS" -type f \( -name '*.dylib' -o -name 'StickyTodo' \) -print0 |
-  while IFS= read -r -d '' f; do codesign --force --sign - "$f"; done
+# 안쪽 파일부터 하나씩 ad-hoc 서명 -> 실행 파일 -> .app (Avalonia 안내대로 --deep 안 씀)
+# .dll 도 서명해야 함: Contents/MacOS 안의 파일은 전부 실행 파일의 "부품" 으로 봐서, 하나라도 서명이 없으면
+# 실행 파일 서명이 "code object is not signed at all (System.*.dll)" 로 실패함 (처음엔 .dylib 만 서명했다가 CI 에서 걸림)
+find "$APP/Contents/MacOS" -type f ! -name 'StickyTodo' -print0 |
+  while IFS= read -r -d '' f; do codesign --force --sign - "$f" 2>/dev/null; done
+codesign --force --sign - "$APP/Contents/MacOS/StickyTodo"
 codesign --force --sign - "$APP"
 codesign --verify --verbose=2 "$APP"
 
