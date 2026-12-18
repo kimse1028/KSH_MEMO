@@ -571,7 +571,8 @@ public static class Snapshot
         using (var fb = final.Lock())
         {
             int stride = fb.RowBytes;
-            shot.CopyPixels(new PixelRect(pixels), fb.Address, stride * pixels.Height, stride);
+            // 형식 바꿔 가며 복사 (Mac 의 Skia 는 RGBA 순서라 그냥 복사하면 빨강·파랑이 뒤바뀌어 찍혔음)
+            shot.CopyPixels(fb);
             var buf = new byte[stride * pixels.Height];
             System.Runtime.InteropServices.Marshal.Copy(fb.Address, buf, 0, buf.Length);
             const byte bgB = 0x5C, bgG = 0x52, bgR = 0x4B;
