@@ -49,6 +49,10 @@
     <Compile Include="..\Shared\KshUpdate.cs" Link="Shared\KshUpdate.cs" />
     <Compile Include="..\Shared\Voice\*.cs" Link="Shared\Voice\%(Filename)%(Extension)" />
     <Using Include="Ksh.Themes" />
+    <!-- 3.5: Avalonia 판 네 앱 공용 (운영체제별 단축키·글꼴, 움직임). 원래 KSHNote/Services/Platform.cs, Tween.cs -->
+    <Compile Include="..\Shared\Avalonia\Platform.cs" Link="Shared\Avalonia\Platform.cs" />
+    <Compile Include="..\Shared\Avalonia\Tween.cs" Link="Shared\Avalonia\Tween.cs" />
+    <Using Include="Ksh.Ui" />
   </ItemGroup>
 
   <ItemGroup>

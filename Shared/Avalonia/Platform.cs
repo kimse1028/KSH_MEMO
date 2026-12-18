@@ -1,7 +1,7 @@
 using Avalonia.Input;
 using Avalonia.Media;
 
-namespace KSHNote.Services;
+namespace Ksh.Ui;
 
 // 운영체제마다 다른 것 한 곳에 (v3.4 Mac 판)
 //  - 단축키: Windows/Linux = Ctrl, Mac = ⌘(Command). 툴팁·메뉴 글자도 따라감 ("Ctrl+F" / "⌘F")
