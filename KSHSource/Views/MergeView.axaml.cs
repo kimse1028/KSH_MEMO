@@ -296,6 +296,10 @@ public partial class MergeView : UserControl
 
     // ===================== 그리기 =====================
 
+    // 이 화면 XAML 에만 있는 모양 (CodeBox, TakeButton). 원래(WPF): (Style)FindResource(...)
+    private Avalonia.Styling.ControlTheme? LocalTheme(string key)
+        => Resources.TryGetResource(key, null, out var v) ? v as Avalonia.Styling.ControlTheme : KshUi.Theme(key);
+
     private FontFamily Mono => this.FindResource("MonoFont") as FontFamily ?? Platform.MonoFont;
 
     private void Rebuild()
@@ -399,7 +403,7 @@ public partial class MergeView : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         p.ResultNos = Numbers();
         grid.Children.Add(p.ResultNos);
-        var box = new TextBox { Text = "", Theme = KshUi.Theme("CodeBox"), Padding = new Thickness(8, 0, 24, 0), MinWidth = 40 };
+        var box = new TextBox { Text = "", Theme = LocalTheme("CodeBox"), Padding = new Thickness(8, 0, 24, 0), MinWidth = 40 };
         _setting = true;
         box.Text = string.Join("\n", p.Lines);
         _setting = false;
@@ -442,7 +446,7 @@ public partial class MergeView : UserControl
 
     private Button TakeButton(MergePiece p, bool ours)
     {
-        var b = new Button { Theme = KshUi.Theme("TakeButton") };
+        var b = new Button { Theme = LocalTheme("TakeButton") };
         ToolTipService.SetShowOnDisabled(b, true);
         b.Click += (_, _) => Take(p, ours);
         return b;

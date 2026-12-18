@@ -238,9 +238,9 @@ public static class Wpf
 
     public static void Select(this TextBox box, int start, int length)
     {
+        // CaretIndex 를 따로 넣으면 고른 것이 풀림 (Avalonia 는 SelectionEnd 가 곧 커서 자리)
         box.SelectionStart = start;
         box.SelectionEnd = start + length;
-        box.CaretIndex = start + length;
     }
 
     // ---------- 목록 ----------

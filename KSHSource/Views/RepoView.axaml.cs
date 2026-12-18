@@ -250,7 +250,8 @@ public partial class RepoView : UserControl, IDisposable
             {
                 try { await running; } catch { }
             }
-            r = await action(line => Dispatcher.BeginInvoke(() => SetProgress(title, line)));
+            // 늦게 도착한 진행 줄이 끝난 뒤 막대를 다시 켜지 않게 (Mac 판에서 보임: await 뒤 이어 하기가 진행 줄보다 먼저 돎)
+            r = await action(line => Dispatcher.BeginInvoke(() => { if (_remoteBusy > 0) SetProgress(title, line); }));
             if (r.Ok) OnRemoteSucceeded();
         }
         catch (GitException ge)

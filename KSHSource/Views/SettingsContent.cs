@@ -98,7 +98,8 @@ public sealed class SettingsContent : StackPanel
         //       + (plink 있으면 $"plink: {plink}" : "plink 를 못 찾음 (SourceTree 나 PuTTY 를 깔면 생김)")  - 경로 줄은 그대로
         string SshText() => KshVoice.Say("source.set.ssh") + " "
                       + (plink != null ? $"plink: {plink}" : KshVoice.Say("source.set.noPlink"));
-        _general.Children.Add(Row("SSH 연결", "", ssh, null, Said(SshText)));
+        // Mac 판: SSH 는 OpenSSH 하나라 고를 것이 없어서 줄을 숨김 (PuTTY 는 Windows 것)
+        if (!Platform.IsMac) _general.Children.Add(Row("SSH 연결", "", ssh, null, Said(SshText)));
 
         // 원래: Row("git 위치", App.Git?.GitPath ?? "찾지 못함 · Git for Windows 를 설치해야 함", null, null) - 글자만 있고 바꿀 수 없었음
         _general.Children.Add(Spaced(GitRow()));

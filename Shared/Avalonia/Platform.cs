@@ -28,7 +28,7 @@ public static class Platform
 
     // 고정폭 (diff, 해시, 세션 키). 한글은 각 운영체제 한글 글꼴로 대체
     public static FontFamily MonoFont => new(IsMac
-        ? "SF Mono, Menlo, Apple SD Gothic Neo, $Default"
+        ? "SF Mono, Menlo, DejaVu Sans Mono, Apple SD Gothic Neo, $Default"   // DejaVu 는 Linux 컨테이너에서 Mac 모양 미리보기용 (Mac 엔 없음)
         : OperatingSystem.IsWindows()
             ? "Cascadia Mono, Consolas, D2Coding, Malgun Gothic, $Default"
             : "DejaVu Sans Mono, Noto Sans Mono CJK KR, Noto Sans CJK KR, $Default");

@@ -14,6 +14,7 @@ public partial class WelcomeView : UserControl
     public WelcomeView()
     {
         InitializeComponent();
+        OpenHint.Text = Platform.MacWords(OpenHint.Text ?? "");   // Mac: "Mac 에 있는 폴더 · ⌘O"
         Loaded += (_, _) => { Refresh(); KshVoice.Changed -= ShowSubtitle; KshVoice.Changed += ShowSubtitle; };
         Unloaded += (_, _) => KshVoice.Changed -= ShowSubtitle;
     }
@@ -256,7 +257,20 @@ public partial class WelcomeView : UserControl
         }
     }
 
-    private void GetGit_Click(object? sender, RoutedEventArgs e) => Ui.OpenUrl(App.GitDownloadUrl);   // 원래: https://git-scm.com/download/win
+    // Mac: 운영체제의 "명령어 도구 설치" 창을 바로 띄움 (Xcode Command Line Tools 에 git 이 들어 있음). 안 되면 안내 페이지
+    private void GetGit_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Platform.IsMac && App.Git == null)
+        {
+            try
+            {
+                using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/usr/bin/xcode-select", "--install") { UseShellExecute = false });
+                return;
+            }
+            catch { }
+        }
+        Ui.OpenUrl(App.GitDownloadUrl);
+    }   // 원래: https://git-scm.com/download/win
 
     private async void PickGit_Click(object? sender, RoutedEventArgs e)
     {

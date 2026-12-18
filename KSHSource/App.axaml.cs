@@ -33,11 +33,23 @@ public partial class App : Application
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
+    // Mac: 말풍선·단추·메뉴·안내 글의 Ctrl, PC, 탐색기, Git for Windows 를 Mac 이름으로 (⌘, Mac, Finder, Git).
+    // 화면 글자(TextBlock)는 저장소 내용(diff, 커밋 메시지)도 있어서 건드리지 않고, 사람이 읽는 꾸밈 글만
+    private static void InstallMacWords()
+    {
+        static string? Mac(object? value) => value is string t && Platform.MacWords(t) is var m && m != t ? m : null;
+        ToolTip.TipProperty.Changed.AddClassHandler<Control>((c, e) => { if (Mac(e.NewValue) is { } m) ToolTip.SetTip(c, m); });
+        ContentControl.ContentProperty.Changed.AddClassHandler<Button>((b, e) => { if (Mac(e.NewValue) is { } m) b.Content = m; });
+        HeaderedSelectingItemsControl.HeaderProperty.Changed.AddClassHandler<MenuItem>((mi, e) => { if (Mac(e.NewValue) is { } m) mi.Header = m; });
+        TextBox.PlaceholderTextProperty.Changed.AddClassHandler<TextBox>((tb, e) => { if (Mac(e.NewValue) is { } m) tb.PlaceholderText = m; });
+    }
+
     public override void OnFrameworkInitializationCompleted()
     {
         KshUi.Fonts(this);
         // Mac: 안내 글의 "Git for Windows", "PC", Ctrl 을 Mac 이름으로
         KshVoice.Filter = Platform.IsMac ? Platform.MacWords : null;
+        if (Platform.IsMac) InstallMacWords();
 
         if (SnapshotDir != null)
         {
@@ -56,8 +68,7 @@ public partial class App : Application
         KshVoice.Use(null, AppSettings.Current.Voice);   // v3.2 캐릭터 말투 켜고 끄기
         ThemeManager.Apply(AppSettings.Current.Theme, AppSettings.Current.DarkMode);
         // 켜져 있는 동안 Client 에서 바꾸면 바로 (설정 화면에서 고른 것과 같게 저장)
-        if (SnapshotDir == null)
-            _themeWatch = ThemeRequest.Watch(ThemeRequest.Source, l => Dispatcher.UIThread.Post(() =>
+        _themeWatch = ThemeRequest.Watch(ThemeRequest.Source, l => Dispatcher.UIThread.Post(() =>
             {
                 ApplyThemeLetter(l);
                 ThemeManager.Apply(AppSettings.Current.Theme, AppSettings.Current.DarkMode);
@@ -102,6 +113,13 @@ public partial class App : Application
     // SSH: 설정(자동/OpenSSH/PuTTY) + plink 위치. 자동에서 PuTTY 로 성공하면 기억함
     private static GitRunner Configure(GitRunner git)
     {
+        // Mac 판: PuTTY(Pageant) 는 Windows 것이라 OpenSSH(~/.ssh, 키체인 ssh-agent) 만 씀
+        if (Platform.IsMac)
+        {
+            git.PlinkPath = null;
+            git.Ssh = SshClient.OpenSsh;
+            return git;
+        }
         git.PlinkPath = GitLocator.FindPlink();
         git.Ssh = AppSettings.Current.SshClient switch { "openssh" => SshClient.OpenSsh, "putty" => SshClient.Putty, _ => SshClient.Auto };
         git.SwitchedToPutty += () => Dispatcher.UIThread.Post(() =>
