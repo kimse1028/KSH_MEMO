@@ -694,6 +694,8 @@ public partial class MainWindow : Window
 
         var text = new StackPanel();
         var shown = say ?? (kind == ToastKind.Error ? KshVoice.Say("oops", title) : title);   // 원래: Text = title
+        _toastLog.Add((title, shown));
+        if (_toastLog.Count > 20) _toastLog.RemoveAt(0);
         var t = new TextBlock { Text = shown, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
         t.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         text.Children.Add(t);
@@ -884,13 +886,15 @@ public partial class MainWindow : Window
     // 점검 모드: 지금 떠 있는 시트 (큰 창의 Commit 타임라인을 다룰 때)
     public Sheet? CurrentSheetForTest => IsSheetOpen ? _sheet : null;
 
-    // 점검 모드: 지금 떠 있는 알림 제목들
-    public void ClearToastsForTest() => ToastLayer.Children.Clear();
-    public IReadOnlyList<string> ToastTitlesForTest => ToastLayer.Children.OfType<Border>().Select(b => b.Tag as string ?? "").ToList();
-    // 화면에 보이는 제목 (v3.2 캐릭터 말투. Tag 는 원래 제목)
-    public IReadOnlyList<string> ToastTextsForTest => ToastLayer.Children.OfType<Border>()
-        .Select(b => b.Child is Grid g && g.Children.OfType<StackPanel>().FirstOrDefault() is { } text && text.Children.OfType<TextBlock>().FirstOrDefault() is { } t ? t.Text : "")
-        .ToList();
+    // 점검 모드: ClearToastsForTest 뒤로 뜬 알림 제목들 (지금 떠 있는 것 말고 뜬 기록).
+    // 느린 macOS 러너(.app 점검)에서는 확인하기 전에 알림이 4.5초 수명을 다해 닫혀서 "Merge 알림이 안 뜸" 으로 실패했음 (2026-12-18 main CI).
+    // 원래: ToastTitlesForTest => ToastLayer.Children.OfType<Border>().Select(b => b.Tag as string ?? "").ToList()
+    //       ToastTextsForTest => ToastLayer.Children 의 첫 TextBlock 글 (= 아래 기록의 Text 와 같음)
+    private readonly List<(string Title, string Text)> _toastLog = new();   // 앱에서는 최근 20개만
+    public void ClearToastsForTest() { ToastLayer.Children.Clear(); _toastLog.Clear(); }
+    public IReadOnlyList<string> ToastTitlesForTest => _toastLog.Select(t => t.Title).ToList();
+    // 화면에 보인 제목 (v3.2 캐릭터 말투. Title(Tag) 은 원래 제목)
+    public IReadOnlyList<string> ToastTextsForTest => _toastLog.Select(t => t.Text).ToList();
 
     public bool IsSheetOpen => SheetLayer.Visibility == Visibility.Visible && _sheet != null;
     public void CancelSheetForTest() => _sheetCancel?.Invoke();
