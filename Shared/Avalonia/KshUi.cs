@@ -95,8 +95,10 @@ public static class KshUi
         var normal = panel.Background;
         if (hoverBrush != null)
         {
-            panel.PointerEntered += (_, _) => panel.Res(Panel.BackgroundProperty, hoverBrush);
-            panel.PointerExited += (_, _) => { panel.ClearValue(Panel.BackgroundProperty); panel.Background = normal; };
+            // 올렸을 때 색 묶음은 내릴 때 풀어야 함 (ClearValue 만 하면 테마가 바뀔 때 묶음이 다시 살아나 올린 색이 남았음)
+            IDisposable? hover = null;
+            panel.PointerEntered += (_, _) => { hover?.Dispose(); hover = panel.Bind(Panel.BackgroundProperty, panel.GetResourceObservable(hoverBrush)); };
+            panel.PointerExited += (_, _) => { hover?.Dispose(); hover = null; panel.Background = normal; };
         }
         panel.PointerPressed += (_, e) => e.Handled = true;
         panel.PointerReleased += (_, e) =>
@@ -115,8 +117,10 @@ public static class KshUi
         var normal = border.Background;
         if (hoverBrush != null)
         {
-            border.PointerEntered += (_, _) => border.Res(Border.BackgroundProperty, hoverBrush);
-            border.PointerExited += (_, _) => { border.ClearValue(Border.BackgroundProperty); border.Background = normal; };
+            // 올렸을 때 색 묶음은 내릴 때 풀어야 함 (ClearValue 만 하면 테마가 바뀔 때 묶음이 다시 살아나 올린 색이 남았음)
+            IDisposable? hover = null;
+            border.PointerEntered += (_, _) => { hover?.Dispose(); hover = border.Bind(Border.BackgroundProperty, border.GetResourceObservable(hoverBrush)); };
+            border.PointerExited += (_, _) => { hover?.Dispose(); hover = null; border.Background = normal; };
         }
         border.PointerPressed += (_, e) => e.Handled = true;
         border.PointerReleased += (_, e) =>

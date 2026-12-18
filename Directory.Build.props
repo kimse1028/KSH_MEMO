@@ -11,7 +11,8 @@
     <!-- v3.3.1: Source 빈 화면·안내 한 줄 말투 (바뀐 파일 없음, Commit 없음, PR 목록, 충돌 카드 ..., 원래 값 3.3.0) -->
     <!--         + 마지막 훑기: PR 토큰 안내, 입력 오류, Merge 상태·방식 카드, 충돌 종류, 알림 본문, Source 설정 설명, Usage 추가 사용량 줄 -->
     <!-- v3.4.0: KSH Note Mac 판 (KSHNote/, Avalonia) + 릴리스에 .dmg (원래 값 3.3.1) -->
-    <Version>3.4.0</Version>
+    <!-- v3.5.0: KSH Source · Usage · Client Mac 판 (KSHSource/, KSHUsage/KSHUsage.Avalonia/, KSHClient.Avalonia/) + 릴리스에 .dmg 셋 더 (원래 값 3.4.0) -->
+    <Version>3.5.0</Version>
     <Company>kimse1028</Company>
   </PropertyGroup>
 </Project>

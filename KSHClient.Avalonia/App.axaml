@@ -1,0 +1,20 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="KshClient.App"
+             Name="KSH Client">
+    <!-- KSH Client Avalonia 판 (v3.5, Mac 용). 디자인 기준은 WPF 판 App.xaml 과 같음
+         컨트롤 모양은 네 앱 공용 Shared/Avalonia/KshControls.axaml, 색은 Services/ThemeManager 가 넣음 -->
+
+    <!-- macOS 메뉴 막대 맨 왼쪽 "KSH Client" 메뉴. Avalonia 가 숨기기·종료(⌘Q) 를 뒤에 붙임 (Windows 에선 안 보임) -->
+    <NativeMenu.Menu>
+        <NativeMenu>
+            <NativeMenuItem Header="설정…" Gesture="Meta+OemComma" Click="SettingsMenu_Click"/>
+            <NativeMenuItem Header="새 버전 다시 확인" Gesture="Meta+R" Click="RefreshMenu_Click"/>
+        </NativeMenu>
+    </NativeMenu.Menu>
+
+    <Application.Styles>
+        <FluentTheme/>
+        <StyleInclude Source="avares://KSHClient/Shared/KshControls.axaml"/>
+    </Application.Styles>
+</Application>
