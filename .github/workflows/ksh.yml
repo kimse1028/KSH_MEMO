@@ -4,6 +4,7 @@ name: ksh
 #  - PR · main: 바뀐 앱만 빌드 + 테스트 + 점검 모드(화면 캡처 + 동작). 설치 파일은 .iss 를 고친 앱만 만들어 봄. 보통 2~4분
 #  - 태그 v*: 앱 넷 단일 exe + 설치 파일 + portable zip -> 한 릴리스 (화면 캡처·설치 점검 없이, PR 에서 이미 봤으니)
 #  - 수동 실행(Actions > ksh > Run workflow): 앱 넷 전부 점검 + 설치 파일, "selftest" 를 켜면 진짜 설치 점검(integration)까지
+#  - (3.4) KSH Note Mac 판(KSHNote/, Avalonia): 고친 PR 만 macOS 에서 빌드 + 점검 모드, 태그·수동이면 .dmg (Apple Silicon, Intel) 도 같은 릴리스에
 # 원래(v3.0~v3.1.0): 무엇을 고치든 매번 앱 넷 단일 exe·캡처·설치 파일 + 진짜 설치 점검(integration)까지 돌았음 (7~9분, integration 이 가끔 러너째 멈춤)
 on:
   push:
@@ -45,6 +46,8 @@ jobs:
       package: ${{ steps.plan.outputs.package }}
       package_matrix: ${{ steps.plan.outputs.package_matrix }}
       selftest: ${{ steps.plan.outputs.selftest }}
+      mac: ${{ steps.plan.outputs.mac }}
+      mac_check: ${{ steps.plan.outputs.mac_check }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -122,6 +125,59 @@ jobs:
             ${{ matrix.prefix }}-*-portable.zip
             installer-out/${{ matrix.prefix }}-Setup-*.exe
             selftest-bin/*
+
+  # KSH Note Mac 판 (3.4): PR·main 은 KSHNote 를 고쳤을 때만 빌드 + 점검 모드 (화면 없이 그려서 캡처 + 동작 점검)
+  # 태그·수동: .dmg 두 개 (arm64 = Apple Silicon, x64 = Intel). Windows 단계와 따로 돌아서 기다리는 시간은 안 늘어남
+  mac:
+    needs: plan
+    if: needs.plan.outputs.mac == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    name: mac (KSH Note)
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      AVALONIA_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        if: needs.plan.outputs.mac_check == 'true'
+        run: dotnet build KSHNote/KSHNote.csproj -c Release -o build/notemac
+
+      - name: UI smoke test + screenshots
+        if: needs.plan.outputs.mac_check == 'true'
+        timeout-minutes: 6
+        run: |
+          dotnet build/notemac/StickyTodo.dll --snapshot snapshots-notemac || true
+          if [ -f snapshots-notemac/version.txt ]; then echo "::notice title=KSH Note (Mac)::$(cat snapshots-notemac/version.txt)"; fi
+          if [ -f snapshots-notemac/layout.txt ]; then cat snapshots-notemac/layout.txt; fi
+          if [ ! -f snapshots-notemac/ok.txt ]; then
+            echo "::error title=KSH Note (Mac) 점검::$(head -n 1 snapshots-notemac/error.txt 2>/dev/null || echo '결과 없음')"
+            cat snapshots-notemac/error.txt 2>/dev/null || true
+            exit 1
+          fi
+
+      - name: Screenshots to draft release
+        if: always() && needs.plan.outputs.mac_check == 'true' && env.CAN_WRITE == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/ci/upload-draft.ps1 -Folder snapshots-notemac -Name ci-snapshots-notemac -Notes 'KSH Note (Mac) CI 화면 캡처'
+
+      - name: .dmg (Apple Silicon, Intel)
+        if: needs.plan.outputs.package == 'true'
+        run: |
+          tools/ci/package-mac.sh "$VERSION" osx-arm64
+          tools/ci/package-mac.sh "$VERSION" osx-x64
+
+      - uses: actions/upload-artifact@v6
+        if: needs.plan.outputs.package == 'true'
+        with:
+          name: notemac
+          path: KSHNote-*-mac-*.dmg
 
   # 수동 실행에서 selftest 를 켰을 때만: 진짜 설치 파일로 Client 가 하는 일을 그대로
   # 옛 Hinamizawa Note/Git 을 깔고 -> 새 설치 파일로 업데이트 -> 옵션 끄고 새로 설치 -> 테마 편지 -> 정상 종료 후 업데이트 -> 제거 -> Client 설치·제거
@@ -206,9 +262,10 @@ jobs:
         run: ./tools/ci/upload-draft.ps1 -Folder selftest -Name ci-selftest -Notes 'KSH Client 실제 설치 점검 결과'
 
   # 태그 v* 를 올리면 GitHub Releases 에 넷을 한 릴리스로 (KSH Client 설치 파일이 기본)
+  # Mac .dmg 가 실패해도 Windows 릴리스는 냄 (그땐 dmg 만 빠짐)
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [plan, package]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.package.result == 'success'
+    needs: [plan, package, mac]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.plan.outputs.version }}
@@ -230,6 +287,8 @@ jobs:
             dist/KSHNote-${{ env.VERSION }}-win-x64-portable.zip
             dist/KSHSource-${{ env.VERSION }}-win-x64-portable.zip
             dist/KSHUsage-${{ env.VERSION }}-win-x64-portable.zip
+            dist/KSHNote-${{ env.VERSION }}-mac-arm64.dmg
+            dist/KSHNote-${{ env.VERSION }}-mac-x64.dmg
           body: |
             ## 설치
             **KSHClient-Setup-${{ env.VERSION }}.exe** 하나만 받아서 실행하면 됨 (관리자 권한 필요 없음, 묻는 화면 없이 바로 설치되고 켜짐).
@@ -247,5 +306,12 @@ jobs:
             - KSH Source 는 [Git for Windows](https://git-scm.com/install/windows) 가 있어야 함
             - KSH Usage 는 claude.ai 에 로그인해서 사용량을 읽음 (claude.ai 내부 주소라 claude.ai 가 바뀌면 잠시 안 될 수 있음). 원본 [claude-usage-widget](https://github.com/SlavomirDurej/claude-usage-widget) (MIT) 방식을 WPF 로 다시 짬
             - 서명 안 된 프로그램이라 "Windows의 PC 보호" 창이 뜨면 `추가 정보` > `실행`
+
+            ## Mac (KSH Note)
+            - Apple Silicon(M1 이후): **KSHNote-${{ env.VERSION }}-mac-arm64.dmg** / Intel Mac: **KSHNote-${{ env.VERSION }}-mac-x64.dmg**
+            - dmg 를 열고 KSH Note 를 Applications 로 끌어다 놓으면 설치 끝
+            - Apple 개발자 서명이 없는 무료 앱이라 처음 켤 때 "열 수 없음" 창이 뜸: `시스템 설정` > `개인정보 보호 및 보안` > 맨 아래 `그래도 열기` (한 번만)
+            - 닫기(x)는 숨기기. Dock 아이콘이나 메뉴 막대 얼굴 아이콘으로 다시 열고, 끝내기는 ⌘Q
+            - 데이터: `~/Library/Application Support/StickyTodo/data.json`. Mac 에서는 KSH Note 만 (Source · Usage · Client 는 Windows 전용)
 
             데이터: `%LocalAppData%\StickyTodo\data.json` (Note), `%LocalAppData%\HinamizawaGit\settings.json` (Source), `%LocalAppData%\KSHUsage` (Usage 설정·로그인). 지우거나 업데이트해도 남음.

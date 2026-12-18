@@ -1,0 +1,92 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:KSHNote.Views"
+        x:Class="KSHNote.MainWindow"
+        Title="KSH Note"
+        WindowDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent"
+        CanResize="False" SizeToContent="WidthAndHeight"
+        FontFamily="{DynamicResource UiFont}" FontSize="13"
+        UseLayoutRounding="True">
+    <!-- 위젯 창 하나 (WPF 판 StickyTodo/MainWindow.xaml 과 같은 모양): 테두리 없는 둥근 창 + 그림자.
+         바깥 여백 16 = 그림자 자리. RootScale: 전체를 같은 비율로 키우고 줄임 (글자, 간격, 선, 둥근 모서리 모두) -->
+    <LayoutTransformControl Name="RootScale" Margin="16">
+        <Panel>
+            <!-- 그림자 전용 바탕 (글자에 그림자가 번지지 않게 내용과 분리). 진하기는 테마 따라 (MainWindow.axaml.cs OnThemeChanged) -->
+            <Border Name="ShadowLayer" CornerRadius="16" Background="{DynamicResource BgBrush}" BoxShadow="0 6 24 0 #61000000"/>
+
+            <Border CornerRadius="16" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                <Grid RowDefinitions="Auto,Auto">
+                    <!-- 상단 바: 잡고 끌면 위젯 이동 -->
+                    <Panel Name="TopBar" Grid.Row="0" Height="36" Background="Transparent">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                            <!-- 왼쪽 위: [캐릭터 얼굴] KSH Note v3.4.0 · 12월 18일 금요일. 마우스 올리면 버전/커밋/빌드 시각/실행 위치 -->
+                            <StackPanel Name="AppBadge" Orientation="Horizontal" Background="Transparent" ToolTip.ShowDelay="300">
+                                <Image Name="MascotIcon" Source="{DynamicResource MascotHeadImage}" Width="20" Height="20"
+                                       VerticalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                                <TextBlock Name="AppTitle" Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center">
+                                    <Run x:Name="AppNameRun" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryBrush}"/><Run
+                                         x:Name="VersionRun" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                                </TextBlock>
+                            </StackPanel>
+                            <TextBlock Text="·" Margin="8,0" FontSize="12" Foreground="{DynamicResource WaitingBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Name="TodayText" Text="" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <!-- 새 버전이 있으면 알약 하나 (켤 때 + 12시간마다 확인, Shared/KshUpdate.cs) -->
+                            <Button Name="UpdateButton" IsVisible="False" Click="Update_Click" Margin="0,0,6,0"
+                                    Cursor="Hand" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Focusable="False"
+                                    Foreground="{DynamicResource AccentBrush}">
+                                <Button.Template>
+                                    <ControlTemplate>
+                                        <Border Name="Pill" Background="{DynamicResource AccentSoftBrush}" CornerRadius="10" Padding="10,3,10,4">
+                                            <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                                              VerticalAlignment="Center"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                                <Button.Styles>
+                                    <Style Selector="Button:pointerover /template/ Border#Pill">
+                                        <Setter Property="Opacity" Value="0.78"/>
+                                    </Style>
+                                </Button.Styles>
+                            </Button>
+                            <Button Name="SearchButton" Theme="{StaticResource IconButton}" Click="Search_Click">
+                                <v:GlyphIcon Data="{StaticResource Icon.Search}" Width="15" Height="15"/>
+                            </Button>
+                            <Button Name="PinButton" Theme="{StaticResource IconButton}" Click="Pin_Click">
+                                <v:GlyphIcon Name="PinIcon" Data="{StaticResource Icon.Pin}" Width="14" Height="14"/>
+                            </Button>
+                            <!-- 설정 (테마, 다크 모드). 할 일 패널 자리에 설정 화면이 뜸 -->
+                            <Button Name="SettingsButton" Theme="{StaticResource IconButton}" Click="Settings_Click">
+                                <v:GlyphIcon Data="{StaticResource Icon.Settings}" Width="15" Height="15"/>
+                            </Button>
+                            <!-- 최소화: Mac 은 없음 (테두리 없는 창은 Dock 으로 내리지 않음. 닫기 = 숨기기) -->
+                            <Button Name="MinimizeButton" Theme="{StaticResource IconButton}" ToolTip.Tip="최소화" Click="Minimize_Click">
+                                <v:GlyphIcon Data="{StaticResource Icon.Minimize}" Width="13" Height="13"/>
+                            </Button>
+                            <Button Name="CloseButton" Theme="{StaticResource CloseButton}" ToolTip.Tip="닫기" Click="Close_Click">
+                                <v:GlyphIcon Data="{StaticResource Icon.Close}" Width="13" Height="13"/>
+                            </Button>
+                        </StackPanel>
+                    </Panel>
+
+                    <!-- 본문: 달력 | 구분선 | 할 일 패널 (또는 검색 / 설정) -->
+                    <Panel Grid.Row="1">
+                        <!-- 테마 캐릭터 전신: 달력 뒤 왼쪽 아래부터 달력 높이만큼 크게, 옅게. 클릭은 그대로 통과 -->
+                        <Image Name="Backdrop" Source="{DynamicResource MascotFullImage}" Height="736" Opacity="{DynamicResource BackdropOpacity}"
+                               HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="22,0,0,2"
+                               IsHitTestVisible="False" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                        <StackPanel Orientation="Horizontal">
+                            <v:CalendarView Name="CalView" VerticalAlignment="Top"/>
+                            <Border Name="Divider" Width="1" Margin="0,8,0,20" Background="{DynamicResource LineBrush}" IsVisible="False"/>
+                            <!-- 패널 높이 = 달력 높이 (할 일이 많아도 창이 늘어나지 않고 패널 안에서 스크롤). 높이는 코드에서 -->
+                            <v:DayPanel Name="DayView" IsVisible="False" VerticalAlignment="Top"/>
+                            <v:SearchPanel Name="SearchView" IsVisible="False" VerticalAlignment="Top"/>
+                            <v:SettingsPanel Name="SettingsView" IsVisible="False" VerticalAlignment="Top"/>
+                        </StackPanel>
+                    </Panel>
+                </Grid>
+            </Border>
+        </Panel>
+    </LayoutTransformControl>
+</Window>

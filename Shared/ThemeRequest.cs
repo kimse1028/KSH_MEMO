@@ -1,6 +1,8 @@
 using System.IO;
 using System.Text.Json;
+#if !KSH_AVALONIA
 using System.Windows;
+#endif
 
 namespace Ksh.Themes;
 
@@ -85,12 +87,20 @@ public static class ThemeRequest
             {
                 NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.CreationTime,
             };
-            var dispatcher = Application.Current.Dispatcher;
             // 같은 편지에 이벤트가 여러 번 와도 Take 가 한 번만 성공함
+#if KSH_AVALONIA
+            // v3.4: KSH Note Avalonia 판 (Mac 엔 Client 가 없어서 편지가 올 일은 없지만 Windows 에서 같이 쓰려고)
+            void Check() => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (Take(app) is { } letter) apply(letter);
+            });
+#else
+            var dispatcher = Application.Current.Dispatcher;
             void Check() => dispatcher.BeginInvoke(() =>
             {
                 if (Take(app) is { } letter) apply(letter);
             });
+#endif
             void OnEvent(object? sender, FileSystemEventArgs e) => Check();
             watcher.Created += OnEvent;
             watcher.Changed += OnEvent;

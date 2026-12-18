@@ -1,0 +1,283 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:KSHNote.Views"
+             x:Class="KSHNote.App"
+             Name="KSH Note">
+    <!-- KSH Note Avalonia 판 (v3.4, Windows · macOS · Linux). WPF 판 StickyTodo/App.xaml 의 디자인 토큰을 그대로 옮김
+           글자 크기  11 보조 · 12 설명 · 13 본문 · 15 소제목 · 20 제목
+           둥글기     창 16 · 카드/칸 10 · 버튼 8 · 원형 버튼 = 지름/2
+           간격       4의 배수 (4, 8, 12, 16)
+           아이콘     Icons.axaml (Fluent UI System Icons 모양. WPF 판은 Windows 전용 글꼴 Segoe Fluent Icons) -->
+
+    <!-- macOS 메뉴 막대 맨 왼쪽 "KSH Note" 메뉴. Avalonia 가 숨기기·종료(⌘Q) 를 뒤에 붙임 (Windows 에선 안 보임) -->
+    <NativeMenu.Menu>
+        <NativeMenu>
+            <NativeMenuItem Header="설정…" Gesture="Meta+OemComma" Click="SettingsMenu_Click"/>
+        </NativeMenu>
+    </NativeMenu.Menu>
+
+    <Application.Styles>
+        <FluentTheme/>
+
+        <!-- 툴팁: 위젯 색 카드 (WPF 판과 같은 모양) -->
+        <Style Selector="ToolTip">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
+            <Setter Property="MaxWidth" Value="440"/>
+        </Style>
+
+        <!-- 얇은 스크롤바 (6px, 손잡이만) -->
+        <Style Selector="ScrollBar">
+            <Setter Property="AllowAutoHide" Value="False"/>
+        </Style>
+        <Style Selector="ScrollBar:vertical">
+            <Setter Property="Width" Value="6"/>
+            <Setter Property="MinWidth" Value="6"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Track Name="track" Orientation="Vertical" IsDirectionReversed="True"
+                           Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                           Value="{TemplateBinding Value, Mode=TwoWay}" ViewportSize="{TemplateBinding ViewportSize}"
+                           DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}">
+                        <Thumb Name="thumb">
+                            <Thumb.Template>
+                                <ControlTemplate>
+                                    <Border Background="{DynamicResource LineBrush}" CornerRadius="3"/>
+                                </ControlTemplate>
+                            </Thumb.Template>
+                        </Thumb>
+                    </Track>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+    </Application.Styles>
+
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://StickyTodo/Icons.axaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- ===== 글꼴 ===== UiFont 는 운영체제마다 App.axaml.cs 에서 넣음 (Windows: Segoe UI + 맑은 고딕, Mac: Apple SD Gothic Neo) -->
+            <FontFamily x:Key="UiFont">Segoe UI, Malgun Gothic, Apple SD Gothic Neo, Noto Sans CJK KR, $Default</FontFamily>
+
+            <!-- ===== 색 ===== 기본값 = 다크 모드(v2.9까지 원래 색). 실제 색은 Services/ThemeManager 가 같은 이름으로 갈아 끼움 -> 화면은 전부 DynamicResource -->
+            <SolidColorBrush x:Key="BgBrush" Color="#1C1B19"/>
+            <SolidColorBrush x:Key="SurfaceBrush" Color="#262421"/>
+            <SolidColorBrush x:Key="HoverBrush" Color="#2F2C28"/>
+            <SolidColorBrush x:Key="PressedBrush" Color="#38342F"/>
+            <SolidColorBrush x:Key="GridLineBrush" Color="#2C2A26"/>
+            <SolidColorBrush x:Key="LineBrush" Color="#34312C"/>
+            <SolidColorBrush x:Key="TextBrush" Color="#EEE8DC"/>
+            <SolidColorBrush x:Key="SecondaryBrush" Color="#B3AA9C"/>
+            <SolidColorBrush x:Key="MutedBrush" Color="#8C8478"/>
+            <SolidColorBrush x:Key="WaitingBrush" Color="#5F5950"/>
+            <SolidColorBrush x:Key="AccentBrush" Color="#E8B04B"/>
+            <SolidColorBrush x:Key="AccentSoftBrush" Color="#2E2618"/>
+            <SolidColorBrush x:Key="AccentLineBrush" Color="#5A4622"/>
+            <SolidColorBrush x:Key="OnAccentBrush" Color="#1C1B19"/>
+            <SolidColorBrush x:Key="ProgressBrush" Color="#E8B04B"/>
+            <SolidColorBrush x:Key="ProgressTextBrush" Color="#E8B04B"/>
+            <SolidColorBrush x:Key="DoneBrush" Color="#7DB386"/>
+            <SolidColorBrush x:Key="DoneTextBrush" Color="#7DB386"/>
+            <SolidColorBrush x:Key="HoldBrush" Color="#E06A5C"/>
+            <SolidColorBrush x:Key="HoldTextBrush" Color="#E06A5C"/>
+            <SolidColorBrush x:Key="OnStatusBrush" Color="#1C1B19"/>
+            <SolidColorBrush x:Key="DangerBrush" Color="#D9695C"/>
+            <SolidColorBrush x:Key="SunBrush" Color="#E0806F"/>
+            <SolidColorBrush x:Key="SatBrush" Color="#79A8DB"/>
+            <!-- 입력칸 글자 선택 바탕 = 강조색 35% (WPF 판 SelectionOpacity 0.35) -->
+            <SolidColorBrush x:Key="SelectionBrush" Color="#59E8B04B"/>
+            <x:Double x:Key="BackdropOpacity">0.09</x:Double>
+            <x:Double x:Key="PanelMascotOpacity">0.14</x:Double>
+            <x:Double x:Key="EmptyMascotOpacity">0.55</x:Double>
+
+            <!-- ===== 아이콘 버튼 (28x28, 테두리 없음) ===== -->
+            <ControlTheme x:Key="IconButton" TargetType="Button">
+                <Setter Property="Width" Value="28"/>
+                <Setter Property="Height" Value="28"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8">
+                            <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:pointerover">
+                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                </Style>
+                <Style Selector="^:pointerover /template/ Border#Bd">
+                    <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+                </Style>
+                <Style Selector="^:pressed /template/ Border#Bd">
+                    <Setter Property="Background" Value="{DynamicResource PressedBrush}"/>
+                </Style>
+                <Style Selector="^:disabled">
+                    <Setter Property="Opacity" Value="0.35"/>
+                </Style>
+            </ControlTheme>
+
+            <!-- 창 닫기: 마우스 올리면 빨강 -->
+            <ControlTheme x:Key="CloseButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+                <Style Selector="^:pointerover">
+                    <Setter Property="Foreground" Value="White"/>
+                </Style>
+                <Style Selector="^:pointerover /template/ Border#Bd">
+                    <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
+                </Style>
+                <Style Selector="^:pressed /template/ Border#Bd">
+                    <Setter Property="Background" Value="{DynamicResource DangerBrush}"/>
+                </Style>
+            </ControlTheme>
+
+            <!-- 알약 모양 글자 버튼 ("오늘") -->
+            <ControlTheme x:Key="PillButton" TargetType="Button">
+                <Setter Property="Height" Value="26"/>
+                <Setter Property="Padding" Value="11,0"/>
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}"/>
+                <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border Name="Bd" Background="{TemplateBinding Background}" CornerRadius="13" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:pointerover">
+                    <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                </Style>
+                <Style Selector="^:pointerover /template/ Border#Bd">
+                    <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+                </Style>
+                <Style Selector="^:pressed /template/ Border#Bd">
+                    <Setter Property="Background" Value="{DynamicResource PressedBrush}"/>
+                </Style>
+            </ControlTheme>
+
+            <!-- 글자만 있는 버튼 ("되돌리기") -->
+            <ControlTheme x:Key="TextButton" TargetType="Button">
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="FontWeight" Value="Bold"/>
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="8,4">
+                            <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:pointerover /template/ Border#Bd">
+                    <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+                </Style>
+            </ControlTheme>
+
+            <!-- 할 일 상태 버튼 (지름 28 원). 대기: 빈 고리 / 작업중: 노랑 / 종료: 초록 / 홀드: 빨강 (색은 DayPanel 의 카드 스타일) -->
+            <ControlTheme x:Key="StatusButton" TargetType="Button">
+                <Setter Property="Width" Value="28"/>
+                <Setter Property="Height" Value="28"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource WaitingBrush}"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Panel Background="Transparent">
+                            <Ellipse Name="Circle" Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.5"/>
+                            <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Panel>
+                    </ControlTemplate>
+                </Setter>
+                <Style Selector="^:pointerover /template/ Ellipse#Circle">
+                    <Setter Property="Opacity" Value="0.85"/>
+                    <Setter Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+                </Style>
+            </ControlTheme>
+
+            <!-- 테두리·바탕 없는 입력칸 (카드 제목, 메모, 새 할 일, 검색). Fluent 입력칸의 마우스 올림/포커스 바탕을 안 씀 -->
+            <ControlTheme x:Key="BareTextBox" TargetType="TextBox">
+                <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}"/>
+                <Setter Property="SelectionBrush" Value="{DynamicResource SelectionBrush}"/>
+                <Setter Property="SelectionForegroundBrush" Value="{DynamicResource TextBrush}"/>
+                <Setter Property="PlaceholderForeground" Value="{DynamicResource WaitingBrush}"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="FocusAdorner" Value="{x:Null}"/>
+                <Setter Property="ScrollViewer.IsScrollChainingEnabled" Value="True"/>
+                <Setter Property="Template">
+                    <ControlTemplate>
+                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ScrollViewer Name="PART_ScrollViewer"
+                                          HorizontalScrollBarVisibility="{TemplateBinding (ScrollViewer.HorizontalScrollBarVisibility)}"
+                                          VerticalScrollBarVisibility="{TemplateBinding (ScrollViewer.VerticalScrollBarVisibility)}"
+                                          IsScrollChainingEnabled="{TemplateBinding (ScrollViewer.IsScrollChainingEnabled)}"
+                                          AllowAutoHide="{TemplateBinding (ScrollViewer.AllowAutoHide)}"
+                                          BringIntoViewOnFocusChange="{TemplateBinding (ScrollViewer.BringIntoViewOnFocusChange)}">
+                                <Panel>
+                                    <TextBlock Name="PART_Placeholder"
+                                               Foreground="{TemplateBinding PlaceholderForeground}"
+                                               Text="{TemplateBinding PlaceholderText}"
+                                               TextWrapping="{TemplateBinding TextWrapping}"
+                                               LineHeight="{TemplateBinding LineHeight}"
+                                               IsHitTestVisible="False">
+                                        <TextBlock.IsVisible>
+                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                <Binding ElementName="PART_TextPresenter" Path="PreeditText" Converter="{x:Static StringConverters.IsNullOrEmpty}"/>
+                                                <Binding RelativeSource="{RelativeSource TemplatedParent}" Path="Text" Converter="{x:Static StringConverters.IsNullOrEmpty}"/>
+                                            </MultiBinding>
+                                        </TextBlock.IsVisible>
+                                    </TextBlock>
+                                    <TextPresenter Name="PART_TextPresenter"
+                                                           Text="{TemplateBinding Text, Mode=TwoWay}"
+                                                           CaretBlinkInterval="{TemplateBinding CaretBlinkInterval}"
+                                                           CaretIndex="{TemplateBinding CaretIndex}"
+                                                           SelectionStart="{TemplateBinding SelectionStart}"
+                                                           SelectionEnd="{TemplateBinding SelectionEnd}"
+                                                           TextAlignment="{TemplateBinding TextAlignment}"
+                                                           TextWrapping="{TemplateBinding TextWrapping}"
+                                                           LineHeight="{TemplateBinding LineHeight}"
+                                                           LetterSpacing="{TemplateBinding LetterSpacing}"
+                                                           PasswordChar="{TemplateBinding PasswordChar}"
+                                                           RevealPassword="{TemplateBinding RevealPassword}"
+                                                           SelectionBrush="{TemplateBinding SelectionBrush}"
+                                                           SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
+                                                           CaretBrush="{TemplateBinding CaretBrush}"/>
+                                </Panel>
+                                <ScrollViewer.Styles>
+                                    <Style Selector="ScrollContentPresenter#PART_ContentPresenter">
+                                        <Setter Property="Cursor" Value="IBeam"/>
+                                    </Style>
+                                </ScrollViewer.Styles>
+                            </ScrollViewer>
+                        </Border>
+                    </ControlTemplate>
+                </Setter>
+            </ControlTheme>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

@@ -89,9 +89,18 @@ public static class KshUpdate
             {
                 var name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
                 foreach (var prefix in Prefixes)
+                {
                     if (name.Equals($"{prefix}-Setup-{text}.exe", StringComparison.OrdinalIgnoreCase)
                         && (!best.TryGetValue(prefix, out var old) || version > old))
                         best[prefix] = version;
+                    // v3.4: Mac 판 (KSHNote-3.4.0-mac-arm64.dmg / -mac-x64.dmg) 은 "<앱>-mac" 으로 따로 셈
+                    // (Windows 설치 파일만 먼저 올라간 릴리스를 Mac 에서 새 버전으로 알리지 않게)
+                    var mac = prefix + "-mac";
+                    if (name.StartsWith($"{prefix}-{text}-mac-", StringComparison.OrdinalIgnoreCase)
+                        && name.EndsWith(".dmg", StringComparison.OrdinalIgnoreCase)
+                        && (!best.TryGetValue(mac, out var oldMac) || version > oldMac))
+                        best[mac] = version;
+                }
             }
         }
         var fresh = new Cache
@@ -145,6 +154,7 @@ public static class KshUpdate
     // 설치된 KSH Client 실행 파일 (없으면 null)
     public static string? ClientExe()
     {
+        if (!OperatingSystem.IsWindows()) return null;   // v3.4: Mac 판 (Client 는 Windows 만)
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\{" + ClientAppId + "}_is1");
@@ -160,6 +170,7 @@ public static class KshUpdate
     }
 
     // [업데이트] 누름: KSH Client 를 켜서 그 앱을 바로 업데이트하게 함 (app = "note" / "source" / "usage"). Client 가 없으면 릴리스 페이지
+    // (Mac·Linux 는 Client 가 없어서 늘 릴리스 페이지. Registry 를 못 읽으면 ClientExe 가 null)
     public static void OpenUpdater(string app)
     {
         try
