@@ -114,12 +114,14 @@ public partial class MergeView : UserControl
     public MergeView()
     {
         InitializeComponent();
+        // 원래(WPF): XAML PreviewMouseWheel="Scroll_PreviewMouseWheel"
+        Scroll.AddHandler(PointerWheelChangedEvent, Scroll_PreviewMouseWheel, RoutingStrategies.Tunnel);
     }
 
     public void Attach(RepoView owner) => _owner = owner;
 
     private static MainWindow Main => MainWindow.Current;
-    public bool IsOpen => Visibility == Visibility.Visible;
+    public bool IsOpen => this.Visibility == Visibility.Visible;
     public string? OpenPath => _change?.Path;
 
     // 3단으로 풀 수 있는 충돌 (지운 파일 충돌은 한쪽 고르기만)
@@ -129,7 +131,7 @@ public partial class MergeView : UserControl
 
     public async Task OpenAsync(FileChange file)
     {
-        Visibility = Visibility.Visible;
+        this.Visibility = Visibility.Visible;
         _change = file;
         _file = null;
         _dirty = false;
@@ -175,7 +177,7 @@ public partial class MergeView : UserControl
         Rebuild();
         SaveButton.IsEnabled = true;
         UpdateStatus();
-        _ = Dispatcher.BeginInvoke(() => Go(+1, fromTop: true), DispatcherPriority.Loaded);
+        Dispatcher.BeginInvoke(() => Go(+1, fromTop: true), DispatcherPriority.Loaded);
     }
 
     // 저장 안 한 고른 내용이 있으면 물어보고 닫음. 닫았으면 true
@@ -197,7 +199,7 @@ public partial class MergeView : UserControl
 
     private void Close()
     {
-        Visibility = Visibility.Collapsed;
+        this.Visibility = Visibility.Collapsed;
         _dirty = false;
         _change = null;
         _file = null;
@@ -294,7 +296,7 @@ public partial class MergeView : UserControl
 
     // ===================== 그리기 =====================
 
-    private FontFamily Mono => (FontFamily)FindResource("MonoFont");
+    private FontFamily Mono => this.FindResource("MonoFont") as FontFamily ?? Platform.MonoFont;
 
     private void Rebuild()
     {
@@ -332,7 +334,7 @@ public partial class MergeView : UserControl
     {
         var t = new TextBlock
         {
-            FontFamily = Mono, FontSize = 11, LineHeight = LineH, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            FontFamily = Mono, FontSize = 11, LineHeight = LineH,
             TextAlignment = TextAlignment.Right, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Top,
         };
         t.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
@@ -368,8 +370,7 @@ public partial class MergeView : UserControl
         {
             var text = new TextBlock
             {
-                Text = string.Join("\n", lines), FontFamily = Mono, FontSize = 12, LineHeight = LineH,
-                LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Padding = new Thickness(8, 0, 24, 0),
+                Text = string.Join("\n", lines), FontFamily = Mono, FontSize = 12, LineHeight = LineH, Padding = new Thickness(8, 0, 24, 0),
             };
             text.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
             content = Panel(text);
@@ -380,7 +381,7 @@ public partial class MergeView : UserControl
         if (change)
         {
             cell.ContextMenu = new ContextMenu();
-            cell.ContextMenuOpening += (_, e) => { if (!FillPieceMenu(cell.ContextMenu, p, null)) e.Handled = true; };
+            cell.ContextRequested += (_, e) => { if (!FillPieceMenu(cell.ContextMenu, p, null)) e.Handled = true; };
             cell.PointerPressed += (_, _) => SetCurrent(p, scroll: false);
         }
         return cell;
@@ -398,15 +399,16 @@ public partial class MergeView : UserControl
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         p.ResultNos = Numbers();
         grid.Children.Add(p.ResultNos);
-        var box = new TextBox { Style = (Style)FindResource("CodeBox"), Padding = new Thickness(8, 0, 24, 0), MinWidth = 40 };
+        var box = new TextBox { Text = "", Theme = KshUi.Theme("CodeBox"), Padding = new Thickness(8, 0, 24, 0), MinWidth = 40 };
         _setting = true;
         box.Text = string.Join("\n", p.Lines);
         _setting = false;
         box.TextChanged += (_, _) => Box_TextChanged(p);
-        box.SelectionChanged += (_, _) => FollowCaret(box);
-        box.GotKeyboardFocus += (_, _) => { if (p.IsChange) SetCurrent(p, scroll: false); };
+        // 원래(WPF): SelectionChanged
+        box.PropertyChanged += (_, e) => { if (e.Property == TextBox.CaretIndexProperty) FollowCaret(box); };
+        box.GotFocus += (_, _) => { if (p.IsChange) SetCurrent(p, scroll: false); };
         box.ContextMenu = new ContextMenu();
-        box.ContextMenuOpening += (_, _) => FillPieceMenu(box.ContextMenu, p, box);
+        box.ContextRequested += (_, _) => FillPieceMenu(box.ContextMenu, p, box);
         p.Box = box;
         var panel = Panel(box);
         Grid.SetColumn(panel, 1);
@@ -440,7 +442,7 @@ public partial class MergeView : UserControl
 
     private Button TakeButton(MergePiece p, bool ours)
     {
-        var b = new Button { Style = (Style)FindResource("TakeButton") };
+        var b = new Button { Theme = KshUi.Theme("TakeButton") };
         ToolTipService.SetShowOnDisabled(b, true);
         b.Click += (_, _) => Take(p, ours);
         return b;
@@ -668,9 +670,10 @@ public partial class MergeView : UserControl
         }
         if (box != null)
         {
-            menu.Items.Add(new MenuItem { Header = "잘라내기", Command = ApplicationCommands.Cut, CommandTarget = box, InputGestureText = "Ctrl+X" });
-            menu.Items.Add(new MenuItem { Header = "복사", Command = ApplicationCommands.Copy, CommandTarget = box, InputGestureText = "Ctrl+C" });
-            menu.Items.Add(new MenuItem { Header = "붙여넣기", Command = ApplicationCommands.Paste, CommandTarget = box, InputGestureText = "Ctrl+V" });
+            // 원래(WPF): ApplicationCommands.Cut/Copy/Paste + CommandTarget
+            Item("잘라내기", box.Cut, box.CanCut, "Ctrl+X");
+            Item("복사", box.Copy, box.CanCopy, "Ctrl+C");
+            Item("붙여넣기", box.Paste, !box.IsReadOnly, "Ctrl+V");
         }
         if (!p.IsChange) return box != null;
         if (box != null) menu.Items.Add(new Separator());
@@ -698,7 +701,8 @@ public partial class MergeView : UserControl
         Dispatcher.BeginInvoke(() =>
         {
             if (p.ResultCell == null || !p.ResultCell.IsLoaded) return;
-            var y = p.ResultCell.TranslatePoint(new Point(0, 0), Body).Y;
+            if (p.ResultCell.TranslatePoint(new Point(0, 0), Body) is not { } at) return;
+            var y = at.Y;
             double h = p.ResultCell.ActualHeight;
             if (y >= Scroll.VerticalOffset + 20 && y + Math.Min(h, Scroll.ViewportHeight * 0.6) <= Scroll.VerticalOffset + Scroll.ViewportHeight - 20) return;
             Scroll.ScrollToVerticalOffset(Math.Max(0, y - Scroll.ViewportHeight * 0.3));
@@ -791,7 +795,7 @@ public partial class MergeView : UserControl
     }
 
     // 저장 단추: 안 고른 충돌이 남았으면 그리로 가고, 다 골랐으면 저장
-    private async void Save_Click(object sender, RoutedEventArgs e)
+    private async void Save_Click(object? sender, RoutedEventArgs e)
     {
         if (Left > 0) Go(+1);
         else await SaveAsync(resolved: true);
@@ -816,17 +820,17 @@ public partial class MergeView : UserControl
 
     // ===================== 단추, 키 =====================
 
-    private async void Back_Click(object sender, RoutedEventArgs e) => await CloseAsync();
+    private async void Back_Click(object? sender, RoutedEventArgs e) => await CloseAsync();
 
-    private void Prev_Click(object sender, RoutedEventArgs e) => Go(-1);
+    private void Prev_Click(object? sender, RoutedEventArgs e) => Go(-1);
 
-    private void Next_Click(object sender, RoutedEventArgs e) => Go(+1);
+    private void Next_Click(object? sender, RoutedEventArgs e) => Go(+1);
 
-    private void AllOurs_Click(object sender, RoutedEventArgs e) => TakeAll(ours: true);
+    private void AllOurs_Click(object? sender, RoutedEventArgs e) => TakeAll(ours: true);
 
-    private void AllTheirs_Click(object sender, RoutedEventArgs e) => TakeAll(ours: false);
+    private void AllTheirs_Click(object? sender, RoutedEventArgs e) => TakeAll(ours: false);
 
-    private void More_Click(object sender, RoutedEventArgs e)
+    private void More_Click(object? sender, RoutedEventArgs e)
     {
         var menu = MoreButton.ContextMenu!;
         menu.Items.Clear();
@@ -843,9 +847,8 @@ public partial class MergeView : UserControl
         Item("파일 열기 (다른 편집기)", () => { if (_change != null) Ui.OpenFile(Path.Combine(_owner.Repo.Root, _change.Path)); });
         menu.Items.Add(new Separator());
         Item("푸는 법", ShowHelp);
-        menu.PlacementTarget = MoreButton;
         menu.Placement = PlacementMode.Bottom;
-        menu.IsOpen = true;
+        menu.Open(MoreButton);
     }
 
     private void ShowHelp()
@@ -863,7 +866,7 @@ public partial class MergeView : UserControl
     // 창 단축키 (RepoView 가 열려 있을 때 넘겨줌). 처리했으면 true
     public bool HandleKey(KeyEventArgs e)
     {
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var key = e.Key;
         var mods = Keyboard.Modifiers;
         bool ctrl = mods.HasFlag(ModifierKeys.Control), shift = mods.HasFlag(ModifierKeys.Shift), alt = mods.HasFlag(ModifierKeys.Alt);
         if (key == Key.Escape) { _ = CloseAsync(); return true; }
@@ -884,18 +887,17 @@ public partial class MergeView : UserControl
 
     // ===================== 스크롤 =====================
 
-    private void Scroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    private void Scroll_PreviewMouseWheel(object? sender, PointerWheelEventArgs e)
     {
+        // 원래(WPF): Delta 120 = 한 칸, Shift 면 가로. Avalonia 는 한 칸 = 1, Mac 트랙패드는 가로(X)도 바로 옴
         e.Handled = true;
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
-        {
-            HBar.Value = Math.Clamp(HBar.Value - e.Delta * 0.6, 0, HBar.Maximum);
-            return;
-        }
-        Scroll.ScrollToVerticalOffset(Scroll.VerticalOffset - e.Delta / 120.0 * 3 * LineH);
+        double dx = e.Delta.X, dy = e.Delta.Y;
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift) && dx == 0) { dx = dy; dy = 0; }
+        if (dx != 0) HBar.Value = Math.Clamp(HBar.Value - dx * 72, 0, HBar.Maximum);
+        if (dy != 0) Scroll.ScrollToVerticalOffset(Scroll.VerticalOffset - dy * 3 * LineH);
     }
 
-    private void Body_SizeChanged(object sender, SizeChangedEventArgs e) => QueueHBar();
+    private void Body_SizeChanged(object? sender, SizeChangedEventArgs e) => QueueHBar();
 
     private void QueueHBar()
     {
@@ -915,11 +917,11 @@ public partial class MergeView : UserControl
         double over = Math.Max(0, max - view + 8);
         HBar.Maximum = over;
         HBar.ViewportSize = Math.Max(1, view);
-        HBar.Visibility = over > 1 ? Visibility.Visible : Visibility.Collapsed;
+        HBar.IsVisible = over > 1;   // ScrollBar 는 Visibility 가 다른 뜻(스크롤 막대 보이기)이라 IsVisible
         if (HBar.Value > over) HBar.Value = over;
     }
 
-    private void HBar_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void HBar_ValueChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
         foreach (var p in _panels) p.Offset = e.NewValue;
     }
@@ -927,11 +929,11 @@ public partial class MergeView : UserControl
     // 글상자에서 커서가 보이게 (가로는 세 칸 같이, 세로는 바깥 스크롤)
     private void FollowCaret(TextBox box)
     {
-        if (!box.IsKeyboardFocused) return;
+        if (!box.IsFocused) return;
         Dispatcher.BeginInvoke(() =>
         {
             var r = box.GetRectFromCharacterIndex(box.CaretIndex);
-            if (r.IsEmpty) return;
+            if (r == default) return;
             UpdateHBar();
             double view = Body.ColumnDefinitions[4].ActualWidth - 40;
             if (r.X > HBar.Value + view - 24) HBar.Value = Math.Min(HBar.Maximum, r.X - view + 48);
@@ -983,7 +985,7 @@ public partial class MergeView : UserControl
             var p = _pieces.FirstOrDefault(x => x.Box != null && !x.Folded && x.Lines.Length >= 2);
             if (p?.Box == null) return "글상자 없음";
             var b = p.Box;
-            return $"줄 {b.LineCount}, 원하는 높이 {b.DesiredSize.Height}, 실제 높이 {b.ActualHeight}, 전체 {b.ExtentHeight}";
+            return $"줄 {b.LineCount}, 원하는 높이 {b.DesiredSize.Height}, 실제 높이 {b.Bounds.Height}, 전체 {b.ExtentHeight}";
         }
     }
 }

@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Controls.Shapes;
+using Path = Avalonia.Controls.Shapes.Path;
 using HinamizawaGit.Core;
 
 namespace HinamizawaGit.Views;
@@ -26,7 +27,7 @@ public sealed class MarkdownEditor : Border
     public event Action? Submit;               // Ctrl+Enter (시트 밖에서 쓸 때. 시트 안은 시트가 확인으로 받음)
     public event Action? CancelRequested;      // Esc
     public event Action<double>? HeightCommitted;
-    public event TextChangedEventHandler? TextChanged;
+    public event EventHandler<TextChangedEventArgs>? TextChanged;
 
     public double DefaultHeight { get; set; } = 160;
     public double MinEditorHeight { get; set; } = 72;
@@ -36,15 +37,19 @@ public sealed class MarkdownEditor : Border
     {
         CornerRadius = new CornerRadius(10);
         BorderThickness = new Thickness(1);
-        SetResourceReference(BackgroundProperty, "BgBrush");
-        SetResourceReference(BorderBrushProperty, "LineBrush");
-        IsKeyboardFocusWithinChanged += (_, _) => SetResourceReference(BorderBrushProperty, IsKeyboardFocusWithin ? "AccentLineBrush" : "LineBrush");
+        this.SetResourceReference(BackgroundProperty, "BgBrush");
+        this.SetResourceReference(BorderBrushProperty, "LineBrush");
+        // 원래(WPF): IsKeyboardFocusWithinChanged
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsKeyboardFocusWithinProperty) this.SetResourceReference(BorderBrushProperty, IsKeyboardFocusWithin ? "AccentLineBrush" : "LineBrush");
+        };
 
         Box = new TextBox
         {
-            AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(12, 10, 12, 10),
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Text = "", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(12, 10, 12, 10),
         };
+        ScrollViewer.SetVerticalScrollBarVisibility(Box, ScrollBarVisibility.Auto);
 
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -57,8 +62,8 @@ public sealed class MarkdownEditor : Border
         string group = "md-" + Guid.NewGuid().ToString("N");
         _writeTab = Tab("쓰기", group, true);
         _previewTab = Tab("미리보기", group, false);
-        _writeTab.Checked += (_, _) => ShowWrite();
-        _previewTab.Checked += (_, _) => ShowPreview();
+        _writeTab.IsCheckedChanged += (_, _) => { if (_writeTab.IsChecked == true) ShowWrite(); };
+        _previewTab.IsCheckedChanged += (_, _) => { if (_previewTab.IsChecked == true) ShowPreview(); };
         var tabs = new StackPanel { Orientation = Orientation.Horizontal };
         tabs.Children.Add(_writeTab);
         tabs.Children.Add(_previewTab);
@@ -98,9 +103,9 @@ public sealed class MarkdownEditor : Border
         // ---------- 가운데: 글 칸 / 미리보기 (같은 자리, 같은 높이) ----------
         _body = new Grid { Height = DefaultHeight };
         Box.Theme = KshUi.Theme("BareField");
-        Box.PreviewKeyDown += (_, e) => { if (HandleKey(e)) e.Handled = true; };
+        Box.AddHandler(KeyDownEvent, (object? _, KeyEventArgs e) => { if (HandleKey(e)) e.Handled = true; }, RoutingStrategies.Tunnel);
         Box.TextChanged += (s, e) => TextChanged?.Invoke(s, e);
-        DataObject.AddPastingHandler(Box, OnPaste);
+        Box.PastingFromClipboard += OnPaste;   // 원래(WPF): DataObject.AddPastingHandler
         _preview = new ScrollViewer
         {
             Padding = new Thickness(14, 11, 14, 11), Visibility = Visibility.Collapsed, Focusable = false,
@@ -114,19 +119,16 @@ public sealed class MarkdownEditor : Border
         // ---------- 아래: 높이 손잡이 ----------
         var grip = new Thumb { Height = 12, Cursor = Cursors.SizeNS, ToolTip = "끌어서 높이 바꾸기 · 두 번 누르면 처음 높이", Focusable = false };
         ToolTipService.SetInitialShowDelay(grip, 900);
-        var gripFactory = new FrameworkElementFactory(typeof(Grid));
-        gripFactory.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
-        var handle = new FrameworkElementFactory(typeof(Border));
-        handle.SetValue(WidthProperty, 32.0);
-        handle.SetValue(HeightProperty, 3.0);
-        handle.SetValue(Border.CornerRadiusProperty, new CornerRadius(1.5));
-        handle.SetValue(OpacityProperty, 0.55);
-        handle.SetResourceReference(Border.BackgroundProperty, "WaitingBrush");
-        gripFactory.AppendChild(handle);
-        grip.Template = new ControlTemplate(typeof(Thumb)) { VisualTree = gripFactory };
-        grip.DragDelta += (_, e) => EditorHeight = _body.Height + e.VerticalChange;
+        // 원래(WPF): FrameworkElementFactory 로 만든 ControlTemplate
+        grip.Template = new Avalonia.Controls.Templates.FuncControlTemplate<Thumb>((_, _) =>
+        {
+            var handle = new Border { Width = 32, Height = 3, CornerRadius = new CornerRadius(1.5), Opacity = 0.55 };
+            handle.SetResourceReference(Border.BackgroundProperty, "WaitingBrush");
+            return new Grid { Background = Brushes.Transparent, Children = { handle } };
+        });
+        grip.DragDelta += (_, e) => EditorHeight = _body.Height + e.Vector.Y;
         grip.DragCompleted += (_, _) => HeightCommitted?.Invoke(_body.Height);
-        grip.MouseDoubleClick += (_, _) =>
+        grip.DoubleTapped += (_, _) =>
         {
             EditorHeight = DefaultHeight;
             HeightCommitted?.Invoke(_body.Height);
@@ -139,14 +141,15 @@ public sealed class MarkdownEditor : Border
 
     public string Text
     {
-        get => Box.Text;
+        get => Box.Text ?? "";
         set => Box.Text = (value ?? "").Replace("\r\n", "\n");
     }
 
     public string Hint
     {
-        get => Box.Tag as string ?? "";
-        set => Box.Tag = value;
+        // 원래(WPF): Box.Tag (BareField 스타일이 Tag 를 흐린 안내 글로 보여줌). Mac 은 문구도 ⌘ 로
+        get => Box.PlaceholderText ?? "";
+        set => Box.PlaceholderText = Platform.MacWords(value ?? "");
     }
 
     public bool IsReadOnly
@@ -171,7 +174,7 @@ public sealed class MarkdownEditor : Border
     {
         if (IsPreview) _writeTab.IsChecked = true;
         Box.Focus();
-        Box.CaretIndex = Box.Text.Length;
+        Box.CaretIndex = Text.Length;
     }
 
     public void ShowPreviewForTest() => _previewTab.IsChecked = true;
@@ -179,12 +182,8 @@ public sealed class MarkdownEditor : Border
     // 포커스가 이 칸 안에 있으면 그 편집기 (창 단축키보다 먼저 서식 단축키를 받으려고)
     public static MarkdownEditor? FromFocus()
     {
-        DependencyObject? d = Keyboard.FocusedElement as DependencyObject;
-        while (d != null)
-        {
-            if (d is MarkdownEditor editor) return editor;
-            d = d is Visual or Avalonia.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
-        }
+        for (var v = Keyboard.FocusedElement as Visual; v != null; v = v.GetVisualParent())
+            if (v is MarkdownEditor editor) return editor;
         return null;
     }
 
@@ -202,13 +201,13 @@ public sealed class MarkdownEditor : Border
 
     private void ShowPreview()
     {
-        if (Box.Text.Trim().Length == 0)
+        if (Text.Trim().Length == 0)
         {
             var empty = new TextBlock { Text = KshVoice.Say("source.hint.noPreview"), FontSize = 13 };   // 원래: "미리 볼 내용이 없음"
             empty.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
             _preview.Content = empty;
         }
-        else _preview.Content = MarkdownView.Render(Box.Text);
+        else _preview.Content = MarkdownView.Render(Text);
         _preview.ScrollToTop();
         Box.Visibility = Visibility.Hidden;   // 자리는 그대로 (높이 안 바뀜)
         _preview.Visibility = Visibility.Visible;
@@ -220,7 +219,7 @@ public sealed class MarkdownEditor : Border
     public bool HandleKey(KeyEventArgs e)
     {
         if (!Box.IsKeyboardFocusWithin && !IsKeyboardFocusWithin) return false;
-        return HandleKey(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers);
+        return HandleKey(e.Key, Keyboard.Modifiers);
     }
 
     // 점검 모드: 키보드 없이 단축키 흉내
@@ -293,21 +292,17 @@ public sealed class MarkdownEditor : Border
     }
 
     // 고른 글자 + 주소 붙여넣기 = [글자](주소)
-    private void OnPaste(object sender, DataObjectPastingEventArgs e)
+    // 원래(WPF): DataObject 붙여넣기 가로채기 (동기). Avalonia 는 클립보드를 비동기로 읽어서 직접 넣음
+    private async void OnPaste(object? sender, RoutedEventArgs e)
     {
-        if (Box.IsReadOnly || !e.SourceDataObject.GetDataPresent(DataFormats.UnicodeText, true)) return;
-        if (e.SourceDataObject.GetData(DataFormats.UnicodeText, true) is not string pasted) return;
+        if (Box.IsReadOnly) return;
+        e.Handled = true;
+        var pasted = await Clipboard.GetTextAsync();
+        if (string.IsNullOrEmpty(pasted)) return;
         var (text, start, length) = Snapshot();
-        if (MarkdownEdit.PasteLink(text, start, length, pasted) is { } edit)
-        {
-            e.CancelCommand();
-            Apply(edit);
-        }
-        else if (pasted.Contains('\r'))
-        {
-            // 줄바꿈은 \n 하나로 (목록 이어쓰기·서식 단추가 줄을 똑같이 셈)
-            e.DataObject = new DataObject(DataFormats.UnicodeText, pasted.Replace("\r\n", "\n").Replace('\r', '\n'));
-        }
+        if (MarkdownEdit.PasteLink(text, start, length, pasted) is { } edit) Apply(edit);
+        // 줄바꿈은 \n 하나로 (목록 이어쓰기·서식 단추가 줄을 똑같이 셈)
+        else Box.SelectedText = pasted.Replace("\r\n", "\n").Replace('\r', '\n');
     }
 
     // ===================== 고치기 =====================
@@ -341,7 +336,7 @@ public sealed class MarkdownEditor : Border
 
     internal static (string Text, int Start, int Length) Snapshot(TextBox box)
     {
-        var raw = box.Text;
+        var raw = box.Text ?? "";
         int start = box.SelectionStart, length = box.SelectionLength;
         if (!raw.Contains('\r')) return (raw, start, length);
         int Map(int index)
@@ -364,23 +359,17 @@ public sealed class MarkdownEditor : Border
     // 글 칸에 \r\n 이 있었으면 앞뒤 같은 곳을 뺀 나머지가 바뀌어서 결과는 edit.Text 와 똑같아짐
     internal static void Apply(TextBox box, TextEdit edit)
     {
-        var old = box.Text;
+        var old = box.Text ?? "";
         var neu = edit.Text;
         int p = 0;
         while (p < old.Length && p < neu.Length && old[p] == neu[p]) p++;
         int q = 0;
         while (q < old.Length - p && q < neu.Length - p && old[old.Length - 1 - q] == neu[neu.Length - 1 - q]) q++;
-        box.BeginChange();
-        try
-        {
-            box.Select(p, old.Length - p - q);
-            box.SelectedText = neu.Substring(p, neu.Length - p - q);
-        }
-        finally
-        {
-            box.EndChange();
-        }
-        box.Select(Math.Min(edit.SelectionStart, box.Text.Length), Math.Min(edit.SelectionLength, Math.Max(0, box.Text.Length - edit.SelectionStart)));
+        // 원래(WPF): BeginChange/EndChange 로 되돌리기 한 번에 묶음 (Avalonia 는 SelectedText 한 번 = 되돌리기 한 번)
+        box.Select(p, old.Length - p - q);
+        box.SelectedText = neu.Substring(p, neu.Length - p - q);
+        int len = (box.Text ?? "").Length;
+        box.Select(Math.Min(edit.SelectionStart, len), Math.Min(edit.SelectionLength, Math.Max(0, len - edit.SelectionStart)));
         box.Focus();
     }
 
@@ -431,7 +420,7 @@ public sealed class MarkdownEditor : Border
 
     private Button Tool(object content, string tip, Action action)
     {
-        var b = new Button { Content = content, Width = 28, Height = 26, ToolTip = tip };
+        var b = new Button { Content = content, Width = 28, Height = 26, ToolTip = Platform.MacWords(tip) };
         b.Theme = KshUi.Theme("IconButton");
         ToolTipService.SetInitialShowDelay(b, 500);
         b.Click += (_, _) =>
@@ -461,7 +450,7 @@ public sealed class MarkdownEditor : Border
     private Button PathTool(string data, string tip, Action action, double thickness = 1.35)
     {
         var path = new Path { Data = Geometry.Parse(data), StrokeThickness = thickness };
-        path.Theme = KshUi.Theme("GlyphPath");
+        path.Classes.Add("glyph");   // 원래: Style = GlyphPath (App.axaml Path.glyph)
         path.StrokeThickness = thickness;
         return Tool(path, tip, action);
     }

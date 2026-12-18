@@ -15,8 +15,8 @@ public sealed class LogPanel : Border
     public LogPanel()
     {
         BorderThickness = new Thickness(0, 1, 0, 0);
-        SetResourceReference(BorderBrushProperty, "LineBrush");
-        SetResourceReference(BackgroundProperty, "SurfaceBrush");
+        this.SetResourceReference(BorderBrushProperty, "LineBrush");
+        this.SetResourceReference(BackgroundProperty, "SurfaceBrush");
 
         var header = new Grid { Margin = new Thickness(16, 8, 8, 4) };
         var title = new TextBlock { Text = "GIT 기록", VerticalAlignment = VerticalAlignment.Center };
@@ -28,7 +28,7 @@ public sealed class LogPanel : Border
         clear.Click += (_, _) => _list.Children.Clear();
         var close = new Button { Content = "", FontSize = 9, Width = 24, Height = 24, ToolTip = "닫기 (Ctrl+L)" };
         close.Theme = KshUi.Theme("IconButton");
-        close.Click += (_, _) => Visibility = Visibility.Collapsed;
+        close.Click += (_, _) => this.Visibility = Visibility.Collapsed;
         buttons.Children.Add(clear);
         buttons.Children.Add(close);
         header.Children.Add(buttons);

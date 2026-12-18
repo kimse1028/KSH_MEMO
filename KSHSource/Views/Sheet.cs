@@ -46,7 +46,7 @@ public sealed class Sheet
     public TextBox Field(string label, string text = "", string hint = "", bool multiline = false, bool mono = false)
     {
         AddLabel(label);
-        var box = new TextBox { Text = text, Tag = hint };
+        var box = new TextBox { Text = text, PlaceholderText = hint };   // 원래(WPF): Tag = hint (Field 스타일이 Tag 를 안내 글로)
         box.Theme = KshUi.Theme("Field");
         if (multiline)
         {
@@ -89,8 +89,8 @@ public sealed class Sheet
         var frame = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(10, 6, 10, 6), MinHeight = 32, Child = grid };
         frame.SetResourceReference(Border.BackgroundProperty, "BgBrush");
         frame.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        box.GotKeyboardFocus += (_, _) => frame.SetResourceReference(Border.BorderBrushProperty, "AccentLineBrush");
-        box.LostKeyboardFocus += (_, _) => frame.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        box.GotFocus += (_, _) => frame.SetResourceReference(Border.BorderBrushProperty, "AccentLineBrush");
+        box.LostFocus += (_, _) => frame.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
         Add(frame, 12);
         return box;
     }
@@ -144,7 +144,7 @@ public sealed class Sheet
         var box = new TextBox
         {
             Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontSize = 12, MaxHeight = maxHeight,
-            VerticalContentAlignment = VerticalAlignment.Top, Tag = "",
+            VerticalContentAlignment = VerticalAlignment.Top,
         };
         box.Theme = KshUi.Theme("Field");
         box.SetResourceReference(TemplatedControl.FontFamilyProperty, "MonoFont");
@@ -258,7 +258,7 @@ public sealed class Sheet
             buttons.Children.Add(_cancel);
         }
         _primary = new Button { Content = PrimaryText, MinWidth = 88, Margin = new Thickness(8, 0, 0, 0), IsDefault = false };
-        _primary.SetResourceReference(FrameworkElement.StyleProperty, Danger ? "DangerButton" : "PrimaryButton");
+        _primary.Theme = KshUi.Theme(Danger ? "DangerButton" : "PrimaryButton");
         _primary.Click += async (_, _) => await confirm();
         buttons.Children.Add(_primary);
         bottom.Children.Add(buttonRow);
@@ -279,8 +279,8 @@ public sealed class Sheet
         var card = new Border
         {
             Width = Width, CornerRadius = new CornerRadius(14), Padding = Large ? new Thickness(28, 24, 28, 22) : new Thickness(24, 22, 24, 20), Child = content,
-            BorderThickness = new Thickness(1), RenderTransformOrigin = new Point(0.5, 0.5),
-            Effect = new DropShadowEffect { BlurRadius = 36, ShadowDepth = 10, Direction = 270, Opacity = 0.25, Color = Colors.Black },
+            BorderThickness = new Thickness(1), RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative),
+            Effect = new DropShadowDirectionEffect { BlurRadius = 36, ShadowDepth = 10, Direction = 270, Opacity = 0.25, Color = Colors.Black },
             RenderTransform = new ScaleTransform(0.97, 0.97),
         };
         card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");

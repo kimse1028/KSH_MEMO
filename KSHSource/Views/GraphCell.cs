@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using HinamizawaGit.Core;
 using HinamizawaGit.Services;
 
@@ -8,34 +9,30 @@ namespace HinamizawaGit.Views;
 // 커밋 목록 한 줄 왼쪽의 그래프 조각 (선 + 점). Core/Graph.cs 가 계산한 GraphRow 를 그대로 그림
 //  - 선: 칸 사이를 오갈 때는 부드러운 곡선 (위/아래 끝에서 수직으로 들어오고 나감)
 //  - 점: 칸 색으로 채운 원 + 바탕색 테두리. HEAD 는 강조 고리, 병합 커밋은 작게, 커밋 안 한 변경은 빈 원
-public sealed class GraphCell : FrameworkElement
+public sealed class GraphCell : Control
 {
     public const double LaneWidth = 14;
     public const double LeftPad = 10;
 
-    public static readonly DependencyProperty RowProperty = DependencyProperty.Register(
-        nameof(Row), typeof(GraphRow), typeof(GraphCell), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    // 원래(WPF): DependencyProperty + FrameworkPropertyMetadataOptions.AffectsRender
+    public static readonly StyledProperty<GraphRow?> RowProperty = AvaloniaProperty.Register<GraphCell, GraphRow?>(nameof(Row));
+    public static readonly StyledProperty<bool> IsHeadProperty = AvaloniaProperty.Register<GraphCell, bool>(nameof(IsHead));
+    public static readonly StyledProperty<bool> IsWorkingProperty = AvaloniaProperty.Register<GraphCell, bool>(nameof(IsWorking));
+    public static readonly StyledProperty<bool> IsMergeProperty = AvaloniaProperty.Register<GraphCell, bool>(nameof(IsMerge));
 
-    public static readonly DependencyProperty IsHeadProperty = DependencyProperty.Register(
-        nameof(IsHead), typeof(bool), typeof(GraphCell), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+    static GraphCell() => AffectsRender<GraphCell>(RowProperty, IsHeadProperty, IsWorkingProperty, IsMergeProperty);
 
-    public static readonly DependencyProperty IsWorkingProperty = DependencyProperty.Register(
-        nameof(IsWorking), typeof(bool), typeof(GraphCell), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    public static readonly DependencyProperty IsMergeProperty = DependencyProperty.Register(
-        nameof(IsMerge), typeof(bool), typeof(GraphCell), new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
-
-    public GraphRow? Row { get => (GraphRow?)GetValue(RowProperty); set => SetValue(RowProperty, value); }
-    public bool IsHead { get => (bool)GetValue(IsHeadProperty); set => SetValue(IsHeadProperty, value); }
-    public bool IsWorking { get => (bool)GetValue(IsWorkingProperty); set => SetValue(IsWorkingProperty, value); }
-    public bool IsMerge { get => (bool)GetValue(IsMergeProperty); set => SetValue(IsMergeProperty, value); }
+    public GraphRow? Row { get => GetValue(RowProperty); set => SetValue(RowProperty, value); }
+    public bool IsHead { get => GetValue(IsHeadProperty); set => SetValue(IsHeadProperty, value); }
+    public bool IsWorking { get => GetValue(IsWorkingProperty); set => SetValue(IsWorkingProperty, value); }
+    public bool IsMerge { get => GetValue(IsMergeProperty); set => SetValue(IsMergeProperty, value); }
 
     public static double X(int column) => LeftPad + column * LaneWidth + LaneWidth / 2;
 
-    private static readonly Dictionary<Brush, Pen> Pens = new();
-    private static Brush[]? _pensFor;
+    private static readonly Dictionary<IBrush, IPen> Pens = new();
+    private static IBrush[]? _pensFor;
 
-    private static Pen PenFor(Brush brush)
+    private static IPen PenFor(IBrush brush)
     {
         if (_pensFor != ThemeManager.LaneBrushes)
         {
@@ -44,19 +41,18 @@ public sealed class GraphCell : FrameworkElement
         }
         if (!Pens.TryGetValue(brush, out var pen))
         {
-            pen = new Pen(brush, 1.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            pen.Freeze();
+            pen = new ImmutablePen((IImmutableBrush)brush, 1.6, lineCap: PenLineCap.Round);
             Pens[brush] = pen;
         }
         return pen;
     }
 
-    protected override void OnRender(DrawingContext dc)
+    public override void Render(DrawingContext dc)
     {
         var row = Row;
         if (row == null) return;
-        double h = ActualHeight, mid = h / 2;
-        int maxCol = (int)Math.Floor((ActualWidth - LeftPad) / LaneWidth) - 1;
+        double h = Bounds.Height, mid = h / 2;
+        int maxCol = (int)Math.Floor((Bounds.Width - LeftPad) / LaneWidth) - 1;
 
         foreach (var e in row.Edges)
         {
@@ -97,7 +93,7 @@ public sealed class GraphCell : FrameworkElement
     }
 
     // 위아래 끝에서 수직으로 붙는 S 곡선
-    private static void Curve(DrawingContext dc, Pen pen, Point a, Point b)
+    private static void Curve(DrawingContext dc, IPen pen, Point a, Point b)
     {
         if (Math.Abs(a.X - b.X) < 0.5)
         {
@@ -108,10 +104,10 @@ public sealed class GraphCell : FrameworkElement
         var geo = new StreamGeometry();
         using (var ctx = geo.Open())
         {
-            ctx.BeginFigure(a, false, false);
-            ctx.BezierTo(new Point(a.X, a.Y + dy), new Point(b.X, b.Y - dy), b, true, true);
+            ctx.BeginFigure(a, false);
+            ctx.CubicBezierTo(new Point(a.X, a.Y + dy), new Point(b.X, b.Y - dy), b);
+            ctx.EndFigure(false);
         }
-        geo.Freeze();
         dc.DrawGeometry(null, pen, geo);
     }
 }

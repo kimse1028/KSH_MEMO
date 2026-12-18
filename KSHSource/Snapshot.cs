@@ -346,7 +346,7 @@ public static class Snapshot
             var editor = review.CommentEditorForTest;
             review.SetCommentForTest("고친 것\n- 타임아웃을 상수 `GrabTimeoutMs` 로 뺌\n- 기본값은 **3초** 그대로");
             editor.Box.Select(0, 4);
-            if (!editor.HandleKeyForTest(Avalonia.Input.Key.B, Avalonia.Input.ModifierKeys.Control) || !editor.Text.StartsWith("**고친 것**"))
+            if (!editor.HandleKeyForTest(Avalonia.Input.Key.B, ModifierKeys.Control) || !editor.Text.StartsWith("**고친 것**"))
                 throw new InvalidOperationException("댓글 칸 Ctrl+B 가 굵게로 안 감: " + editor.Text);
             editor.ShowPreviewForTest();
             await Settle();
@@ -671,19 +671,7 @@ public static class Snapshot
             KshUpdate.CachePath = updateCache;
             await Settle();
 
-            // ---------- 최대화: 작업 표시줄을 덮지 않고 작업 영역에 딱 맞는지 ----------
-            var normalSize = (w.ActualWidth, w.ActualHeight);
-            w.WindowState = WindowState.Maximized;
-            await Settle();
-            var (winRect, workRect, monRect) = w.WindowAndWorkAreaForTest;
-            Layout.AppendLine($"[16-maximized] size window {winRect} (work {workRect}, monitor {monRect})");
-            if (winRect.Left != workRect.Left || winRect.Top != workRect.Top || winRect.Right != workRect.Right || winRect.Bottom != workRect.Bottom)
-                throw new InvalidOperationException($"최대화한 창이 작업 영역과 다름: 창 {winRect}, 작업 영역 {workRect}, 모니터 {monRect}");
-            if (w.Root.Margin != new Thickness(0)) throw new InvalidOperationException($"최대화했는데 안쪽 여백이 남음: {w.Root.Margin}");
-            w.WindowState = WindowState.Normal;
-            await Settle();
-            if (Math.Abs(w.ActualWidth - normalSize.ActualWidth) > 1 || Math.Abs(w.ActualHeight - normalSize.ActualHeight) > 1)
-                throw new InvalidOperationException($"최대화를 풀었는데 크기가 안 돌아옴: {w.ActualWidth}x{w.ActualHeight}");
+            // 원래(WPF): 최대화한 창이 작업 표시줄을 덮지 않는지 (WM_GETMINMAXINFO). Mac 은 운영체제 창이라 뺌
 
             // ---------- 설정 옮기기: v0.2 에서 리카로 저장된 설정 -> 기본(하뉴). 그 뒤에 고른 리카는 그대로 ----------
             var keepFolder = AppSettings.FolderPath;
@@ -706,7 +694,7 @@ public static class Snapshot
             File.WriteAllText(Path.Combine(dir, "ok.txt"), "ok");
             foreach (var t in w.Tabs.ToList()) w.CloseTab(t);
             TryDelete(root);
-            Application.Current.Shutdown(0);
+            SnapshotKit.Exit(0);   // 원래(WPF): Application.Current.Shutdown(0)
         }
         catch (Exception ex)
         {
@@ -867,81 +855,21 @@ public static class Snapshot
     {
         try
         {
-            if (App.SnapshotDir is { } dir)
-            {
-                File.WriteAllText(Path.Combine(dir, "error.txt"), ex.ToString());
-                File.WriteAllText(Path.Combine(dir, "layout.txt"), Layout.ToString());
-                if (Application.Current?.MainWindow is MainWindow w) SaveElement(w, dir, "zz-failed.png");
-            }
+            if (App.Main is { } w && SnapshotKit.Dir.Length > 0) SnapshotKit.Save(w, "zz-failed.png");
         }
         catch { }
-        Application.Current?.Shutdown(1);
+        SnapshotKit.Fail(ex);
     }
 
     // ---------- 레이아웃 점검 ----------
-    // 화면마다 말없이 잘린 글자, 창 밖으로 나간 요소를 기록 (CI 로그 경고. 빌드 실패는 아님)
-    private static readonly StringBuilder Layout = new();
+    // 화면마다 말없이 잘린 글자, 창 밖으로 나간 요소를 기록 (CI 로그 경고. 빌드 실패는 아님). Mac 판은 Shared/Avalonia/SnapshotKit 이 함
+    // 원래(WPF): CheckLayout / Descendants / InsideScroll / TextWidth(FormattedText) 를 여기서 직접
+    private static readonly LayoutLog Layout = new();
 
-    private static void CheckLayout(MainWindow w, string screen)
+    private sealed class LayoutLog
     {
-        if (w.Content is not FrameworkElement root) return;
-        root.UpdateLayout();
-        var seen = new HashSet<string>();
-        void Issue(string text) { if (seen.Add(text)) Layout.AppendLine($"[{screen}] {text}"); }
-
-        Layout.AppendLine($"[{screen}] size window {w.ActualWidth:0}x{w.ActualHeight:0}");
-        foreach (var el in Descendants(root))
-        {
-            if (!el.IsVisible || el.ActualWidth <= 0 || el.Opacity == 0) continue;
-            if (el is TextBlock tb && tb.TextWrapping == TextWrapping.NoWrap && tb.TextTrimming == TextTrimming.None)
-            {
-                double need = TextWidth(tb);
-                double have = tb.ActualWidth - tb.Padding.Left - tb.Padding.Right;
-                if (need > have + 1) Issue($"text cut: \"{Short(tb.Text)}\" needs {need:0.0}px, has {have:0.0}px");
-            }
-            if (InsideScroll(el, root)) continue;
-            var r = el.TransformToAncestor(root).TransformBounds(new Rect(0, 0, el.ActualWidth, el.ActualHeight));
-            if (r.Left < -1 || r.Top < -1 || r.Right > root.ActualWidth + 1 || r.Bottom > root.ActualHeight + 1)
-                Issue($"outside window: {el.GetType().Name} {el.Name} {r.Left:0},{r.Top:0} {r.Width:0}x{r.Height:0}");
-        }
-    }
-
-    private static IEnumerable<FrameworkElement> Descendants(DependencyObject parent)
-    {
-        int n = VisualTreeHelper.GetChildrenCount(parent);
-        for (int i = 0; i < n; i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is FrameworkElement fe)
-            {
-                if (fe.Visibility != Visibility.Visible) continue;
-                yield return fe;
-            }
-            foreach (var d in Descendants(child)) yield return d;
-        }
-    }
-
-    private static bool InsideScroll(DependencyObject el, DependencyObject root)
-    {
-        for (var p = VisualTreeHelper.GetParent(el); p != null && p != root; p = VisualTreeHelper.GetParent(p))
-            if (p is ScrollContentPresenter) return true;
-        return false;
-    }
-
-    private static double TextWidth(TextBlock tb)
-    {
-        double dip = VisualTreeHelper.GetDpi(tb).PixelsPerDip;
-        double Measure(string text, double size, FontWeight weight, FontFamily family, FontStyle style)
-        {
-            if (string.IsNullOrEmpty(text)) return 0;
-            var ft = new FormattedText(text, CultureInfo.CurrentUICulture, tb.FlowDirection,
-                new Typeface(family, style, weight, tb.FontStretch), size, Brushes.Black, null,
-                TextOptions.GetTextFormattingMode(tb), dip);
-            return ft.WidthIncludingTrailingWhitespace;
-        }
-        if (tb.Inlines.Count > 0 && tb.Inlines.All(i => i is Run))
-            return tb.Inlines.Cast<Run>().Sum(r => Measure(r.Text, r.FontSize, r.FontWeight, r.FontFamily, r.FontStyle));
-        return Measure(tb.Text, tb.FontSize, tb.FontWeight, tb.FontFamily, tb.FontStyle);
+        public void AppendLine(string line) => SnapshotKit.Append(line);
+        public override string ToString() => SnapshotKit.LayoutLog;
     }
 
     private static string Short(string text)
@@ -950,8 +878,8 @@ public static class Snapshot
         return text.Length > 30 ? text[..30] + "…" : text;
     }
 
-    // 애니메이션과 비동기로 읽는 diff 가 끝날 때까지
-    private static Task Settle() => Task.Delay(700);
+    // 애니메이션과 비동기로 읽는 diff 가 끝날 때까지 (원래: Task.Delay(700). 화면 없이 돌 땐 그리기를 직접 돌려야 함)
+    private static Task Settle() => SnapshotKit.Settle(44);
 
     // 페치처럼 시간이 걸리는 일 뒤에 뜨는 것을 기다림 (최대 15초)
     private static async Task WaitUntil(Func<bool> condition, string failure)
@@ -960,30 +888,5 @@ public static class Snapshot
         if (!condition()) throw new InvalidOperationException(failure);
     }
 
-    private static void Save(MainWindow w, string dir, string name)
-    {
-        w.UpdateLayout();
-        CheckLayout(w, Path.GetFileNameWithoutExtension(name));
-        SaveElement(w, dir, name);
-    }
-
-    private static void SaveElement(FrameworkElement w, string dir, string name)
-    {
-        double width = w.ActualWidth, height = w.ActualHeight;
-        int pw = (int)Math.Ceiling(width * 2), ph = (int)Math.Ceiling(height * 2);
-        var shot = new RenderTargetBitmap(pw, ph, 192, 192, PixelFormats.Pbgra32);
-        shot.Render(w);
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
-        {
-            dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(0x4B, 0x52, 0x5C)), null, new Rect(0, 0, width, height));
-            dc.DrawImage(shot, new Rect(0, 0, width, height));
-        }
-        var final = new RenderTargetBitmap(pw, ph, 192, 192, PixelFormats.Pbgra32);
-        final.Render(visual);
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(final));
-        using var fs = File.Create(Path.Combine(dir, name));
-        encoder.Save(fs);
-    }
+    private static void Save(MainWindow w, string dir, string name) => SnapshotKit.Save(w, name);
 }

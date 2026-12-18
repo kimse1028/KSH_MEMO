@@ -191,7 +191,7 @@ public partial class RepoView
                     PrResolveTask = ResolvePrConflictsAsync(pr);
                 };
                 status.Children.Add(fix);
-                _resolveFromSheetForTest = () => fix.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Primitives.ButtonBase.ClickEvent));
+                _resolveFromSheetForTest = () => fix.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }
         }
         else if (local?.Missing != false) Say("", KshVoice.Say("source.check.needFetch"), "MutedBrush");   // 원래: "충돌 여부는 Fetch한 뒤에 미리 확인할 수 있음"
@@ -223,16 +223,16 @@ public partial class RepoView
         {
             var t = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, LineHeight = 18, Margin = new Thickness(0, guideText.Children.Count > 0 ? 6 : 0, 0, 0) };
             var h = new Run(head) { FontWeight = FontWeights.SemiBold };
-            h.SetResourceReference(Avalonia.Documents.TextElement.ForegroundProperty, "TextBrush");
+            h.SetResourceReference(Avalonia.Controls.Documents.TextElement.ForegroundProperty, "TextBrush");
             var r = new Run("  " + text);
-            r.SetResourceReference(Avalonia.Documents.TextElement.ForegroundProperty, "SecondaryBrush");
+            r.SetResourceReference(Avalonia.Controls.Documents.TextElement.ForegroundProperty, "SecondaryBrush");
             t.Inlines.Add(h);
             t.Inlines.Add(r);
             guideText.Children.Add(t);
         }
         guide.Child = guideText;
         sheet.Add(guide, 8);
-        _toggleGuideForTest = () => guideButton.RaiseEvent(new RoutedEventArgs(Avalonia.Controls.Primitives.ButtonBase.ClickEvent));
+        _toggleGuideForTest = () => guideButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         guideButton.Click += (_, _) =>
         {
             bool show = guide.Visibility != Visibility.Visible;
@@ -312,8 +312,8 @@ public partial class RepoView
                 (HostKind.BitbucketCloud, _) => ("", $"비우면 Bitbucket 기본 메시지 (Merged in {pr.Source} (pull request #{pr.Number}) …)"),
                 _ => ("", $"비우면 Bitbucket 기본 메시지 (Pull request #{pr.Number}: {pr.Title} …)"),
             };
-            if (titleBox != null) titleBox.Tag = hint.title;
-            messageBox.Tag = hint.body;
+            if (titleBox != null) titleBox.PlaceholderText = hint.title;
+            messageBox.PlaceholderText = hint.body;
             sheet.SetPrimaryText(o.Kind switch
             {
                 MergeKind.Squash or MergeKind.SquashFastForwardOnly => "Squash Merge",
@@ -322,7 +322,7 @@ public partial class RepoView
                 _ => "Merge",
             });
         }
-        foreach (var (button, _) in cards) button.Checked += (_, _) => OnChosen();
+        foreach (var (button, _) in cards) button.IsCheckedChanged += (_, _) => { if (button.IsChecked == true) OnChosen(); };
         _chooseMergeForTest = kind =>
         {
             var card = cards.FirstOrDefault(c => c.Option.Kind == kind);

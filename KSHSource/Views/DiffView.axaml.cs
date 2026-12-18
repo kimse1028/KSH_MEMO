@@ -33,21 +33,29 @@ public sealed class DiffRow
     public DiffHunk? Hunk { get; init; }
     public DiffLine? Line { get; init; }
     public bool IsConflictMarker { get; init; }
-    public Visibility StageVisibility { get; init; } = Visibility.Collapsed;
-    public Visibility UnstageVisibility { get; init; } = Visibility.Collapsed;
-    public Visibility DiscardVisibility { get; init; } = Visibility.Collapsed;
+    // 원래(WPF): StageVisibility / UnstageVisibility / DiscardVisibility (Visibility)
+    public bool ShowStage { get; init; }
+    public bool ShowUnstage { get; init; }
+    public bool ShowDiscard { get; init; }
     public bool IsChange => Line?.IsChange == true;
+    // Mac 판: WPF DataTrigger(Kind = Added/Removed/NoNewline) 대신 class
+    public bool IsAdded => RowKind == DiffRowKind.Line && Kind == DiffLineKind.Added;
+    public bool IsRemoved => RowKind == DiffRowKind.Line && Kind == DiffLineKind.Removed;
+    public bool IsNoNewline => RowKind == DiffRowKind.Line && Kind == DiffLineKind.NoNewline;
 }
 
-public sealed class DiffTemplateSelector : DataTemplateSelector
+// 원래(WPF): DataTemplateSelector. Avalonia 는 IDataTemplate 하나로 (Match + Build)
+public sealed class DiffTemplateSelector : Avalonia.Controls.Templates.IDataTemplate
 {
-    public DataTemplate? Line { get; set; }
-    public DataTemplate? Hunk { get; set; }
-    public DataTemplate? Notice { get; set; }
+    public Avalonia.Controls.Templates.IDataTemplate? Line { get; set; }
+    public Avalonia.Controls.Templates.IDataTemplate? Hunk { get; set; }
+    public Avalonia.Controls.Templates.IDataTemplate? Notice { get; set; }
 
-    public override DataTemplate? SelectTemplate(object item, DependencyObject container) => item is DiffRow r
-        ? r.RowKind switch { DiffRowKind.Hunk => Hunk, DiffRowKind.Notice => Notice, _ => Line }
-        : base.SelectTemplate(item, container);
+    public bool Match(object? data) => data is DiffRow;
+
+    public Control? Build(object? param) => param is DiffRow r
+        ? (r.RowKind switch { DiffRowKind.Hunk => Hunk, DiffRowKind.Notice => Notice, _ => Line })?.Build(param)
+        : null;
 }
 
 public partial class DiffView : UserControl
@@ -152,9 +160,9 @@ public partial class DiffView : UserControl
                 rows.Add(new DiffRow
                 {
                     RowKind = DiffRowKind.Hunk, Hunk = hunk, Text = header,
-                    StageVisibility = partial && mode == DiffMode.Unstaged ? Visibility.Visible : Visibility.Collapsed,
-                    UnstageVisibility = partial && mode == DiffMode.Staged ? Visibility.Visible : Visibility.Collapsed,
-                    DiscardVisibility = partial && mode == DiffMode.Unstaged ? Visibility.Visible : Visibility.Collapsed,
+                    ShowStage = partial && mode == DiffMode.Unstaged,
+                    ShowUnstage = partial && mode == DiffMode.Staged,
+                    ShowDiscard = partial && mode == DiffMode.Unstaged,
                 });
             }
             foreach (var line in hunk.Lines)
@@ -185,7 +193,7 @@ public partial class DiffView : UserControl
         void Add(string text, DiffAction action, bool primary = false)
         {
             var b = new Button { Content = text, Height = 28, FontSize = 12, Padding = new Thickness(12, 0, 12, 0), Margin = new Thickness(6, 0, 0, 0) };
-            b.SetResourceReference(StyleProperty, primary ? "PrimaryButton" : "SecondaryButton");
+            b.Theme = KshUi.Theme(primary ? "PrimaryButton" : "SecondaryButton");
             b.Click += async (_, _) => await Do(action, null, null);
             FileButtons.Children.Add(b);
         }
@@ -220,17 +228,17 @@ public partial class DiffView : UserControl
 
     private static DiffRow? RowOf(object sender) => (sender as FrameworkElement)?.Tag as DiffRow;
 
-    private async void StageHunk_Click(object sender, RoutedEventArgs e)
+    private async void StageHunk_Click(object? sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is { Hunk: { } h }) await Do(DiffAction.Stage, h, null);
     }
 
-    private async void UnstageHunk_Click(object sender, RoutedEventArgs e)
+    private async void UnstageHunk_Click(object? sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is { Hunk: { } h }) await Do(DiffAction.Unstage, h, null);
     }
 
-    private async void DiscardHunk_Click(object sender, RoutedEventArgs e)
+    private async void DiscardHunk_Click(object? sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is { Hunk: { } h }) await Do(DiffAction.Discard, h, null);
     }
@@ -239,7 +247,7 @@ public partial class DiffView : UserControl
 
     public List<DiffRow> SelectedChangeRows => Lines.SelectedItems.OfType<DiffRow>().Where(r => r.IsChange).ToList();
 
-    private void Lines_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void Lines_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         // 덩어리 머리줄/안내 줄은 고르지 않음
         foreach (var r in e.AddedItems.OfType<DiffRow>().Where(r => r.RowKind != DiffRowKind.Line).ToList())
@@ -259,7 +267,7 @@ public partial class DiffView : UserControl
         SelectionBar.Visibility = Visibility.Visible;
     }
 
-    private void Lines_PreviewKeyDown(object sender, KeyEventArgs e)
+    private void Lines_PreviewKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape && Lines.SelectedItems.Count > 0)
         {
@@ -290,9 +298,9 @@ public partial class DiffView : UserControl
         finally { _busy = false; }
     }
 
-    private async void StageLines_Click(object sender, RoutedEventArgs e) => await DoLines(DiffAction.Stage);
-    private async void UnstageLines_Click(object sender, RoutedEventArgs e) => await DoLines(DiffAction.Unstage);
-    private async void DiscardLines_Click(object sender, RoutedEventArgs e) => await DoLines(DiffAction.Discard);
+    private async void StageLines_Click(object? sender, RoutedEventArgs e) => await DoLines(DiffAction.Stage);
+    private async void UnstageLines_Click(object? sender, RoutedEventArgs e) => await DoLines(DiffAction.Unstage);
+    private async void DiscardLines_Click(object? sender, RoutedEventArgs e) => await DoLines(DiffAction.Discard);
 
     // 점검 모드용
     public void SelectRowsForTest(Func<DiffRow, bool> pick)
@@ -307,7 +315,6 @@ public partial class DiffView : UserControl
 
     private ScrollViewer? FindScroll()
     {
-        if (Lines.Template?.FindName("PART_ScrollViewer", Lines) is ScrollViewer named) return named;
         return FindChild<ScrollViewer>(Lines);
     }
 

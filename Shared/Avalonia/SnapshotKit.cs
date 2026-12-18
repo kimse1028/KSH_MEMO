@@ -116,6 +116,7 @@ public static class SnapshotKit
     public static string LayoutLog => Layout.ToString();
 
     public static void Note(string screen, string text) => Layout.AppendLine($"[{screen}] {text}");
+    public static void Append(string line) => Layout.AppendLine(line);
 
     // 화면마다 글자가 잘리거나(칸보다 긴 글자) 창 밖으로 나간 요소가 있는지 기록
     public static int CheckLayout(TopLevel w, string screen)
@@ -141,7 +142,7 @@ public static class SnapshotKit
                 double need = tb.TextLayout.WidthIncludingTrailingWhitespace;
                 double have = tb.Bounds.Width - tb.Padding.Left - tb.Padding.Right;
                 if (need > have + 1)
-                    Issue($"text cut: \"{Short(tb.Text ?? string.Concat(tb.Inlines?.OfType<Run>().Select(r => r.Text) ?? []))}\" needs {need:0.0}px, has {have:0.0}px");
+                    Issue($"text cut: \"{Short(string.IsNullOrEmpty(tb.Text) ? string.Concat(tb.Inlines?.OfType<Run>().Select(r => r.Text) ?? []) : tb.Text)}\" needs {need:0.0}px, has {have:0.0}px");
             }
 
             // 일부러 카드 밖으로 걸쳐 잘리게 둔 장식 그림(Classes="deco")은 빼고
@@ -171,6 +172,6 @@ public static class SnapshotKit
     // 보이는 글자 모두 (점검: 어떤 글이 화면에 있는지)
     public static IEnumerable<string> Texts(Visual root)
         => root.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible)
-            .Select(t => t.Text ?? string.Concat(t.Inlines?.OfType<Run>().Select(r => r.Text) ?? []))
+            .Select(t => string.IsNullOrEmpty(t.Text) ? string.Concat(t.Inlines?.OfType<Run>().Select(r => r.Text) ?? []) : t.Text)
             .Where(s => !string.IsNullOrEmpty(s));
 }

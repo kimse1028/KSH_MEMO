@@ -100,7 +100,7 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="SideColumn" Width="248" MinWidth="190" MaxWidth="420"/>
+            <ColumnDefinition Width="248" MinWidth="190" MaxWidth="420"/>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
@@ -166,8 +166,8 @@
                                 HorizontalAlignment="Right" ToolTip.Tip="새 Branch (Ctrl+Shift+N)" Click="NewBranch_Click"/>
                     </Grid>
                     <ListBox x:Name="LocalList" Theme="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged"
-                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown">
-                        <ListBox.ContextMenu><ContextMenu Opening="Side_ContextMenuOpening"/></ListBox.ContextMenu>
+                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown" ContextRequested="Side_ContextMenuOpening">
+                        <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
                     </ListBox>
 
                     <!-- PR (원격이 GitHub / Bitbucket / GitLab 일 때만) -->
@@ -181,8 +181,8 @@
                                 HorizontalAlignment="Right" ToolTip.Tip="새로 만들기 (Ctrl+Alt+P)" Click="NewPr_Click"/>
                     </Grid>
                     <ListBox x:Name="PrList" Theme="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged" IsVisible="False"
-                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown">
-                        <ListBox.ContextMenu><ContextMenu Opening="Side_ContextMenuOpening"/></ListBox.ContextMenu>
+                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown" ContextRequested="Side_ContextMenuOpening">
+                        <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
                     </ListBox>
                     <TextBlock x:Name="PrHint" FontSize="11" Margin="26,0,16,0" TextWrapping="Wrap" Cursor="Hand"
                                Foreground="{DynamicResource WaitingBrush}" IsVisible="False" PointerReleased="PrHint_Click"/>
@@ -197,8 +197,8 @@
                                 HorizontalAlignment="Right" ToolTip.Tip="Remote 추가" Click="AddRemote_Click"/>
                     </Grid>
                     <ListBox x:Name="RemoteList" Theme="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged"
-                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown">
-                        <ListBox.ContextMenu><ContextMenu Opening="Side_ContextMenuOpening"/></ListBox.ContextMenu>
+                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown" ContextRequested="Side_ContextMenuOpening">
+                        <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
                     </ListBox>
                     <TextBlock x:Name="NoRemoteText" Text="Remote가 없음. + 로 추가하면 Push할 수 있음" FontSize="11" Margin="26,0,16,0"
                                TextWrapping="Wrap" Foreground="{DynamicResource WaitingBrush}" IsVisible="False"/>
@@ -211,8 +211,8 @@
                         </TextBlock>
                     </Grid>
                     <ListBox x:Name="TagList" Theme="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged"
-                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown">
-                        <ListBox.ContextMenu><ContextMenu Opening="Side_ContextMenuOpening"/></ListBox.ContextMenu>
+                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown" ContextRequested="Side_ContextMenuOpening">
+                        <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
                     </ListBox>
 
                     <!-- 스태시 -->
@@ -225,8 +225,8 @@
                                 HorizontalAlignment="Right" ToolTip.Tip="지금 변경을 Stash에 넣기 (Ctrl+Shift+S)" Click="Stash_Click"/>
                     </Grid>
                     <ListBox x:Name="StashList" Theme="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged"
-                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown">
-                        <ListBox.ContextMenu><ContextMenu Opening="Side_ContextMenuOpening"/></ListBox.ContextMenu>
+                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown" ContextRequested="Side_ContextMenuOpening">
+                        <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
                     </ListBox>
                 </StackPanel>
             </ScrollViewer>

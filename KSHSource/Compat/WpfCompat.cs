@@ -166,13 +166,16 @@ public static class Wpf
             return;
         }
         if (anim.From != null && delay > 0) target.SetValue(prop, from);
-        Tween.Run(host!, target, channel, ms + delay, t =>
+        // AutoReverse 는 WPF 처럼 갔다(Duration) 오기(Duration) = 두 배 시간
+        double run = anim.AutoReverse ? ms * 2 : ms;
+        double total = run + delay;
+        Tween.Run(host!, target, channel, total, Tween.Linear, t =>
         {
-            double total = ms + delay;
-            double local = total <= 0 ? 1 : Math.Clamp((t * total - delay) / Math.Max(1, ms), 0, 1);
-            if (t * total < delay) return;
+            double now = t * total - delay;
+            if (now < 0) return;
+            double local = Math.Clamp(now / Math.Max(1, run), 0, 1);
+            if (anim.AutoReverse) local = local <= 0.5 ? local * 2 : (1 - local) * 2;
             double k = ease?.Ease(local) ?? local;
-            if (anim.AutoReverse) k = k <= 0.5 ? k * 2 : (1 - k) * 2;
             target.SetValue(prop, from + (to - from) * k);
         }, () =>
         {
@@ -215,11 +218,50 @@ public static class Wpf
         public string SelectedTextCompat => box.SelectedText;
     }
 
+    // WPF TextBox.LineCount / GetRectFromCharacterIndex / ExtentHeight (안쪽 TextPresenter 의 글자 배치로)
+    private static Avalonia.Controls.Presenters.TextPresenter? Presenter(TextBox box)
+        => box.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.TextPresenter>().FirstOrDefault();
+
+    extension(TextBox box)
+    {
+        public int LineCount => Presenter(box)?.TextLayout.TextLines.Count ?? -1;
+        public double ExtentHeight => Presenter(box)?.TextLayout.Height ?? box.Bounds.Height;
+    }
+
+    // 글자 위치의 칸 (글상자 기준 좌표). 못 찾으면 빈 Rect
+    public static Rect GetRectFromCharacterIndex(this TextBox box, int index)
+    {
+        if (Presenter(box) is not { } presenter) return default;
+        var r = presenter.TextLayout.HitTestTextPosition(Math.Clamp(index, 0, (box.Text ?? "").Length));
+        return presenter.TranslatePoint(r.Position, box) is { } at ? new Rect(at, r.Size) : default;
+    }
+
     public static void Select(this TextBox box, int start, int length)
     {
         box.SelectionStart = start;
         box.SelectionEnd = start + length;
         box.CaretIndex = start + length;
+    }
+
+    // ---------- 목록 ----------
+    // WPF ItemsControl.ContainerFromElement(list, 누른 요소): 누른 요소가 들어 있는 줄
+    extension(ItemsControl)
+    {
+        public static Control? ContainerFromElement(ItemsControl list, object? element)
+        {
+            for (var v = element as Visual; v != null && v != list; v = v.GetVisualParent())
+                if (v is Control c && list.IndexFromContainer(c) >= 0) return c;
+            return null;
+        }
+    }
+
+    // WPF visual.TransformToAncestor(a).Transform(p)
+    public static PointTransform TransformToAncestor(this Visual v, Visual ancestor) => new(v, ancestor);
+    public static PointTransform TransformToVisual(this Visual v, Visual other) => new(v, other);
+
+    public readonly record struct PointTransform(Visual From, Visual To)
+    {
+        public Point Transform(Point p) => From.TranslatePoint(p, To) ?? throw new InvalidOperationException("서로 이어진 요소가 아님");
     }
 
     // ---------- 글자 ----------
@@ -231,6 +273,7 @@ public static class Wpf
         Run r => r.Text ?? "",
         Span s => string.Concat(s.Inlines.Select(InlineText)),
         LineBreak => "\n",
+        Hyperlink h => h.PlainText,
         _ => "",
     };
 }
@@ -243,6 +286,69 @@ public static class FontWeights
     public static readonly FontWeight SemiBold = FontWeight.SemiBold;
     public static readonly FontWeight Bold = FontWeight.Bold;
     public static readonly FontWeight Light = FontWeight.Light;
+}
+
+// WPF MenuItem.InputGestureText / IsCheckable (글자 -> Avalonia KeyGesture, ToggleType)
+public static class MenuCompat
+{
+    extension(MenuItem mi)
+    {
+        public string InputGestureText
+        {
+            get => mi.InputGesture?.ToString() ?? "";
+            set
+            {
+                if (string.IsNullOrWhiteSpace(value)) { mi.InputGesture = null; return; }
+                var g = value.Replace("Ctrl+", Platform.IsMac ? "Meta+" : "Ctrl+").Replace("Del", "Delete").Replace("Deletete", "Delete")
+                             .Replace("←", "Left").Replace("→", "Right").Replace("↑", "Up").Replace("↓", "Down");
+                try { mi.InputGesture = KeyGesture.Parse(g); }
+                catch { mi.InputGesture = null; }
+            }
+        }
+
+        public bool IsCheckable
+        {
+            get => mi.ToggleType != MenuItemToggleType.None;
+            set => mi.ToggleType = value ? MenuItemToggleType.CheckBox : MenuItemToggleType.None;
+        }
+    }
+}
+
+// WPF Hyperlink (글 속 링크). Avalonia 엔 누를 수 있는 Inline 이 없어서 글 속에 작은 TextBlock 을 넣음
+// (한 덩어리라 링크 가운데서 줄이 안 바뀜. 긴 주소는 그 안에서 줄바꿈)
+public sealed class Hyperlink : InlineUIContainer
+{
+    private readonly TextBlock _text = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 640, Background = Brushes.Transparent };
+
+    public Hyperlink()
+    {
+        Child = _text;
+        BaselineAlignment = BaselineAlignment.TextBottom;
+        _text.Bind(TextBlock.ForegroundProperty, this.GetObservable(ForegroundProperty));
+        _text.Bind(TextBlock.FontSizeProperty, this.GetObservable(FontSizeProperty));
+        _text.PointerReleased += (_, e) =>
+        {
+            if (e.InitialPressMouseButton == MouseButton.Left) Click?.Invoke(this, new RoutedEventArgs());
+        };
+    }
+
+    public Hyperlink(Inline first) : this() => _text.Inlines!.Add(first);
+
+    public InlineCollection Inlines => _text.Inlines!;
+    public new TextDecorationCollection? TextDecorations { get => _text.TextDecorations; set => _text.TextDecorations = value; }
+    public Cursor? Cursor { get => _text.Cursor; set => _text.Cursor = value; }
+    public object? ToolTip { get => Avalonia.Controls.ToolTip.GetTip(_text); set => Avalonia.Controls.ToolTip.SetTip(_text, value); }
+    public string PlainText => _text.PlainText();
+
+    public event EventHandler<PointerEventArgs>? PointerEntered { add => _text.PointerEntered += value; remove => _text.PointerEntered -= value; }
+    public event EventHandler<PointerEventArgs>? PointerExited { add => _text.PointerExited += value; remove => _text.PointerExited -= value; }
+    public event EventHandler<RoutedEventArgs>? Click;
+}
+
+public static class FontStyles
+{
+    public static readonly FontStyle Normal = FontStyle.Normal;
+    public static readonly FontStyle Italic = FontStyle.Italic;
 }
 
 public static class Cursors
@@ -284,10 +390,10 @@ public static class Clipboard
 {
     public static void SetText(string text)
     {
+        LastSetForTest = text;
         var cb = App.MainTopLevel?.Clipboard;
         if (cb == null) return;
         _ = cb.SetTextAsync(text);
-        LastSetForTest = text;
     }
 
     public static string? LastSetForTest { get; private set; }
@@ -313,6 +419,7 @@ public static class ToolTipService
     public static void SetInitialShowDelay(Control c, int ms) => ToolTip.SetShowDelay(c, ms);
     public static void SetShowDuration(Control c, int ms) { }
     public static void SetBetweenShowDelay(Control c, int ms) => ToolTip.SetBetweenShowDelay(c, ms);
+    public static void SetShowOnDisabled(Control c, bool on) => ToolTip.SetShowOnDisabled(c, on);
     public static void SetPlacement(Control c, PlacementMode mode) => ToolTip.SetPlacement(c, mode);
 }
 
@@ -323,6 +430,7 @@ public class PasswordBox : TextBox
 
     public PasswordBox()
     {
+        Text = "";
         PasswordChar = '•';
         RevealPassword = false;
     }
@@ -347,3 +455,4 @@ public class PasswordBox : TextBox
         if (change.Property == TextProperty) _passwordChanged?.Invoke(this, new RoutedEventArgs());
     }
 }
+

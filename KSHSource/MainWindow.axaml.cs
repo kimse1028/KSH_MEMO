@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.IO;
-using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -8,6 +7,8 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Controls.Shapes;
+using Avalonia.Interactivity;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using HinamizawaGit.Core;
 using HinamizawaGit.Services;
@@ -40,18 +41,21 @@ public partial class MainWindow : Window
         AppBadge.ToolTip = $"{AppInfo.Name} {AppInfo.Version}\n{AppInfo.BuildLine}\n{AppInfo.ExePath}"
                            + (App.Git != null ? $"\ngit: {App.Git.GitPath}" : "\ngit 을 찾지 못함");
 
+        // Mac 판: 위치는 화면 픽셀(Position), 크기는 논리 크기. 저장 값도 같은 단위 (Windows WPF 판과 data 파일이 다르니 섞이지 않음)
         var s = AppSettings.Current;
-        if (s.WindowWidth is double w && s.WindowHeight is double h && s.WindowLeft is double l && s.WindowTop is double t && IsOnScreen(l, t))
+        if (s.WindowWidth is double w && s.WindowHeight is double h && s.WindowLeft is double l && s.WindowTop is double t
+            && KshUi.OnSomeScreen(this, new PixelPoint((int)l, (int)t)))
         {
             WindowStartupLocation = WindowStartupLocation.Manual;
-            Left = l; Top = t; Width = Math.Max(MinWidth, w); Height = Math.Max(MinHeight, h);
+            Position = new PixelPoint((int)l, (int)t); Width = Math.Max(MinWidth, w); Height = Math.Max(MinHeight, h);
         }
         else
         {
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            var area = SystemParameters.WorkArea;
-            Width = Math.Min(Width, area.Width - 40);
-            Height = Math.Min(Height, area.Height - 40);
+            var area = KshUi.WorkArea(this);
+            double scale = Math.Max(1, DesktopScaling);
+            Width = Math.Max(MinWidth, Math.Min(Width, area.Width / scale - 40));
+            Height = Math.Max(MinHeight, Math.Min(Height, area.Height / scale - 40));
         }
         if (s.Maximized) WindowState = WindowState.Maximized;
 
@@ -62,31 +66,53 @@ public partial class MainWindow : Window
         HookGitLog();
         App.GitChanged += OnGitChanged;
         App.GitChecked += OnGitChecked;
-        SourceInitialized += (_, _) =>
+        // 원래(WPF): SourceInitialized 에서 RoundCorners() + HookWorkArea() (테두리 없는 창이라 직접). Mac 은 운영체제 창 그대로라 필요 없음
+
+        // WPF 는 XAML 에 적었던 창 이벤트들 (Loaded, Closing, Activated, PreviewKeyDown, DragOver, Drop)
+        Opened += (_, _) =>
         {
-            RoundCorners();
-            HookWorkArea();   // 최대화해도 작업 표시줄을 덮지 않게 (MainWindow.WorkArea.cs)
+            if (_opened) return;   // 숨겼다 다시 보이면 Opened 가 또 옴 -> 처음만
+            _opened = true;
+            RequestAnimationFrame(_ => Dispatcher.UIThread.Post(() => _firstFrame.TrySetResult(), DispatcherPriority.Background));
+            Window_Loaded(this, new RoutedEventArgs());
         };
+        Closing += Window_Closing;
+        Activated += Window_Activated;
+        AddHandler(KeyDownEvent, Window_PreviewKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyUpEvent, (_, e) => Keyboard.Track(e.KeyModifiers), RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(PointerPressedEvent, (_, e) => Keyboard.Track(e.KeyModifiers), RoutingStrategies.Tunnel, handledEventsToo: true);
+        AddHandler(DragDrop.DragOverEvent, Window_DragOver);
+        AddHandler(DragDrop.DropEvent, Window_Drop);
+
+        // 제목 줄: 빈 곳을 끌면 창 이동, 두 번 누르면 확대/되돌리기 (Mac 은 신호등 단추가 운영체제 것)
+        TitleBar.PointerPressed += TitleBar_PointerPressed;
+        TitleBar.DoubleTapped += (_, e) =>
+        {
+            if (e.Source is Visual v && v.FindAncestorOfType<Button>(includeSelf: true) != null) return;
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        };
+        bool macLook = Platform.IsMac;
+        TrafficSpace.IsVisible = macLook;
+        FakeTraffic.IsVisible = macLook && App.SnapshotDir != null;
+        if (!macLook) AppBadge.Margin = new Thickness(14, 0, 10, 0);
     }
 
-    private static bool IsOnScreen(double left, double top)
-    {
-        return left >= SystemParameters.VirtualScreenLeft - 50 && top >= SystemParameters.VirtualScreenTop - 10
-               && left < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 100
-               && top < SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 60;
-    }
-
+    private bool _opened;
     private readonly TaskCompletionSource _firstFrame = new();
 
-    protected override void OnContentRendered(EventArgs e)
+    private void TitleBar_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        base.OnContentRendered(e);
-        _firstFrame.TrySetResult();
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || e.ClickCount > 1) return;
+        if (e.Source is Visual v && (v.FindAncestorOfType<Button>(includeSelf: true) != null || v.FindAncestorOfType<Border>(includeSelf: true) is { Parent: StackPanel sp } && sp == TabStrip))
+            return;
+        BeginMoveDrag(e);
     }
 
-    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    // Finder 메뉴 "저장소 열기…" (⌘O)
+    public void OpenFolderFromMenu() => Welcome.BrowseAndOpen();
+
+    private async void Window_Loaded(object? sender, RoutedEventArgs e)
     {
-        Window_StateChanged(this, EventArgs.Empty);
         _ = App.CheckGitAsync();
         WatchForGit();
         if (App.SnapshotDir is { } dir)
@@ -96,7 +122,7 @@ public partial class MainWindow : Window
         }
 
         // 시작 화면이 먼저 그려진 뒤에 저장소를 엶 (무거운 화면을 만드느라 첫 장면이 늦어지지 않게)
-        await _firstFrame.Task;
+        await Task.WhenAny(_firstFrame.Task, Task.Delay(1500));
         // 무슨 일이 있어도 15초 뒤엔 본문을 보여줌 (네트워크 드라이브가 멈춰도 창이 시작 화면에 갇히지 않게)
         var safety = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         safety.Tick += (_, _) => { safety.Stop(); _ = FinishStartupAsync(); };
@@ -159,7 +185,7 @@ public partial class MainWindow : Window
         => ShowToast($"KSH Source {version} 이 나왔음", KshVoice.Say("source.tip.update"),
                      ToastKind.Info, "업데이트", () => KshUpdate.OpenUpdater("source"), say: KshVoice.SayOrNull("update.title", $"KSH Source {version}"));
 
-    private void Update_Click(object sender, RoutedEventArgs e) => KshUpdate.OpenUpdater("source");
+    private void Update_Click(object? sender, RoutedEventArgs e) => KshUpdate.OpenUpdater("source");
 
     // 시작 화면 -> 본문 (저장소 화면이 살짝 커지며 나타나고 탭 줄도 같이)
     public Task FinishStartupAsync()
@@ -441,17 +467,19 @@ public partial class MainWindow : Window
                 ToolTip = view.Repo.Root + (behind > 0 ? $"\n{view.Status.Upstream} 에 받을 Commit {behind}개" : ""),
             };
             ToolTipService.SetInitialShowDelay(tab, 700);
-            WindowChrome.SetIsHitTestVisibleInChrome(tab, true);
             if (active)
             {
                 tab.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
-                tab.Effect = new DropShadowEffect { BlurRadius = 6, ShadowDepth = 1, Direction = 270, Opacity = ThemeManager.IsDark ? 0.3 : 0.1, Color = Colors.Black };
+                tab.Effect = new DropShadowDirectionEffect { BlurRadius = 6, ShadowDepth = 1, Direction = 270, Opacity = ThemeManager.IsDark ? 0.3 : 0.1, Color = Colors.Black };
             }
             else tab.Background = Brushes.Transparent;
             tab.PointerEntered += (_, _) => { close.Opacity = 1; if (!active) tab.SetResourceReference(Border.BackgroundProperty, "HoverBrush"); };
             tab.PointerExited += (_, _) => { close.Opacity = active ? 1 : 0; if (!active) tab.Background = Brushes.Transparent; };
-            tab.PointerReleased += (_, e) => { if (e.Source is not Button) Activate(view); };
-            tab.MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle) CloseTab(view); };
+            tab.PointerReleased += (_, e) =>
+            {
+                if (e.InitialPressMouseButton == MouseButton.Middle) { CloseTab(view); return; }
+                if (e.InitialPressMouseButton == MouseButton.Left && (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) == null) Activate(view);
+            };
             TabStrip.Children.Add(tab);
         }
         NewTabButton.Foreground = null;
@@ -466,44 +494,37 @@ public partial class MainWindow : Window
         if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Show();
         Activate();
-        Topmost = true;
-        Topmost = false;
         if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path)) _ = OpenRepoAsync(path);
     }
 
-    private void NewTab_Click(object sender, RoutedEventArgs e) => ShowWelcome();
+    private void NewTab_Click(object? sender, RoutedEventArgs e) => ShowWelcome();
 
     // ===================== 창 =====================
 
-    private void Window_StateChanged(object? sender, EventArgs e)
-    {
-        // 원래: 최대화하면 테두리 두께만큼 화면 밖으로 넘침 -> 그만큼 안쪽 여백
-        //   Root.Margin = WindowState == WindowState.Maximized ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
-        // 지금은 WM_GETMINMAXINFO 로 최대화 크기를 작업 영역에 딱 맞춰서 넘치는 곳이 없음
-        Root.Margin = new Thickness(0);
-        UpdateChromeForState();
-        MaximizeButton.Content = WindowState == WindowState.Maximized ? "" : "";
-        MaximizeButton.ToolTip = WindowState == WindowState.Maximized ? "이전 크기로" : "최대화";
-    }
-
-    private void Minimize_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
-
-    private void Maximize_Click(object sender, RoutedEventArgs e)
-        => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-
-    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+    // 원래(WPF): Window_StateChanged 에서 최대화 단추 모양 바꿈 + Minimize/Maximize/Close_Click (직접 그린 단추). Mac 은 신호등 단추가 운영체제 것
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         var s = AppSettings.Current;
         s.Maximized = WindowState == WindowState.Maximized;
-        var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
-        if (!bounds.IsEmpty)
+        // 원래: 최대화면 RestoreBounds (Avalonia 엔 없음 -> 최대화 전 크기는 _normalBounds 로 기억)
+        if (WindowState == WindowState.Normal) _normalBounds = (Position, Width, Height);
+        if (_normalBounds is var (pos, w, h) && w > 0)
         {
-            s.WindowLeft = bounds.Left; s.WindowTop = bounds.Top; s.WindowWidth = bounds.Width; s.WindowHeight = bounds.Height;
+            s.WindowLeft = pos.X; s.WindowTop = pos.Y; s.WindowWidth = w; s.WindowHeight = h;
         }
         SaveTabs();
         foreach (var t in _tabs) t.Dispose();
+    }
+
+    private (PixelPoint Position, double Width, double Height) _normalBounds;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        // 최대화 전 크기·위치 기억 (닫을 때 저장)
+        if (WindowState == WindowState.Normal && IsVisible && (change.Property == WidthProperty || change.Property == HeightProperty || change.Property == WindowStateProperty || change.Property == BoundsProperty))
+            _normalBounds = (Position, Width, Height);
     }
 
     private void Window_Activated(object? sender, EventArgs e)
@@ -568,29 +589,14 @@ public partial class MainWindow : Window
         if (App.TryFindGit()) ShowToast("git 찾음", App.Git!.GitPath, ToastKind.Success, say: KshVoice.SayOrNull("source.git.found"));
     }
 
-    // Windows 11: 창 모서리 둥글게 (테두리 없는 창은 직접 요청해야 함)
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
-
-    private void RoundCorners()
-    {
-        try
-        {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            int round = 2;   // DWMWCP_ROUND
-            DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));
-        }
-        catch
-        {
-            // Windows 10 이하는 그냥 각진 모서리
-        }
-    }
+    // 원래(WPF): Windows 11 둥근 모서리 (DwmSetWindowAttribute). Mac 은 운영체제 창이라 필요 없음
 
     private void OnThemeChanged()
     {
         try
         {
-            Icon = BitmapFrame.Create(ThemeManager.IconUri(ThemeManager.Current), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            using var icon = AssetLoader.Open(ThemeManager.IconUri(ThemeManager.Current));
+            Icon = new WindowIcon(icon);
         }
         catch
         {
@@ -599,26 +605,28 @@ public partial class MainWindow : Window
     }
 
     // 폴더를 창에 끌어다 놓으면 열기
-    private void Window_DragOver(object sender, DragEventArgs e)
+    private void Window_DragOver(object? sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.None;
+        e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Link : DragDropEffects.None;
         e.Handled = true;
     }
 
-    private async void Window_Drop(object sender, DragEventArgs e)
+    private async void Window_Drop(object? sender, DragEventArgs e)
     {
-        if (e.Data.GetData(DataFormats.FileDrop) is not string[] items) return;
+        if (e.DataTransfer.TryGetFiles() is not { } items) return;
         foreach (var item in items)
         {
-            var dir = Directory.Exists(item) ? item : Path.GetDirectoryName(item);
+            if (item.TryGetLocalPath() is not { } local) continue;
+            var dir = Directory.Exists(local) ? local : Path.GetDirectoryName(local);
             if (dir != null) await OpenRepoAsync(dir);
         }
     }
 
     // ===================== 단축키 =====================
 
-    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    private void Window_PreviewKeyDown(object? sender, KeyEventArgs e)
     {
+        Keyboard.Track(e.KeyModifiers);   // Mac 은 ⌘ 를 Ctrl 로 봄 (WpfCompat Keyboard)
         // GitHub 식 글쓰기 칸: 서식 단축키(Ctrl+B, Ctrl+K…)와 목록 이어쓰기를 창 단축키보다 먼저 받음
         // (원래: 창이 먼저 받아서 댓글 칸에서 Ctrl+B 를 누르면 브랜치 바꾸기가 떴음)
         if (MarkdownEditor.FromFocus() is { } editor && editor.HandleKey(e))
@@ -642,8 +650,13 @@ public partial class MainWindow : Window
         if (ctrl && e.Key == Key.T) { ShowWelcome(); e.Handled = true; }
         else if (ctrl && e.Key == Key.O) { Welcome.BrowseAndOpen(); e.Handled = true; }
         else if (ctrl && e.Key == Key.W && _active != null) { CloseTab(_active); e.Handled = true; }
-        else if (ctrl && e.Key == Key.Tab && _tabs.Count > 0)
+        else if (_tabs.Count > 0 && ((ctrl && e.Key == Key.Tab)
+                 // Mac: ⌘Tab 은 앱 바꾸기라 진짜 Control+Tab, 또는 ⌘⇧] / ⌘⇧[ (Safari 와 같음)
+                 || (Platform.IsMac && e.Key == Key.Tab && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+                 || (Platform.IsMac && ctrl && shift && (e.Key == Key.OemCloseBrackets || e.Key == Key.OemOpenBrackets))))
         {
+            if (e.Key == Key.OemCloseBrackets) shift = false;
+            else if (e.Key == Key.OemOpenBrackets) shift = true;
             int i = _active == null ? -1 : _tabs.IndexOf(_active);
             i = shift ? (i <= 0 ? _tabs.Count - 1 : i - 1) : (i + 1) % _tabs.Count;
             Activate(_tabs[i]);
@@ -656,7 +669,7 @@ public partial class MainWindow : Window
 
     // ===================== 기록 =====================
 
-    private void Log_Click(object sender, RoutedEventArgs e) => ToggleLog();
+    private void Log_Click(object? sender, RoutedEventArgs e) => ToggleLog();
 
     public void ToggleLog()
     {
@@ -721,7 +734,7 @@ public partial class MainWindow : Window
         {
             Child = grid, CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 12, 14, 12), Margin = new Thickness(0, 10, 0, 0),
             BorderThickness = new Thickness(1), Opacity = 0, RenderTransform = new TranslateTransform(0, 8),
-            Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 6, Direction = 270, Opacity = ThemeManager.IsDark ? 0.4 : 0.14, Color = Colors.Black },
+            Effect = new DropShadowDirectionEffect { BlurRadius = 24, ShadowDepth = 6, Direction = 270, Opacity = ThemeManager.IsDark ? 0.4 : 0.14, Color = Colors.Black },
         };
         card.Tag = title;
         card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
@@ -775,7 +788,7 @@ public partial class MainWindow : Window
         sheet.Mono(text, 380);
         var copy = new Button { Content = "원문 복사", HorizontalAlignment = HorizontalAlignment.Left };
         copy.Theme = KshUi.Theme("TextButton");
-        copy.Click += (_, _) => { try { Clipboard.SetText(text); copy.Content = "복사함"; } catch { } };
+        copy.Click += (_, _) => { try { Compat.Clipboard.SetText(text); copy.Content = "복사함"; } catch { } };
         sheet.Add(copy, 0);
         _ = ShowSheetAsync(sheet);
     }
@@ -792,7 +805,7 @@ public partial class MainWindow : Window
         var tcs = new TaskCompletionSource<bool>();
         _sheet = sheet;
         bool done = false;
-        SizeChangedEventHandler? fit = null;
+        EventHandler<SizeChangedEventArgs>? fit = null;
 
         void Close(bool result)
         {
@@ -840,7 +853,7 @@ public partial class MainWindow : Window
 
         _sheetConfirm = Confirm;
         _sheetCancel = () => Close(false);
-        var card = sheet.Build(Confirm, () => Close(false), Math.Max(240, ActualHeight - 300));
+        var card = sheet.Build(Confirm, () => Close(false), Math.Max(240, this.ActualHeight - 300));
         if (sheet.Large && card is FrameworkElement big)
         {
             // 큰 창 (v0.7 Pull/Push): 창 크기를 따라 커지고 줄어듦. 창 가장자리와 여백을 두고 너무 넓으면 1080 에서 멈춤
@@ -860,12 +873,12 @@ public partial class MainWindow : Window
         return tcs.Task;
     }
 
-    private void Scrim_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) => _sheetCancel?.Invoke();
+    private void Scrim_MouseLeftButtonDown(object? sender, PointerPressedEventArgs e) => _sheetCancel?.Invoke();
 
     private void FitLarge(FrameworkElement card)
     {
-        card.Width = Math.Clamp(ActualWidth - 120, 600, 1080);
-        card.Height = Math.Clamp(ActualHeight - 72, 420, 880);
+        card.Width = Math.Clamp(this.ActualWidth - 120, 600, 1080);
+        card.Height = Math.Clamp(this.ActualHeight - 72, 420, 880);
     }
 
     // 점검 모드: 지금 떠 있는 시트 (큰 창의 Commit 타임라인을 다룰 때)
@@ -891,7 +904,7 @@ public partial class MainWindow : Window
             var sb = new System.Text.StringBuilder();
             void Walk(DependencyObject d)
             {
-                if (d is TextBlock tb) sb.Append(tb.Text.Length > 0 ? tb.Text : string.Concat(tb.Inlines.OfType<Run>().Select(r => r.Text))).Append('\n');
+                if (d is TextBlock tb) sb.Append(tb.PlainText()).Append('\n');
                 else if (d is TextBox box) sb.Append(box.Text).Append('\n');
                 for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++) Walk(VisualTreeHelper.GetChild(d, i));
             }
@@ -918,7 +931,7 @@ public partial class MainWindow : Window
 
     // ===================== 설정 =====================
 
-    private void Settings_Click(object sender, RoutedEventArgs e) => ShowSettings();
+    private void Settings_Click(object? sender, RoutedEventArgs e) => ShowSettings();
 
     // 설정: [일반] [테마] 탭. 열면 항상 일반부터 (테마는 테마 탭을 눌러서 바꿈)
     public SettingsContent ShowSettings(string? tab = null)

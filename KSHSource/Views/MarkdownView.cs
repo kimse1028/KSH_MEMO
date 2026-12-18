@@ -101,7 +101,7 @@ public static class MarkdownView
                 mark = new TextBlock
                 {
                     Text = list.Ordered ? $"{number}." : (depth % 3) switch { 0 => "\u2022", 1 => "\u25E6", _ => "\u25AA" },
-                    FontSize = 13, LineHeight = 20, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                    FontSize = 13, LineHeight = 20,
                 };
                 mark.SetResourceReference(TextBlock.ForegroundProperty, list.Ordered ? "MutedBrush" : "SecondaryBrush");
             }
@@ -195,7 +195,11 @@ public static class MarkdownView
                     link = new Hyperlink(icon);
                     link.Inlines.Add(new Run(md.Text.Length > 0 ? md.Text : "그림"));
                 }
-                else link = (Hyperlink)Children(new Hyperlink());
+                else
+                {
+                    link = new Hyperlink();
+                    foreach (var c in md.Children ?? Array.Empty<MdInline>()) link.Inlines.Add(Inline(c, size));
+                }
                 if (md.Kind == MdInlineKind.Link && link.Inlines.Count == 0) link.Inlines.Add(new Run(md.Url));
                 link.TextDecorations = null;
                 link.Cursor = Cursors.Hand;

@@ -145,10 +145,10 @@ public sealed class SettingsContent : StackPanel
               + (App.GitVersion != null ? $" · {App.GitVersion}" : "")
               + App.GitState switch { GitHealth.Old => $" · {Core.GitLocator.MinimumVersion} 이상 필요", GitHealth.Broken => " · 실행 안 됨", _ => "" };
 
-        var textButton = (Style)Application.Current.FindResource("TextButton");
-        var get = new Button { Content = "받기", Style = textButton };
+        var textButton = KshUi.Theme("TextButton");   // 원래(WPF): (Style)FindResource("TextButton")
+        var get = new Button { Content = "받기", Theme = textButton };
         get.Click += (_, _) => Ui.OpenUrl(App.GitDownloadUrl);
-        var pick = new Button { Content = "고르기", Style = textButton, Margin = new Thickness(2, 0, 0, 0) };
+        var pick = new Button { Content = "고르기", Theme = textButton, Margin = new Thickness(2, 0, 0, 0) };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         buttons.Children.Add(get);
         buttons.Children.Add(pick);
@@ -160,7 +160,7 @@ public sealed class SettingsContent : StackPanel
             description.Text = Describe();
             get.Visibility = App.Git == null || App.GitState is GitHealth.Old or GitHealth.Broken ? Visibility.Visible : Visibility.Collapsed;
         }
-        pick.Click += (_, _) => { if (App.PickGitExe(Window.GetWindow(this))) Update(); };
+        pick.Click += async (_, _) => { if (await App.PickGitExe(TopLevel.GetTopLevel(this))) Update(); };
         App.GitChanged += Update;
         App.GitChecked += Update;
         KshVoice.Changed += Update;   // v3.3.1: git 을 못 찾았을 때 글도 말투라서 같이 바꿈
@@ -193,7 +193,7 @@ public sealed class SettingsContent : StackPanel
     {
         var rb = new RadioButton { Content = new TextBlock { Text = text, HorizontalAlignment = HorizontalAlignment.Center }, GroupName = "settings-tab", MinWidth = 84 };
         rb.Theme = KshUi.Theme("Segment");
-        rb.Checked += (_, _) => show();
+        rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) show(); };
         return rb;
     }
 
@@ -210,7 +210,7 @@ public sealed class SettingsContent : StackPanel
                 IsChecked = EqualityComparer<T>.Default.Equals(value, current), IsEnabled = enabled?.Invoke(value) ?? true,
             };
             rb.Theme = KshUi.Theme("Segment");
-            rb.Checked += (_, _) => pick(value);
+            rb.IsCheckedChanged += (_, _) => { if (rb.IsChecked == true) pick(value); };
             panel.Children.Add(rb);
         }
         var frame = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = panel, VerticalAlignment = VerticalAlignment.Center };
@@ -301,7 +301,7 @@ public sealed class SettingsContent : StackPanel
             Source = ThemeManager.Image(theme, "profile-144.png"), Width = 56, Height = 56,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
-        RenderOptions.SetBitmapScalingMode(face, BitmapScalingMode.HighQuality);
+        RenderOptions.SetBitmapInterpolationMode(face, BitmapInterpolationMode.HighQuality);
         var mark = new TextBlock { Text = "", FontSize = 9, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         mark.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
         mark.SetResourceReference(TextBlock.ForegroundProperty, "OnAccentBrush");

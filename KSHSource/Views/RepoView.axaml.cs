@@ -21,6 +21,7 @@ public sealed class SideItem
     public string Tip { get; init; } = "";
     public bool IsHead { get; init; }
     public bool IsBranch => Kind == SideKind.Local;
+    public bool ShowRing => IsBranch && !IsHead;   // Mac 판: WPF DataTrigger(IsBranch) 대신
     public bool Dim { get; init; }
     public GitRef? Ref { get; init; }
     public StashInfo? Stash { get; init; }
@@ -53,7 +54,7 @@ public partial class RepoView : UserControl, IDisposable
         Repo = repo;
         InitializeComponent();
         Focusable = true;
-        FocusVisualStyle = null;
+        FocusAdorner = null;
         Changes.Attach(this);
         History.Attach(this);
         Review.Attach(this);
@@ -73,8 +74,9 @@ public partial class RepoView : UserControl, IDisposable
             if (!IsVisible || _busy > 0 || DateTime.UtcNow < _quietUntil) { _missed = true; return; }
             _ = RefreshAsync(full: false);
         };
-        IsVisibleChanged += (_, _) =>
+        PropertyChanged += (_, e) =>
         {
+            if (e.Property != IsVisibleProperty) return;   // 원래(WPF): IsVisibleChanged
             if (IsVisible && _missed) { _missed = false; _ = RefreshAsync(full: false); }
         };
         StartWatching();
@@ -120,7 +122,7 @@ public partial class RepoView : UserControl, IDisposable
                 {
                     _lastRefreshError = msg;
                     if (!Directory.Exists(Repo.Root)) Main.ShowError("저장소 폴더가 없음", Repo.Root, say: KshVoice.SayOrNull("source.folder.missing"));
-                    else Main.ShowError("저장소를 읽지 못함", msg, ex.ToString(), KshVoice.SayOrNull("source.couldnt", "저장소를 읽지"));
+                    else { if (App.SnapshotDir != null) Console.Error.WriteLine("REFRESH-ERR " + ex); Main.ShowError("저장소를 읽지 못함", msg, ex.ToString(), KshVoice.SayOrNull("source.couldnt", "저장소를 읽지")); }
                 }
             }
         }
@@ -294,7 +296,7 @@ public partial class RepoView : UserControl, IDisposable
             ProgressFill.RenderTransform = move;
             move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-ProgressFill.Width, total, TimeSpan.FromSeconds(1.3))
             {
-                RepeatBehavior = RepeatBehavior.Forever,
+                Forever = true,
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
             });
         }
@@ -360,7 +362,7 @@ public partial class RepoView : UserControl, IDisposable
         Button Add(string text, string style, Func<Task> act)
         {
             var b = new Button { Content = text, Margin = new Thickness(8, 0, 0, 0), Height = 28, Padding = new Thickness(12, 0, 12, 0) };
-            b.SetResourceReference(StyleProperty, style);
+            b.Theme = KshUi.Theme(style);
             b.Click += async (_, _) => await act();
             BannerButtons.Children.Add(b);
             return b;
@@ -569,7 +571,7 @@ public partial class RepoView : UserControl, IDisposable
         }
     }
 
-    private void SectionHeader_Click(object sender, MouseButtonEventArgs e)
+    private void SectionHeader_Click(object? sender, PointerReleasedEventArgs e)
     {
         var key = (string)((FrameworkElement)sender).Tag;
         if (!_collapsed.Add(key)) _collapsed.Remove(key);
@@ -581,7 +583,7 @@ public partial class RepoView : UserControl, IDisposable
 
     private IEnumerable<ListBox> SideLists => new[] { LocalList, PrList, RemoteList, TagList, StashList };
 
-    private async void Side_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void Side_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_fillingSide || e.AddedItems.Count == 0 || e.AddedItems[0] is not SideItem item) return;
         _fillingSide = true;
@@ -618,13 +620,13 @@ public partial class RepoView : UserControl, IDisposable
         }
     }
 
-    private async void Side_DoubleClick(object sender, MouseButtonEventArgs e)
+    private async void Side_DoubleClick(object? sender, TappedEventArgs e)
     {
         if (e.Source is DependencyObject d && ItemsControl.ContainerFromElement((ListBox)sender, d) is ListBoxItem { DataContext: SideItem item })
             await OpenItemAsync(item);
     }
 
-    private async void Side_KeyDown(object sender, KeyEventArgs e)
+    private async void Side_KeyDown(object? sender, KeyEventArgs e)
     {
         if (((ListBox)sender).SelectedItem is not SideItem item) return;
         if (e.Key == Key.Enter)
@@ -657,7 +659,7 @@ public partial class RepoView : UserControl, IDisposable
         return Task.CompletedTask;
     }
 
-    private void Side_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    private void Side_ContextMenuOpening(object? sender, ContextRequestedEventArgs e)
     {
         var list = (ListBox)sender;
         var menu = list.ContextMenu!;
@@ -767,19 +769,19 @@ public partial class RepoView : UserControl, IDisposable
         try { Clipboard.SetText(text); } catch { }
     }
 
-    private void RepoName_Click(object sender, MouseButtonEventArgs e) => Ui.OpenFolder(Repo.Root);
+    private void RepoName_Click(object? sender, PointerReleasedEventArgs e) => Ui.OpenFolder(Repo.Root);
 
-    private void BranchCard_Click(object sender, MouseButtonEventArgs e) => _ = SwitchBranchAsync();
+    private void BranchCard_Click(object? sender, PointerReleasedEventArgs e) => _ = SwitchBranchAsync();
 
-    private void BranchButton_Click(object sender, RoutedEventArgs e) => _ = SwitchBranchAsync();
+    private void BranchButton_Click(object? sender, RoutedEventArgs e) => _ = SwitchBranchAsync();
 
-    private void NewBranch_Click(object sender, RoutedEventArgs e) => _ = NewBranchAsync(null, null);
+    private void NewBranch_Click(object? sender, RoutedEventArgs e) => _ = NewBranchAsync(null, null);
 
-    private void AddRemote_Click(object sender, RoutedEventArgs e) => _ = AddRemoteAsync();
+    private void AddRemote_Click(object? sender, RoutedEventArgs e) => _ = AddRemoteAsync();
 
     // ===================== 보기 전환 =====================
 
-    private void ViewTab_Checked(object sender, RoutedEventArgs e)
+    private void ViewTab_Checked(object? sender, RoutedEventArgs e)
     {
         if (Changes == null || History == null || Review == null) return;
         Changes.Visibility = ChangesTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -811,7 +813,7 @@ public partial class RepoView : UserControl, IDisposable
         if (Merge.IsOpen) return Merge.HandleKey(e);   // 충돌 풀기 화면이 떠 있으면 그 화면 키만
         var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var key = e.Key;
         if (ctrl && !shift && (key == Key.D1 || key == Key.NumPad1)) { ShowChanges(); return true; }
         if (ctrl && !shift && (key == Key.D2 || key == Key.NumPad2)) { ShowHistory(); return true; }
         if (ctrl && !shift && (key == Key.D3 || key == Key.NumPad3) && CanReview) { ShowReview(); return true; }
@@ -847,11 +849,11 @@ public partial class RepoView : UserControl, IDisposable
 
     // ===================== 원격: 페치 / 풀 / 푸시 =====================
 
-    private void Fetch_Click(object sender, RoutedEventArgs e) => _ = FetchAsync(null);
+    private void Fetch_Click(object? sender, RoutedEventArgs e) => _ = FetchAsync(null);
 
-    private void Pull_Click(object sender, RoutedEventArgs e) => _ = PullAsync();
+    private void Pull_Click(object? sender, RoutedEventArgs e) => _ = PullAsync();
 
-    private void Push_Click(object sender, RoutedEventArgs e) => _ = PushAsync();
+    private void Push_Click(object? sender, RoutedEventArgs e) => _ = PushAsync();
 
     public async Task FetchAsync(string? remote)
     {
@@ -954,7 +956,7 @@ public partial class RepoView : UserControl, IDisposable
         var sheet = new Sheet("Branch 바꾸기") { PrimaryText = "바꾸기", Width = 480 };
         var search = sheet.Field("", "", "Branch 찾기");
         var list = new ListBox { Height = 260, BorderThickness = new Thickness(0), Background = Brushes.Transparent };
-        list.SetResourceReference(ItemsControl.ItemContainerStyleProperty, "RoundRow");
+        list.ItemContainerTheme = KshUi.Theme("RoundRow");
         ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
 
         var localNames = Refs.Where(r => r.Kind == RefKind.LocalBranch).Select(r => r.Name).ToHashSet();
@@ -992,11 +994,11 @@ public partial class RepoView : UserControl, IDisposable
         }
         Filter();
         search.TextChanged += (_, _) => Filter();
-        search.PreviewKeyDown += (_, e) =>
+        search.AddHandler(KeyDownEvent, (object? _, KeyEventArgs e) =>
         {
             if (e.Key == Key.Down && list.SelectedIndex < list.Items.Count - 1) { list.SelectedIndex++; list.ScrollIntoView(list.SelectedItem); e.Handled = true; }
             else if (e.Key == Key.Up && list.SelectedIndex > 0) { list.SelectedIndex--; list.ScrollIntoView(list.SelectedItem); e.Handled = true; }
-        };
+        }, RoutingStrategies.Tunnel);
         sheet.Add(list, 6);
 
         var newButton = new Button { Content = "새 Branch 만들기…", HorizontalAlignment = HorizontalAlignment.Left };
@@ -1012,7 +1014,7 @@ public partial class RepoView : UserControl, IDisposable
             return Task.FromResult<string?>(picked == null ? KshVoice.Say("source.err.noBranch") : null);   // 원래: "고를 Branch가 없음"
         };
         bool doubleClicked = false;
-        list.MouseDoubleClick += (_, _) =>
+        list.DoubleTapped += (_, _) =>
         {
             picked = (list.SelectedItem as FrameworkElement)?.Tag as GitRef;
             if (picked != null) { doubleClicked = true; Main.CancelSheetForTest(); }
@@ -1301,7 +1303,7 @@ public partial class RepoView : UserControl, IDisposable
 
     // ===================== 스태시 =====================
 
-    private void Stash_Click(object sender, RoutedEventArgs e) => _ = StashAsync();
+    private void Stash_Click(object? sender, RoutedEventArgs e) => _ = StashAsync();
 
     public async Task StashAsync()
     {
@@ -1401,7 +1403,7 @@ public partial class RepoView : UserControl, IDisposable
 
     // ===================== 더 보기 메뉴 =====================
 
-    private void More_Click(object sender, RoutedEventArgs e)
+    private void More_Click(object? sender, RoutedEventArgs e)
     {
         var menu = MoreButton.ContextMenu!;
         menu.Items.Clear();
@@ -1431,9 +1433,8 @@ public partial class RepoView : UserControl, IDisposable
         Item("새로 읽기 (F5)", () => _ = RefreshAsync(full: true));
         Item("경로 복사", () => Copy(Repo.Root));
         Item("탭 닫기", () => Main.CloseTab(this));
-        menu.PlacementTarget = MoreButton;
-        menu.Placement = Avalonia.Controls.Primitives.PlacementMode.Bottom;
-        menu.IsOpen = true;
+        menu.Placement = PlacementMode.Bottom;
+        menu.Open(MoreButton);
     }
 
     // ===================== 파일 감시 =====================
@@ -1465,7 +1466,7 @@ public partial class RepoView : UserControl, IDisposable
         }
     }
 
-    private void OnFileEvent(object sender, FileSystemEventArgs e)
+    private void OnFileEvent(object? sender, FileSystemEventArgs e)
     {
         var rel = e.FullPath.Length > Repo.Root.Length ? e.FullPath[(Repo.Root.Length + 1)..].Replace('\\', '/') : "";
         if (rel == ".git" || rel.StartsWith(".git/"))

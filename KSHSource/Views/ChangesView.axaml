@@ -51,7 +51,7 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="LeftColumn" Width="360" MinWidth="260" MaxWidth="640"/>
+            <ColumnDefinition Width="360" MinWidth="260" MaxWidth="640"/>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*" MinWidth="300"/>
         </Grid.ColumnDefinitions>
@@ -75,8 +75,8 @@
                 </TextBlock>
             </Grid>
             <ListBox x:Name="ConflictList" Grid.Row="1" Classes="fileList" MaxHeight="180" IsVisible="False"
-                     SelectionChanged="List_SelectionChanged" DoubleTapped="List_MouseDoubleClick" KeyDown="List_KeyDown">
-                <ListBox.ContextMenu><ContextMenu Opening="List_ContextMenuOpening"/></ListBox.ContextMenu>
+                     SelectionChanged="List_SelectionChanged" DoubleTapped="List_MouseDoubleClick" KeyDown="List_KeyDown" ContextRequested="List_ContextMenuOpening">
+                <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
             </ListBox>
 
             <Grid Grid.Row="2" Classes="listHeader">
@@ -89,8 +89,8 @@
             </Grid>
             <Grid Grid.Row="3">
                 <ListBox x:Name="StagedList" Classes="fileList" SelectionChanged="List_SelectionChanged"
-                         DoubleTapped="List_MouseDoubleClick" KeyDown="List_KeyDown">
-                    <ListBox.ContextMenu><ContextMenu Opening="List_ContextMenuOpening"/></ListBox.ContextMenu>
+                         DoubleTapped="List_MouseDoubleClick" KeyDown="List_KeyDown" ContextRequested="List_ContextMenuOpening">
+                    <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
                 </ListBox>
                 <TextBlock x:Name="StagedEmpty" Text="Commit할 파일을 아래에서 올리기 (+)" FontSize="12" Margin="18,4,16,0"
                            Foreground="{DynamicResource WaitingBrush}" IsHitTestVisible="False" TextWrapping="Wrap"/>
@@ -107,8 +107,8 @@
             </Grid>
             <Grid Grid.Row="5">
                 <ListBox x:Name="UnstagedList" Classes="fileList" SelectionChanged="List_SelectionChanged"
-                         DoubleTapped="List_MouseDoubleClick" KeyDown="List_KeyDown">
-                    <ListBox.ContextMenu><ContextMenu Opening="List_ContextMenuOpening"/></ListBox.ContextMenu>
+                         DoubleTapped="List_MouseDoubleClick" KeyDown="List_KeyDown" ContextRequested="List_ContextMenuOpening">
+                    <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
                 </ListBox>
                 <StackPanel x:Name="CleanState" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"
                             IsVisible="False">
@@ -126,13 +126,13 @@
             <Border Grid.Row="6" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}" Padding="14,12,14,14">
                 <StackPanel>
                     <Grid>
-                        <TextBox x:Name="SummaryBox" Theme="{StaticResource Field}" PlaceholderText="Commit 메시지" Padding="10,7,40,7"
+                        <TextBox Text="" x:Name="SummaryBox" Theme="{StaticResource Field}" PlaceholderText="Commit 메시지" Padding="10,7,40,7"
                                  TextChanged="Message_TextChanged"/>
                         <TextBlock x:Name="SummaryCount" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
                                    FontSize="11" Foreground="{DynamicResource WaitingBrush}" IsHitTestVisible="False"/>
                     </Grid>
                     <!-- 원래: MinHeight="64" MaxHeight="160" (글이 늘면 160 까지만 커짐) -> 처음 120, 위 경계를 끌어서 키움 (기억) -->
-                    <TextBox x:Name="DescriptionBox" Theme="{StaticResource Field}" PlaceholderText="자세한 설명 (선택)" Margin="0,8,0,0"
+                    <TextBox Text="" x:Name="DescriptionBox" Theme="{StaticResource Field}" PlaceholderText="자세한 설명 (선택)" Margin="0,8,0,0"
                              AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" Height="120"
                              VerticalContentAlignment="Top"/>
                     <WrapPanel Margin="0,10,0,0">

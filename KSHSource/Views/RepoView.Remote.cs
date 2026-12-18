@@ -193,7 +193,7 @@ public partial class RepoView
         }
     }
 
-    private void PrHint_Click(object sender, MouseButtonEventArgs e)
+    private void PrHint_Click(object? sender, PointerReleasedEventArgs e)
     {
         var host = _host;
         if (host == null) return;
@@ -202,9 +202,9 @@ public partial class RepoView
         else if (_prState == PrState.Error) _ = LoadPullRequestsAsync(force: true);
     }
 
-    private void NewPr_Click(object sender, RoutedEventArgs e) => _ = CreatePullRequestAsync();
+    private void NewPr_Click(object? sender, RoutedEventArgs e) => _ = CreatePullRequestAsync();
 
-    private void Pr_Click(object sender, RoutedEventArgs e) => _ = CreatePullRequestAsync();
+    private void Pr_Click(object? sender, RoutedEventArgs e) => _ = CreatePullRequestAsync();
 
     private void OpenPullRequest(PullRequestInfo pr)
     {
@@ -403,7 +403,7 @@ public partial class RepoView
         var targetName = new TextBlock { Text = target, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         targetName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
         var targetChip = Chip(targetName, "받는 Branch", chevron: true);
-        var menu = new ContextMenu { PlacementTarget = targetChip, Placement = Avalonia.Controls.Primitives.PlacementMode.Bottom };
+        var menu = new ContextMenu { Placement = PlacementMode.Bottom };
         targetChip.ContextMenu = menu;
         var sourceName = new TextBlock { Text = branch, FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
         sourceName.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
@@ -509,7 +509,7 @@ public partial class RepoView
                 mi.Click += async (_, _) => await ChangeTargetAsync(chosen);
                 menu.Items.Add(mi);
             }
-            menu.IsOpen = true;
+            menu.Open(targetChip);
         };
 
         // 푸시가 필요하면 먼저 (추적 연결도 같이)
@@ -893,9 +893,9 @@ public partial class RepoView
         segBox.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
         var note = new TextBlock { Text = rebase ? rebaseText : mergeText, FontSize = 11.5, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         note.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
-        note.SetBinding(FrameworkElement.ToolTipProperty, new Avalonia.Data.Binding(nameof(TextBlock.Text)) { Source = note });
-        merge.Checked += (_, _) => { note.Text = mergeText; sheet.SetPrimaryText("Pull · Merge"); };
-        re.Checked += (_, _) => { note.Text = rebaseText; sheet.SetPrimaryText("Pull · Rebase"); };
+        note.Bind(ToolTip.TipProperty, note.GetObservable(TextBlock.TextProperty));
+        merge.IsCheckedChanged += (_, _) => { if (merge.IsChecked == true) { note.Text = mergeText; sheet.SetPrimaryText("Pull · Merge"); } };
+        re.IsCheckedChanged += (_, _) => { if (re.IsChecked == true) { note.Text = rebaseText; sheet.SetPrimaryText("Pull · Rebase"); } };
         var bar = new Grid();
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition());

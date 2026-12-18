@@ -18,6 +18,12 @@ public sealed class FileRow
     public string ToggleGlyph => Change.Kind == ChangeKind.Conflicted ? "" : Change.Staged ? "" : "";
     public string ToggleTip => Change.Kind == ChangeKind.Conflicted ? "해결됨으로 표시" : Change.Staged ? "내리기 (Stage에서 빼기)" : "올리기 (Stage에 넣기)";
     public string Key => (Change.Staged ? "S:" : Change.Kind == ChangeKind.Conflicted ? "C:" : "U:") + Change.Path;
+    // Mac 판(Avalonia): WPF DataTrigger(Letter = M/A/?/D/R/!) 대신 글자 색 class 를 켜는 값
+    public bool IsModified => Letter == "M";
+    public bool IsAdded => Letter is "A" or "?";
+    public bool IsDeleted => Letter == "D";
+    public bool IsRenamed => Letter == "R";
+    public bool IsConflict => Letter == "!";
 }
 
 public partial class ChangesView : UserControl
@@ -157,7 +163,7 @@ public partial class ChangesView : UserControl
         }
     }
 
-    private async void List_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void List_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_updating) return;
         var list = (ListBox)sender;
@@ -186,12 +192,12 @@ public partial class ChangesView : UserControl
         return new List<FileRow> { row };
     }
 
-    private async void Toggle_Click(object sender, RoutedEventArgs e)
+    private async void Toggle_Click(object? sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is FileRow row) await ToggleAsync(RowsFor(row));
     }
 
-    private async void List_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private async void List_MouseDoubleClick(object? sender, TappedEventArgs e)
     {
         if (e.Source is DependencyObject d && ItemsControl.ContainerFromElement((ListBox)sender, d) is ListBoxItem { DataContext: FileRow row })
         {
@@ -201,7 +207,7 @@ public partial class ChangesView : UserControl
         }
     }
 
-    private async void List_KeyDown(object sender, KeyEventArgs e)
+    private async void List_KeyDown(object? sender, KeyEventArgs e)
     {
         var rows = ((ListBox)sender).SelectedItems.OfType<FileRow>().ToList();
         if (rows.Count == 0) return;
@@ -238,11 +244,11 @@ public partial class ChangesView : UserControl
             await _owner.RunAsync("올리기", () => Repo.StageAsync(rows.Select(r => r.Change.Path)), full: false);
     }
 
-    private async void StageAll_Click(object sender, RoutedEventArgs e) => await StageAllAsync();
+    private async void StageAll_Click(object? sender, RoutedEventArgs e) => await StageAllAsync();
 
     public Task StageAllAsync() => _owner.RunAsync("모두 올리기", () => Repo.StageAllAsync(), full: false);
 
-    private async void UnstageAll_Click(object sender, RoutedEventArgs e)
+    private async void UnstageAll_Click(object? sender, RoutedEventArgs e)
         => await _owner.RunAsync("모두 내리기", () => Repo.UnstageAllAsync(Status.IsUnborn), full: false);
 
     public async Task DiscardAsync(List<FileChange> files)
@@ -337,7 +343,7 @@ public partial class ChangesView : UserControl
 
     // ===================== 오른쪽 클릭 메뉴 =====================
 
-    private void List_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    private void List_ContextMenuOpening(object? sender, ContextRequestedEventArgs e)
     {
         var list = (ListBox)sender;
         var menu = list.ContextMenu!;
@@ -660,7 +666,7 @@ public partial class ChangesView : UserControl
         return body.Trim().Length > 0 ? summary + "\n\n" + body : summary;
     }
 
-    private void Message_TextChanged(object sender, TextChangedEventArgs e)
+    private void Message_TextChanged(object? sender, TextChangedEventArgs e)
     {
         int n = SummaryBox.Text.Length;
         SummaryCount.Text = n > 0 ? n.ToString() : "";
@@ -669,7 +675,7 @@ public partial class ChangesView : UserControl
         UpdateCommitButton();
     }
 
-    private void CommitBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    private void CommitBox_PreviewKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control)
         {
@@ -698,16 +704,16 @@ public partial class ChangesView : UserControl
         DescriptionBox.Height = Math.Clamp(_descriptionWanted, 64, LeftPane.ActualHeight > 0 ? max : 640);
     }
 
-    private void CommitGrip_DragDelta(object sender, Avalonia.Controls.Primitives.DragDeltaEventArgs e)
+    private void CommitGrip_DragDelta(object? sender, VectorEventArgs e)
     {
-        _descriptionWanted = DescriptionBox.ActualHeight - e.VerticalChange;   // 위로 끌면 커짐
+        _descriptionWanted = DescriptionBox.ActualHeight - e.Vector.Y;   // 위로 끌면 커짐
         FitDescription();
         _descriptionWanted = DescriptionBox.Height;
     }
 
-    private void CommitGrip_DragCompleted(object sender, Avalonia.Controls.Primitives.DragCompletedEventArgs e) => SaveDescriptionHeight();
+    private void CommitGrip_DragCompleted(object? sender, VectorEventArgs e) => SaveDescriptionHeight();
 
-    private void CommitGrip_DoubleClick(object sender, MouseButtonEventArgs e)
+    private void CommitGrip_DoubleClick(object? sender, TappedEventArgs e)
     {
         _descriptionWanted = DescriptionDefault;
         FitDescription();
@@ -723,7 +729,7 @@ public partial class ChangesView : UserControl
     public double DescriptionHeightForTest => DescriptionBox.ActualHeight;
     public TextBox DescriptionBoxForTest => DescriptionBox;
 
-    private async void Amend_Click(object sender, RoutedEventArgs e)
+    private async void Amend_Click(object? sender, RoutedEventArgs e)
     {
         if (AmendCheck.IsChecked == true)
         {
@@ -747,7 +753,7 @@ public partial class ChangesView : UserControl
         UpdateCommitButton();
     }
 
-    private void PushCheck_Click(object sender, RoutedEventArgs e)
+    private void PushCheck_Click(object? sender, RoutedEventArgs e)
     {
         AppSettings.Current.PushAfterCommit = PushCheck.IsChecked == true;
         AppSettings.Save();
@@ -775,7 +781,7 @@ public partial class ChangesView : UserControl
         CommitButton.ToolTip = can ? "Ctrl+Enter" : SummaryBox.Text.Trim().Length == 0 ? "Commit 메시지를 먼저 써야 함" : null;
     }
 
-    private async void Commit_Click(object sender, RoutedEventArgs e) => await CommitAsync();
+    private async void Commit_Click(object? sender, RoutedEventArgs e) => await CommitAsync();
 
     public async Task<bool> CommitAsync()
     {

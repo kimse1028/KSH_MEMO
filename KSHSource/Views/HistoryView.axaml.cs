@@ -17,6 +17,10 @@ public sealed class RefChip
     // 원격과 같은 커밋을 가리키는 내 브랜치: 원격 꼬리표를 따로 안 달고 구름 표시로 합침
     public bool Synced { get; init; }
     public string Glyph => Synced ? "\uE753" : Kind == RefChipKind.Tag ? "\uE8EC" : Kind == RefChipKind.Remote ? "\uE774" : "";
+    // Mac 판: WPF DataTrigger(Kind = Head/Local/Tag) 대신 class
+    public bool IsHeadKind => Kind == RefChipKind.Head;
+    public bool IsLocalKind => Kind == RefChipKind.Local;
+    public bool IsTagKind => Kind == RefChipKind.Tag;
 }
 
 public sealed class CommitRow
@@ -48,7 +52,14 @@ public partial class HistoryView : UserControl
     public HistoryView()
     {
         InitializeComponent();
-        ThemeManager.Changed += () => Commits.Items.Refresh();   // 그래프 색 다시 그리기
+        // 그래프 색 다시 그리기 (원래(WPF): Commits.Items.Refresh())
+        ThemeManager.Changed += () =>
+        {
+            foreach (var row in Commits.GetRealizedContainers())
+                foreach (var cell in row.GetVisualDescendants().OfType<GraphCell>()) cell.InvalidateVisual();
+        };
+        // 원래(WPF): XAML ScrollViewer.ScrollChanged="Commits_ScrollChanged"
+        Commits.AddHandler(ScrollViewer.ScrollChangedEvent, Commits_ScrollChanged);
         DetailEmpty.Text = KshVoice.Say("source.hint.commitPick");   // v3.3.1. 원래: XAML 의 "Commit을 고르면 내용이 보임"
     }
 
@@ -155,9 +166,9 @@ public partial class HistoryView : UserControl
         return new GridLength(GraphCell.LeftPad + maxWidth * GraphCell.LaneWidth + 6);
     }
 
-    private void Search_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter((Commits.SelectedItem as CommitRow)?.Commit.Sha);
+    private void Search_TextChanged(object? sender, TextChangedEventArgs e) => ApplyFilter((Commits.SelectedItem as CommitRow)?.Commit.Sha);
 
-    private void Search_PreviewKeyDown(object sender, KeyEventArgs e)
+    private void Search_PreviewKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
         {
@@ -168,7 +179,7 @@ public partial class HistoryView : UserControl
         else if (e.Key == Key.Down || e.Key == Key.Enter)
         {
             if (Commits.Items.Count > 0 && Commits.SelectedIndex < 0) Commits.SelectedIndex = 0;
-            (Commits.ItemContainerGenerator.ContainerFromIndex(Math.Max(0, Commits.SelectedIndex)) as ListBoxItem)?.Focus();
+            (Commits.ContainerFromIndex(Math.Max(0, Commits.SelectedIndex)) as ListBoxItem)?.Focus();
             e.Handled = true;
         }
     }
@@ -179,10 +190,10 @@ public partial class HistoryView : UserControl
         SearchBox.SelectAll();
     }
 
-    private async void Commits_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    private async void Commits_ScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
-        if (_loadingMore || SearchBox.Text.Length > 0) return;
-        if (e.VerticalOffset + e.ViewportHeight >= e.ExtentHeight - 20 && _owner.CanLoadMore)
+        if (_loadingMore || (SearchBox.Text ?? "").Length > 0 || e.Source is not ScrollViewer sv) return;
+        if (sv.Offset.Y + sv.Viewport.Height >= sv.Extent.Height - 20 && _owner.CanLoadMore)
         {
             _loadingMore = true;
             await _owner.LoadMoreAsync();
@@ -204,7 +215,7 @@ public partial class HistoryView : UserControl
 
     // ===================== 아래 내용 =====================
 
-    private async void Commits_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void Commits_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (Commits.SelectedItem is not CommitRow row) return;
         if (row.IsWorking)
@@ -216,7 +227,7 @@ public partial class HistoryView : UserControl
         await ShowCommitAsync(row.Commit.Sha);
     }
 
-    private void Commits_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private void Commits_MouseDoubleClick(object? sender, TappedEventArgs e)
     {
         if (Commits.SelectedItem is CommitRow { IsWorking: true }) _owner.ShowChanges();
     }
@@ -290,7 +301,7 @@ public partial class HistoryView : UserControl
         else Diff.Clear(KshVoice.Say("source.hint.noChanges"));   // 원래: "바뀐 파일이 없음"
     }
 
-    private async void Files_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void Files_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (Files.SelectedItem is not FileRow row) return;
         var sha = _detailSha;
@@ -309,7 +320,7 @@ public partial class HistoryView : UserControl
         }
     }
 
-    private void Files_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    private void Files_ContextMenuOpening(object? sender, ContextRequestedEventArgs e)
     {
         var menu = Files.ContextMenu!;
         menu.Items.Clear();
@@ -328,7 +339,7 @@ public partial class HistoryView : UserControl
 
     // ===================== 오른쪽 클릭 =====================
 
-    private void Commits_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    private void Commits_ContextMenuOpening(object? sender, ContextRequestedEventArgs e)
     {
         var menu = Commits.ContextMenu!;
         menu.Items.Clear();

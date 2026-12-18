@@ -98,18 +98,27 @@ public partial class WelcomeView : UserControl
 
     // ---------- 열기 ----------
 
-    private void Open_Click(object sender, RoutedEventArgs e) => BrowseAndOpen();
+    private void Open_Click(object? sender, RoutedEventArgs e) => BrowseAndOpen();
 
-    public void BrowseAndOpen()
+    public async void BrowseAndOpen()
     {
         if (App.Git == null) return;
-        var dialog = new OpenFolderDialog { Title = "열 저장소 폴더 고르기" };
-        if (dialog.ShowDialog(Window.GetWindow(this)) == true) OpenRequested?.Invoke(dialog.FolderName);
+        if (await PickFolderAsync("열 저장소 폴더 고르기") is { } folder) OpenRequested?.Invoke(folder);
+    }
+
+    // 원래(WPF): OpenFolderDialog.ShowDialog. Mac 은 Finder 폴더 고르기 (StorageProvider)
+    private async Task<string?> PickFolderAsync(string title, string? start = null)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } top) return null;
+        var options = new FolderPickerOpenOptions { Title = title, AllowMultiple = false };
+        if (start != null && Directory.Exists(start)) options.SuggestedStartLocation = await top.StorageProvider.TryGetFolderFromPathAsync(start);
+        var picked = await top.StorageProvider.OpenFolderPickerAsync(options);
+        return picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
     }
 
     // ---------- 클론 ----------
 
-    private void Clone_Click(object sender, RoutedEventArgs e) => _ = CloneAsync();
+    private void Clone_Click(object? sender, RoutedEventArgs e) => _ = CloneAsync();
 
     public async Task CloneAsync()
     {
@@ -118,26 +127,28 @@ public partial class WelcomeView : UserControl
         string? clip = null;
         try
         {
-            var c = Clipboard.ContainsText() ? Clipboard.GetText().Trim() : "";
+            var c = (await Clipboard.GetTextAsync() ?? "").Trim();
             if (c.EndsWith(".git") || c.StartsWith("git@") || c.StartsWith("https://github.com/") || c.StartsWith("https://gitlab.com/")) clip = c;
         }
         catch
         {
         }
         var url = sheet.Field("주소", clip ?? "", "https://github.com/이름/저장소.git");
+        // Mac 기본은 ~/Developer (Xcode 도 쓰는 곳). 원래(Windows): %USERPROFILE%\source\repos
         var defaultParent = AppSettings.Current.CloneFolder
-                            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "source", "repos");
+                            ?? (Platform.IsMac
+                                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Developer")
+                                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "source", "repos"));
         var parent = sheet.Field("넣을 폴더", defaultParent);
         var browse = new Button { Content = "폴더 고르기", HorizontalAlignment = HorizontalAlignment.Left };
         browse.Theme = KshUi.Theme("TextButton");
-        browse.Click += (_, _) =>
+        browse.Click += async (_, _) =>
         {
-            var d = new OpenFolderDialog { Title = "Clone할 상위 폴더", InitialDirectory = Directory.Exists(parent.Text) ? parent.Text : null };
-            if (d.ShowDialog(Window.GetWindow(this)) == true) parent.Text = d.FolderName;
+            if (await PickFolderAsync("Clone할 상위 폴더", parent.Text) is { } folder) parent.Text = folder;
         };
         sheet.Add(browse, 6);
         var target = sheet.Note("");
-        void UpdateTarget() => target.Text = "→ " + Path.Combine(parent.Text.Trim(), RepoNameFromUrl(url.Text));
+        void UpdateTarget() => target.Text = "→ " + Path.Combine((parent.Text ?? "").Trim(), RepoNameFromUrl(url.Text ?? ""));
         url.TextChanged += (_, _) => UpdateTarget();
         parent.TextChanged += (_, _) => UpdateTarget();
         UpdateTarget();
@@ -145,7 +156,7 @@ public partial class WelcomeView : UserControl
         string? cloned = null;
         sheet.OnConfirm = async () =>
         {
-            var u = url.Text.Trim();
+            var u = (url.Text ?? "").Trim();
             if (u.Length == 0) return KshVoice.Say("source.err.needUrl");   // 원래: "주소를 넣어야 함"
             var name = RepoNameFromUrl(u);
             var dir = Path.Combine(parent.Text.Trim(), name);
@@ -175,14 +186,12 @@ public partial class WelcomeView : UserControl
 
     // ---------- 새 저장소 ----------
 
-    private void New_Click(object sender, RoutedEventArgs e) => _ = NewAsync();
+    private void New_Click(object? sender, RoutedEventArgs e) => _ = NewAsync();
 
     public async Task NewAsync()
     {
         if (App.Git == null) return;
-        var dialog = new OpenFolderDialog { Title = "새 저장소를 만들 폴더 (빈 폴더나 기존 프로젝트 폴더)" };
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
-        var dir = dialog.FolderName;
+        if (await PickFolderAsync("새 저장소를 만들 폴더 (빈 폴더나 기존 프로젝트 폴더)") is not { } dir) return;
         var existing = await GitRepo.OpenAsync(App.Git, dir);
         if (existing != null && string.Equals(existing.Root, Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase))
         {
@@ -217,7 +226,7 @@ public partial class WelcomeView : UserControl
         if (missing)
             WatchDot.BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0.25, TimeSpan.FromSeconds(1.1))
             {
-                AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
+                AutoReverse = true, Forever = true,
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
             });
         else WatchDot.BeginAnimation(OpacityProperty, null);
@@ -247,11 +256,11 @@ public partial class WelcomeView : UserControl
         }
     }
 
-    private void GetGit_Click(object sender, RoutedEventArgs e) => Ui.OpenUrl(App.GitDownloadUrl);   // 원래: https://git-scm.com/download/win
+    private void GetGit_Click(object? sender, RoutedEventArgs e) => Ui.OpenUrl(App.GitDownloadUrl);   // 원래: https://git-scm.com/download/win
 
-    private void PickGit_Click(object sender, RoutedEventArgs e)
+    private async void PickGit_Click(object? sender, RoutedEventArgs e)
     {
-        if (!App.PickGitExe(Window.GetWindow(this))) return;
+        if (!await App.PickGitExe(TopLevel.GetTopLevel(this))) return;
         Refresh();
         MainWindow.Current.ShowToast("git 위치 저장함", App.Git?.GitPath, ToastKind.Success, say: KshVoice.SayOrNull("source.git.saved"));
     }

@@ -40,6 +40,12 @@ public sealed class PrFileRow
     public string Letter => Change.Letter;
     public string Tip => (Change.OldPath != null ? $"{Change.OldPath} → {Change.Path}" : Change.Path) + $"\n{Change.KindText}"
                          + (CommentCount > 0 ? $"\n댓글 {CommentCount}개" : "");
+    // Mac 판(Avalonia): WPF DataTrigger(Letter = M/A/?/D/R/!) 대신 글자 색 class 를 켜는 값
+    public bool IsModified => Letter == "M";
+    public bool IsAdded => Letter is "A" or "?";
+    public bool IsDeleted => Letter == "D";
+    public bool IsRenamed => Letter == "R";
+    public bool IsConflict => Letter == "!";
 }
 
 // PR 화면: 왼쪽 열린 PR, 오른쪽 고른 PR 의 대화 / 커밋 / 파일 + 댓글 쓰기, 승인, 병합
@@ -79,8 +85,9 @@ public partial class PullRequestView : UserControl
             AppSettings.Current.CommentBoxHeight = Math.Abs(h - CommentBox.DefaultHeight) < 1 ? null : h;
             AppSettings.Save();
         };
-        IsVisibleChanged += (_, _) =>
+        PropertyChanged += (_, e) =>
         {
+            if (e.Property != IsVisibleProperty) return;   // 원래(WPF): IsVisibleChanged
             if (!IsVisible) return;
             if (_pr == null && _wanted == null && List.Items.Count > 0) List.SelectedIndex = 0;
         };
@@ -163,24 +170,24 @@ public partial class PullRequestView : UserControl
         Render();
     }
 
-    private void List_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void List_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_filling || List.SelectedItem is not PrRow row) return;
         if (_pr?.Number == row.Pr.Number && (_review != null || _loading)) return;
         _ = LoadAsync(row.Pr);
     }
 
-    private void List_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private void List_MouseDoubleClick(object? sender, TappedEventArgs e)
     {
         if (e.Source is DependencyObject d && ItemsControl.ContainerFromElement(List, d) is ListBoxItem { DataContext: PrRow row } && row.Pr.Url.Length > 0)
             Ui.OpenUrl(row.Pr.Url);
     }
 
-    private void ListEmptyButton_Click(object sender, RoutedEventArgs e) => _listEmptyAction?.Invoke();
+    private void ListEmptyButton_Click(object? sender, RoutedEventArgs e) => _listEmptyAction?.Invoke();
 
-    private void Reload_Click(object sender, RoutedEventArgs e) => _ = ReloadAllAsync();
+    private void Reload_Click(object? sender, RoutedEventArgs e) => _ = ReloadAllAsync();
 
-    private void New_Click(object sender, RoutedEventArgs e) => _ = _owner.CreatePullRequestAsync();
+    private void New_Click(object? sender, RoutedEventArgs e) => _ = _owner.CreatePullRequestAsync();
 
     // F5: 목록 + 고른 PR 다시 읽기
     public async Task ReloadAllAsync()
@@ -317,7 +324,7 @@ public partial class PullRequestView : UserControl
 
     private string Tab => CommitsTab.IsChecked == true ? "commits" : FilesTab.IsChecked == true ? "files" : "talk";
 
-    private void Tab_Checked(object sender, RoutedEventArgs e)
+    private void Tab_Checked(object? sender, RoutedEventArgs e)
     {
         if (_owner == null) return;
         ApplyTab();
@@ -367,9 +374,9 @@ public partial class PullRequestView : UserControl
         if (tab == "files" && note == null && FileList.SelectedItem == null && FileList.Items.Count > 0) FileList.SelectedIndex = 0;
     }
 
-    private void BodyNoteButton_Click(object sender, RoutedEventArgs e) => _bodyNoteAction?.Invoke();
+    private void BodyNoteButton_Click(object? sender, RoutedEventArgs e) => _bodyNoteAction?.Invoke();
 
-    private void Fetch_Click(object sender, RoutedEventArgs e) => _ = FetchAsync();
+    private void Fetch_Click(object? sender, RoutedEventArgs e) => _ = FetchAsync();
 
     private async Task FetchAsync()
     {
@@ -627,17 +634,17 @@ public partial class PullRequestView : UserControl
         return "";
     }
 
-    private void CancelReply_Click(object sender, RoutedEventArgs e)
+    private void CancelReply_Click(object? sender, RoutedEventArgs e)
     {
         _replyTo = null;
         ShowReply();
     }
 
-    private void CommentBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateSend();
+    private void CommentBox_TextChanged(object? sender, TextChangedEventArgs e) => UpdateSend();
 
     private void UpdateSend() => SendButton.IsEnabled = !_sending && CommentBox.Text.Trim().Length > 0;
 
-    private void Send_Click(object sender, RoutedEventArgs e) => _ = SendAsync();
+    private void Send_Click(object? sender, RoutedEventArgs e) => _ = SendAsync();
 
     public async Task<bool> SendAsync()
     {
@@ -674,7 +681,7 @@ public partial class PullRequestView : UserControl
         CommitList.ItemsSource = rows;
     }
 
-    private void CommitList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    private void CommitList_MouseDoubleClick(object? sender, TappedEventArgs e)
     {
         if (CommitList.SelectedItem is PrCommitRow row) _owner.ShowCommitInHistory(row.Commit.Sha);
     }
@@ -693,7 +700,7 @@ public partial class PullRequestView : UserControl
         else Diff.Clear();   // 원래: Diff.Clear(rows.Count > 0 ? "파일을 고르면 바뀐 내용이 보임" : null) - 둘 다 source.hint.diff
     }
 
-    private async void FileList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void FileList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (FileList.SelectedItem is not PrFileRow row) return;
         var local = _local;
@@ -723,12 +730,12 @@ public partial class PullRequestView : UserControl
 
     // ===================== 버튼 =====================
 
-    private void Browser_Click(object sender, RoutedEventArgs e)
+    private void Browser_Click(object? sender, RoutedEventArgs e)
     {
         if (Current is { Url.Length: > 0 } pr) Ui.OpenUrl(pr.Url);
     }
 
-    private void Approve_Click(object sender, RoutedEventArgs e) => _ = ToggleApprovalAsync();
+    private void Approve_Click(object? sender, RoutedEventArgs e) => _ = ToggleApprovalAsync();
 
     public async Task ToggleApprovalAsync()
     {
@@ -743,7 +750,7 @@ public partial class PullRequestView : UserControl
         else Render();
     }
 
-    private void Merge_Click(object sender, RoutedEventArgs e) => _ = MergeAsync();
+    private void Merge_Click(object? sender, RoutedEventArgs e) => _ = MergeAsync();
 
     public async Task MergeAsync()
     {
@@ -757,7 +764,7 @@ public partial class PullRequestView : UserControl
         else Render();
     }
 
-    private void More_Click(object sender, RoutedEventArgs e)
+    private void More_Click(object? sender, RoutedEventArgs e)
     {
         var pr = Current;
         if (pr == null) return;
@@ -774,9 +781,8 @@ public partial class PullRequestView : UserControl
         menu.Items.Add(new Separator());
         Item("링크 복사", () => Copy(pr.Url), pr.Url.Length > 0);
         Item("새로 읽기 (F5)", () => _ = ReloadAllAsync());
-        menu.PlacementTarget = MoreButton;
-        menu.Placement = Avalonia.Controls.Primitives.PlacementMode.Bottom;
-        menu.IsOpen = true;
+        menu.Placement = PlacementMode.Bottom;
+        menu.Open(MoreButton);
     }
 
     private static void Copy(string text)

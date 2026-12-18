@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Controls.Shapes;
+using Path = Avalonia.Controls.Shapes.Path;
 using HinamizawaGit.Core;
 using HinamizawaGit.Services;
 
@@ -56,8 +57,8 @@ public sealed class CommitTimeline : Grid
             var segBox = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = seg, VerticalAlignment = VerticalAlignment.Center };
             segBox.SetResourceReference(Border.BackgroundProperty, "HoverBrush");
             top.Children.Add(segBox);
-            _commitTab.Checked += (_, _) => ShowTab(files: false);
-            _fileTab.Checked += (_, _) => ShowTab(files: true);
+            _commitTab.IsCheckedChanged += (_, _) => { if (_commitTab.IsChecked == true) ShowTab(files: false); };
+            _fileTab.IsCheckedChanged += (_, _) => { if (_fileTab.IsChecked == true) ShowTab(files: true); };
 
             if (lines != null && lines.Count > 0)
             {
@@ -115,7 +116,7 @@ public sealed class CommitTimeline : Grid
     // Commit 이 하나뿐이면 열자마자 펼침 (넓은 창이 비어 보이지 않게)
     public bool AutoOpenSingle { get => _autoOpen; init => _autoOpen = value; }
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    private async void OnLoaded(object? sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
         if (_autoOpen && _items.Count == 1)
@@ -193,9 +194,9 @@ public sealed class CommitTimeline : Grid
         var chevron = new Path
         {
             Data = Geometry.Parse("M 4.5,2.5 L 8,6 L 4.5,9.5"), Width = 12, Height = 12, Stretch = Stretch.None, StrokeThickness = 1.3,
-            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
+            StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round,
             VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, DotY - 6, 12, 0),
-            RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new RotateTransform(0),
+            RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative), RenderTransform = new RotateTransform(0),
         };
         chevron.SetResourceReference(Shape.StrokeProperty, "MutedBrush");
         Grid.SetColumn(meta, 1);
@@ -247,7 +248,6 @@ public sealed class CommitTimeline : Grid
     private static TextBlock Line(TextBlock t)
     {
         t.LineHeight = LineH;
-        t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
         t.VerticalAlignment = VerticalAlignment.Top;
         return t;
     }
@@ -299,7 +299,7 @@ public sealed class CommitTimeline : Grid
     {
         it.Open = true;
         it.Card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
-        it.Card.Effect = new DropShadowEffect { BlurRadius = 16, ShadowDepth = 2, Direction = 270, Opacity = 0.09, Color = Colors.Black };
+        it.Card.Effect = new DropShadowDirectionEffect { BlurRadius = 16, ShadowDepth = 2, Direction = 270, Opacity = 0.09, Color = Colors.Black };
         it.Subject.TextTrimming = TextTrimming.None;
         it.Subject.TextWrapping = TextWrapping.Wrap;
         it.Subject.FontWeight = FontWeights.SemiBold;
@@ -384,12 +384,14 @@ public sealed class CommitTimeline : Grid
         to = Math.Max(0, to);
         if (Math.Abs(to - from) < 1) return;
         var anim = new DoubleAnimation(from, to, duration) { EasingFunction = EaseOut };
-        BeginAnimation(ScrollOffsetProperty, anim);
+        this.BeginAnimation(ScrollOffsetProperty, anim);
     }
 
-    private static readonly DependencyProperty ScrollOffsetProperty = DependencyProperty.Register(
-        "ScrollOffset", typeof(double), typeof(CommitTimeline),
-        new PropertyMetadata(0.0, (d, e) => ((CommitTimeline)d)._commitScroll.ScrollToVerticalOffset((double)e.NewValue)));
+    // 원래(WPF): DependencyProperty.Register("ScrollOffset", ..., 바뀌면 ScrollToVerticalOffset)
+    private static readonly StyledProperty<double> ScrollOffsetProperty = AvaloniaProperty.Register<CommitTimeline, double>("ScrollOffset");
+
+    static CommitTimeline()
+        => ScrollOffsetProperty.Changed.AddClassHandler<CommitTimeline>((t, e) => t._commitScroll.ScrollToVerticalOffset((double)e.NewValue!));
 
     // ===================== 자세한 내용 =====================
 
@@ -435,10 +437,10 @@ public sealed class CommitTimeline : Grid
             var body = new TextBox
             {
                 Text = d.Body, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
-                Padding = new Thickness(0), Margin = new Thickness(-2, -2, 0, 14), FontSize = 12.5, Cursor = Cursors.IBeam, FocusVisualStyle = null,
+                Padding = new Thickness(0), Margin = new Thickness(-2, -2, 0, 14), FontSize = 12.5, Cursor = Cursors.IBeam, FocusAdorner = null,
             };
             body.SetResourceReference(TemplatedControl.ForegroundProperty, "SecondaryBrush");
-            body.SetResourceReference(TextBoxBase.SelectionBrushProperty, "AccentBrush");
+            body.SetResourceReference(TextBox.SelectionBrushProperty, "AccentBrush");
             TextBlock.SetLineHeight(body, 19);
             box.Children.Add(body);
         }
@@ -483,7 +485,7 @@ public sealed class CommitTimeline : Grid
         var title = new TextBlock { FontSize = 12, FontWeight = FontWeights.SemiBold };
         title.Inlines.Add(new Run(d.Parents.Length > 1 ? "바뀐 파일 (첫 번째 부모와 비교) " : "바뀐 파일 "));
         var count = new Run($"{files.Count:N0}") { FontWeight = FontWeights.Normal };
-        count.SetResourceReference(Avalonia.Documents.TextElement.ForegroundProperty, "MutedBrush");
+        count.SetResourceReference(Avalonia.Controls.Documents.TextElement.ForegroundProperty, "MutedBrush");
         title.Inlines.Add(count);
         title.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
         header.Children.Add(title);
@@ -555,12 +557,12 @@ public sealed class CommitTimeline : Grid
 
         var name = new TextBlock { FontSize = 12.5, Margin = new Thickness(9, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         var fileRun = new Run(f.FileName);
-        fileRun.SetResourceReference(Avalonia.Documents.TextElement.ForegroundProperty, "TextBrush");
+        fileRun.SetResourceReference(Avalonia.Controls.Documents.TextElement.ForegroundProperty, "TextBrush");
         name.Inlines.Add(fileRun);
         if (f.Folder.Length > 0)
         {
             var folder = new Run("  " + f.Folder) { FontSize = 11 };
-            folder.SetResourceReference(Avalonia.Documents.TextElement.ForegroundProperty, "WaitingBrush");
+            folder.SetResourceReference(Avalonia.Controls.Documents.TextElement.ForegroundProperty, "WaitingBrush");
             name.Inlines.Add(folder);
         }
         Grid.SetColumn(name, 1);
@@ -611,9 +613,9 @@ public sealed class CommitTimeline : Grid
         var t = new TextBlock { FontSize = size };
         t.SetResourceReference(TextBlock.FontFamilyProperty, "MonoFont");
         var plus = new Run($"+{add:N0}");
-        plus.SetResourceReference(Avalonia.Documents.TextElement.ForegroundProperty, "DoneTextBrush");
+        plus.SetResourceReference(Avalonia.Controls.Documents.TextElement.ForegroundProperty, "DoneTextBrush");
         var minus = new Run($"  −{del:N0}");
-        minus.SetResourceReference(Avalonia.Documents.TextElement.ForegroundProperty, "HoldTextBrush");
+        minus.SetResourceReference(Avalonia.Controls.Documents.TextElement.ForegroundProperty, "HoldTextBrush");
         t.Inlines.Add(plus);
         t.Inlines.Add(minus);
         return t;

@@ -10,3 +10,6 @@ global using Avalonia.Media;
 global using Avalonia.Threading;
 global using Avalonia.VisualTree;
 global using HinamizawaGit.Compat;
+global using Avalonia.Input.Platform;
+global using Avalonia.Platform.Storage;
+global using Avalonia.Media.Imaging;

@@ -63,7 +63,7 @@
 
     <Grid Background="{DynamicResource SurfaceBrush}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="ListColumn" Width="264" MinWidth="200" MaxWidth="460"/>
+            <ColumnDefinition Width="264" MinWidth="200" MaxWidth="460"/>
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>

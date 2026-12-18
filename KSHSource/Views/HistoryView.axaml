@@ -90,7 +90,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*" MinHeight="120"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition x:Name="DetailRow" Height="340" MinHeight="140"/>
+            <RowDefinition Height="340" MinHeight="140"/>
         </Grid.RowDefinitions>
 
         <!-- 머리: 열 이름 + 검색 -->
@@ -101,7 +101,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="CountText" Margin="16,0,0,0" VerticalAlignment="Center" FontSize="11" FontWeight="Bold"
                        Foreground="{DynamicResource MutedBrush}"/>
-            <TextBox x:Name="SearchBox" Grid.Column="1" Theme="{StaticResource Field}" Width="280" Height="28" MinHeight="28"
+            <TextBox Text="" x:Name="SearchBox" Grid.Column="1" Theme="{StaticResource Field}" Width="280" Height="28" MinHeight="28"
                      Padding="10,4" FontSize="12" Margin="0,0,12,0" PlaceholderText="Commit 찾기: 메시지, 작성자, 해시 (Ctrl+F)"
                      TextChanged="Search_TextChanged"/>
             <Border Grid.ColumnSpan="2" Height="1" VerticalAlignment="Bottom" Background="{DynamicResource LineBrush}"/>
@@ -109,8 +109,8 @@
 
         <ListBox x:Name="Commits" Grid.Row="1" ItemTemplate="{StaticResource CommitTemplate}"
                  ItemContainerTheme="{StaticResource FlatRow}" SelectionMode="Single"
-                 SelectionChanged="Commits_SelectionChanged" DoubleTapped="Commits_MouseDoubleClick">
-            <ListBox.ContextMenu><ContextMenu Opening="Commits_ContextMenuOpening"/></ListBox.ContextMenu>
+                 SelectionChanged="Commits_SelectionChanged" DoubleTapped="Commits_MouseDoubleClick" ContextRequested="Commits_ContextMenuOpening">
+            <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
         </ListBox>
         <StackPanel x:Name="NoCommits" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False"
                     IsHitTestVisible="False">
@@ -149,8 +149,8 @@
                 </ScrollViewer>
                 <TextBlock x:Name="FilesHeader" Grid.Row="1" Theme="{StaticResource SectionHeader}" Margin="16,8,0,6"/>
                 <ListBox x:Name="Files" Grid.Row="2" ItemTemplate="{StaticResource DetailFileTemplate}"
-                         ItemContainerTheme="{StaticResource RoundRow}" SelectionChanged="Files_SelectionChanged">
-                    <ListBox.ContextMenu><ContextMenu Opening="Files_ContextMenuOpening"/></ListBox.ContextMenu>
+                         ItemContainerTheme="{StaticResource RoundRow}" SelectionChanged="Files_SelectionChanged" ContextRequested="Files_ContextMenuOpening">
+                    <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
                 </ListBox>
                 <TextBlock x:Name="DetailEmpty" Grid.RowSpan="3" Text="Commit을 고르면 내용이 보임" FontSize="12"
                            HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource WaitingBrush}"/>

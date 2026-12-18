@@ -8,7 +8,7 @@ namespace HinamizawaGit.Views;
 // 병합 방식 카드 오른쪽의 작은 그림: 병합하면 받는 브랜치 기록이 어떤 모양이 되는지
 //  회색 = 받는 브랜치(develop 등)에 원래 있던 커밋, 강조색 = PR 커밋, 큰 점 + 테두리 = 새로 생기는 병합/스쿼시 커밋
 //  흐린 점 = 기록에서 사라지는(다시 만들어지거나 합쳐지는) 원래 커밋
-public sealed class MergeDiagram : FrameworkElement
+public sealed class MergeDiagram : Control
 {
     public MergeKind Kind { get; }
 
@@ -21,36 +21,36 @@ public sealed class MergeDiagram : FrameworkElement
         Height = 42;
         IsHitTestVisible = false;
         // 테마를 바꾸면 다시 그림 (시트가 닫히면 끊음)
-        Loaded += (_, _) => ThemeManager.Changed += InvalidateVisual;
-        Unloaded += (_, _) => ThemeManager.Changed -= InvalidateVisual;
+        AttachedToVisualTree += (_, _) => ThemeManager.Changed += InvalidateVisual;
+        DetachedFromVisualTree += (_, _) => ThemeManager.Changed -= InvalidateVisual;
     }
 
-    protected override void OnRender(DrawingContext dc)
+    public override void Render(DrawingContext dc)
     {
-        Brush Find(string key) => TryFindResource(key) as Brush ?? Brushes.Gray;
+        IBrush Find(string key) => this.TryFindResource(key, ActualThemeVariant, out var v) && v is IBrush b ? b : Brushes.Gray;
         var main = Find("MutedBrush");
         var accent = Find("AccentBrush");
-        var mainPen = new Pen(main, 1.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        var accentPen = new Pen(accent, 1.6) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-        var ghost = accent.Clone();
-        ghost.Opacity = 0.32;
+        var mainPen = new Pen(main, 1.6, lineCap: PenLineCap.Round);
+        var accentPen = new Pen(accent, 1.6, lineCap: PenLineCap.Round);
+        // 원래: accent.Clone() + Opacity 0.32
+        IBrush ghost = accent is ISolidColorBrush sc ? new SolidColorBrush(sc.Color, 0.32) : accent;
         var ghostPen = new Pen(ghost, 1.4) { DashStyle = new DashStyle(new double[] { 2, 2 }, 0) };
 
-        void Line(Pen pen, double x1, double y1, double x2, double y2) => dc.DrawLine(pen, new Point(x1, y1), new Point(x2, y2));
+        void Line(IPen pen, double x1, double y1, double x2, double y2) => dc.DrawLine(pen, new Point(x1, y1), new Point(x2, y2));
         // 한 줄에서 다른 줄로 부드럽게 넘어가는 선
-        void Bend(Pen pen, double x1, double y1, double x2, double y2)
+        void Bend(IPen pen, double x1, double y1, double x2, double y2)
         {
             var mid = (x1 + x2) / 2;
             var g = new StreamGeometry();
             using (var c = g.Open())
             {
-                c.BeginFigure(new Point(x1, y1), false, false);
-                c.BezierTo(new Point(mid, y1), new Point(mid, y2), new Point(x2, y2), true, false);
+                c.BeginFigure(new Point(x1, y1), false);
+                c.CubicBezierTo(new Point(mid, y1), new Point(mid, y2), new Point(x2, y2));
+                c.EndFigure(false);
             }
-            g.Freeze();
             dc.DrawGeometry(null, pen, g);
         }
-        void Dot(Brush b, double x, double y, double r = R) => dc.DrawEllipse(b, null, new Point(x, y), r, r);
+        void Dot(IBrush b, double x, double y, double r = R) => dc.DrawEllipse(b, null, new Point(x, y), r, r);
         // 새로 생기는 커밋 (병합 커밋, 스쿼시 커밋): 큰 점 + 바깥 테두리
         void NewCommit(double x, double y)
         {

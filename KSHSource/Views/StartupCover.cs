@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Controls.Shapes;
+using Path = Avalonia.Controls.Shapes.Path;
 using Avalonia.Threading;
 using HinamizawaGit.Services;
 
@@ -24,7 +25,7 @@ public sealed class StartupCover : Grid
 
     public StartupCover()
     {
-        SetResourceReference(BackgroundProperty, "BgBrush");
+        this.SetResourceReference(BackgroundProperty, "BgBrush");
 
         const double ring = 128, stroke = 3, face = 102;
         double r = (ring - stroke) / 2, c = ring / 2;
@@ -35,23 +36,23 @@ public sealed class StartupCover : Grid
         // 고리: 위에서 시작해 105도, 끝은 둥글게
         double end = (-90 + 105) * Math.PI / 180;
         var figure = new PathFigure { StartPoint = new Point(c, c - r), IsClosed = false };
-        figure.Segments.Add(new ArcSegment(new Point(c + r * Math.Cos(end), c + r * Math.Sin(end)), new Size(r, r), 0, false, SweepDirection.Clockwise, true));
+        figure.Segments!.Add(new ArcSegment { Point = new Point(c + r * Math.Cos(end), c + r * Math.Sin(end)), Size = new Size(r, r), SweepDirection = SweepDirection.Clockwise });
         _spin = new RotateTransform(0, c, c);
         var arc = new Path
         {
-            Data = new PathGeometry(new[] { figure }), StrokeThickness = stroke, Width = ring, Height = ring,
-            StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, RenderTransform = _spin,
+            Data = new PathGeometry { Figures = new PathFigures { figure } }, StrokeThickness = stroke, Width = ring, Height = ring,
+            StrokeLineCap = PenLineCap.Round, RenderTransform = _spin,
         };
         arc.SetResourceReference(Shape.StrokeProperty, "AccentBrush");
 
         var image = new Image
         {
             Width = face, Height = face, Stretch = Stretch.UniformToFill,
-            Clip = new EllipseGeometry(new Point(face / 2, face / 2), face / 2, face / 2),
+            Clip = new EllipseGeometry(new Rect(0, 0, face, face)),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
         image.SetResourceReference(Image.SourceProperty, "MascotProfileImage");
-        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
 
         var mark = new Grid { Width = ring, Height = ring, HorizontalAlignment = HorizontalAlignment.Center };
         mark.Children.Add(track);
@@ -66,7 +67,7 @@ public sealed class StartupCover : Grid
         var stack = new StackPanel
         {
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 40),
-            RenderTransformOrigin = new Point(0.5, 0.4), RenderTransform = _markScale,
+            RenderTransformOrigin = new RelativePoint(0.5, 0.4, RelativeUnit.Relative), RenderTransform = _markScale,
         };
         stack.Children.Add(mark);
         stack.Children.Add(name);
@@ -76,7 +77,7 @@ public sealed class StartupCover : Grid
         Loaded += (_, _) =>
         {
             if (_done) return;
-            _spin.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.15)) { RepeatBehavior = RepeatBehavior.Forever });
+            _spin.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.15)) { Forever = true });
             // 오래 걸릴 때만 무엇을 하는지 보여줌 (빨리 끝나면 글자 없이 조용히 넘어감)
             var later = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
             later.Tick += (_, _) =>
@@ -106,7 +107,7 @@ public sealed class StartupCover : Grid
         var done = new TaskCompletionSource();
 
         var scale = new ScaleTransform(0.985, 0.985);
-        content.RenderTransformOrigin = new Point(0.5, 0.5);
+        content.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
         content.RenderTransform = scale;
         content.Opacity = 0;
         content.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, duration) { EasingFunction = ease });
@@ -119,7 +120,7 @@ public sealed class StartupCover : Grid
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(300)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn } };
         fade.Completed += (_, _) =>
         {
-            Visibility = Visibility.Collapsed;
+            this.Visibility = Visibility.Collapsed;
             _spin.BeginAnimation(RotateTransform.AngleProperty, null);   // 안 보이는 고리를 계속 돌리지 않게
             // 애니메이션 값을 풀고 원래 값으로 (글자가 흐려지지 않게 변환도 뗌)
             content.BeginAnimation(OpacityProperty, null);
@@ -132,7 +133,7 @@ public sealed class StartupCover : Grid
             }
             done.TrySetResult();
         };
-        BeginAnimation(OpacityProperty, fade);
+        this.BeginAnimation(OpacityProperty, fade);
         await done.Task;
     }
 }
