@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- KSH Usage 크로스 플랫폼판 (v3.5, 사용자 "그냥 한번에 다 만들어줘" = 네 앱 모두 Mac 에서).
+       화면을 WPF 대신 Avalonia 로 다시 짠 것. Mac 릴리스(dmg)는 이 판, Windows 설치본은 WPF 판(KSHUsage/KSHUsage) 그대로.
+       사용량 읽기·계산(KSHUsage.Core), 설정 파일(UsageSettings), 테마 색·말투(Shared)는 WPF 판과 같은 파일 -> 규칙이 어긋날 일 없음.
+       claude.ai 로그인: Mac 은 운영체제 웹 엔진(WKWebView, Safari 와 같은 엔진) 창. Avalonia.Controls.WebView (MIT) -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>KshUsage</RootNamespace>
+    <!-- 실행 파일 이름은 WPF 판과 같게 (Windows 로 바꿀 때 KSH Client·자동 실행이 그대로 이어지게) -->
+    <AssemblyName>KSHUsage</AssemblyName>
+    <Product>KSH Usage</Product>
+    <AssemblyTitle>KSH Usage</AssemblyTitle>
+    <ApplicationIcon>..\..\Shared\Themes\rena\icon.ico</ApplicationIcon>
+    <DefineConstants>$(DefineConstants);KSH_AVALONIA</DefineConstants>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <RuntimeIdentifiers>osx-arm64;osx-x64;win-x64;linux-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildTime</_Parameter1>
+      <_Parameter2>$([System.DateTime]::UtcNow.ToString("yyyy-MM-dd HH:mm:ss"))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
+    <!-- claude.ai 로그인 창 (Mac WKWebView / Windows WebView2 / Linux WebKitGTK) -->
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\KSHUsage.Core\KSHUsage.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WPF 판과 같은 파일 (설정 파일·마지막 사용량, 버전 정보). WPF 를 안 쓰는 순수 C# -->
+    <Compile Include="..\KSHUsage\Services\UsageSettings.cs" Link="Services\UsageSettings.cs" />
+    <Compile Include="..\KSHUsage\Services\AppInfo.cs" Link="Services\AppInfo.cs" />
+    <!-- 네 앱 공용: 캐릭터 테마 색, KSH Client 테마 편지, 새 버전 확인, 캐릭터 말투 -->
+    <Compile Include="..\..\Shared\KshThemes.cs" Link="Shared\KshThemes.cs" />
+    <Compile Include="..\..\Shared\ThemeRequest.cs" Link="Shared\ThemeRequest.cs" />
+    <Compile Include="..\..\Shared\KshUpdate.cs" Link="Shared\KshUpdate.cs" />
+    <Compile Include="..\..\Shared\Voice\*.cs" Link="Shared\Voice\%(Filename)%(Extension)" />
+    <!-- Avalonia 판 공용 (운영체제별 단축키·글꼴, 움직임, 앱 신호, 키체인, 점검 도구, 컨트롤 모양) -->
+    <Compile Include="..\..\Shared\Avalonia\*.cs" Link="Shared\Avalonia\%(Filename)%(Extension)" />
+    <AvaloniaXaml Include="..\..\Shared\Avalonia\KshControls.axaml" Link="Shared\KshControls.axaml" />
+    <Using Include="Ksh.Themes" />
+    <Using Include="Ksh.Ui" />
+    <Using Include="KshUsage.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 캐릭터 그림: avares://KSHUsage/Assets/Themes/<캐릭터>/<파일>, 아이콘 글꼴: avares://KSHUsage/Assets/Fonts -->
+    <AvaloniaResource Include="..\..\Shared\Themes\**\*.png" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\Shared\Themes\**\*.ico" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\Shared\Avalonia\KshIcons.ttf" Link="Assets\Fonts\KshIcons.ttf" />
+  </ItemGroup>
+
+</Project>

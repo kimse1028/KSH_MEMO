@@ -151,10 +151,18 @@ public static class KshUpdate
         }
     }
 
-    // 설치된 KSH Client 실행 파일 (없으면 null)
+    // 설치된 KSH Client 실행 파일 (없으면 null). Mac 은 "KSH Client.app" 폴더 (3.5 부터 Mac 판 Client 가 있음)
     public static string? ClientExe()
     {
-        if (!OperatingSystem.IsWindows()) return null;   // v3.4: Mac 판 (Client 는 Windows 만)
+        if (OperatingSystem.IsMacOS())
+        {
+            // 원래(3.4): Mac 은 늘 null (Client 가 Windows 만이었음)
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            foreach (var app in new[] { "/Applications/KSH Client.app", Path.Combine(home, "Applications", "KSH Client.app") })
+                if (Directory.Exists(app)) return app;
+            return null;
+        }
+        if (!OperatingSystem.IsWindows()) return null;
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\{" + ClientAppId + "}_is1");
@@ -170,15 +178,18 @@ public static class KshUpdate
     }
 
     // [업데이트] 누름: KSH Client 를 켜서 그 앱을 바로 업데이트하게 함 (app = "note" / "source" / "usage"). Client 가 없으면 릴리스 페이지
-    // (Mac·Linux 는 Client 가 없어서 늘 릴리스 페이지. Registry 를 못 읽으면 ClientExe 가 null)
+    // (Linux 는 Client 가 없어서 늘 릴리스 페이지. Registry 를 못 읽으면 ClientExe 가 null)
+    // Mac (3.5): open -n 으로 새로 켬 -> 이미 떠 있는 Client 가 있으면 새로 켠 쪽이 "update <앱>" 을 넘기고 바로 끝남
     public static void OpenUpdater(string app)
     {
         try
         {
-            if (ClientExe() is { } exe)
-                Process.Start(new ProcessStartInfo(exe, $"--update {app}") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe)! });
+            if (ClientExe() is { } exe && OperatingSystem.IsMacOS())
+                Process.Start("open", new[] { "-n", "-a", exe, "--args", "--update", app });
+            else if (ClientExe() is { } win)
+                Process.Start(new ProcessStartInfo(win, $"--update {app}") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(win)! });
             else
-                Process.Start(new ProcessStartInfo(ReleasesLatestPage) { UseShellExecute = true });
+                Process.Start(OperatingSystem.IsMacOS() ? new ProcessStartInfo("open", ReleasesLatestPage) : new ProcessStartInfo(ReleasesLatestPage) { UseShellExecute = true });
         }
         catch
         {

@@ -1,0 +1,154 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="KshUsage.MainWindow"
+        Title="KSH Usage"
+        Width="404" SizeToContent="Height"
+        WindowDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent"
+        CanResize="False" ShowInTaskbar="True"
+        FontFamily="{DynamicResource UiFont}" FontSize="13"
+        Foreground="{DynamicResource TextBrush}"
+        UseLayoutRounding="True">
+    <!-- KSH Usage 위젯 (WPF 판 MainWindow.xaml 과 같은 모양): 둥근 카드 하나가 바탕화면에 떠 있음.
+         카드 폭 372 고정, 높이는 내용대로. 바깥 16 은 그림자 자리.
+         카드 안은 세 화면 중 하나: 사용량 / 로그인 / 설정 (MainWindow.axaml.cs 의 Screen) -->
+    <Window.Styles>
+        <!-- 새로고침 중 빙글빙글 -->
+        <Style Selector="TextBlock.spin">
+            <Style.Animations>
+                <Animation Duration="0:0:0.9" IterationCount="Infinite">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="RotateTransform.Angle" Value="0"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="RotateTransform.Angle" Value="360"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+    </Window.Styles>
+
+    <Panel Margin="16">
+        <!-- 그림자 전용 바탕 (글자에 그림자가 번지지 않게 내용과 분리) -->
+        <Border Name="ShadowLayer" Width="372" CornerRadius="16" Background="{DynamicResource BgBrush}" BoxShadow="0 3 22 0 #29000000"/>
+
+        <Border Name="Card" Width="372" CornerRadius="16" BorderThickness="1" ClipToBounds="True"
+                Background="{DynamicResource BgBrush}" BorderBrush="{DynamicResource LineBrush}">
+            <Border.ContextMenu>
+                <ContextMenu Name="CardMenu">
+                    <MenuItem Name="MenuRefresh" Header="새로고침" Click="Refresh_Click"/>
+                    <MenuItem Name="MenuPin" Header="항상 위에 표시" ToggleType="CheckBox" Click="MenuPin_Click"/>
+                    <MenuItem Name="MenuSettings" Header="설정" Click="Settings_Click"/>
+                    <Separator/>
+                    <MenuItem Name="MenuHide" Header="숨기기" Click="Hide_Click"/>
+                    <MenuItem Header="종료" Click="Exit_Click"/>
+                </ContextMenu>
+            </Border.ContextMenu>
+
+            <Panel Name="CardRoot">
+                <!-- 오른쪽 아래 캐릭터 SD (아주 옅게, 글자 뒤) -->
+                <Image Name="Watermark" Classes="deco" Source="{DynamicResource MascotSdImage}" Height="214"
+                       HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-20,-26"
+                       Opacity="{DynamicResource WatermarkOpacity}" IsHitTestVisible="False"
+                       RenderOptions.BitmapInterpolationMode="HighQuality"/>
+
+                <DockPanel>
+                    <!-- ===== 머리: [얼굴] KSH Usage 3.5.0 [업데이트] ........ 방금 업데이트 [새로고침] [설정] [숨기기] ===== -->
+                    <Grid Name="Header" DockPanel.Dock="Top" Height="44" Margin="14,0,8,0" ColumnDefinitions="*,Auto" Background="Transparent">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Name="BackButton" Theme="{StaticResource IconButton}" Content="&#xE72B;" Margin="-4,0,2,0"
+                                    Click="Back_Click" IsVisible="False"/>
+                            <Image Name="Face" Source="{DynamicResource MascotHeadImage}" Width="20" Height="20"
+                                   VerticalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                            <TextBlock Name="TitleText" Text="KSH Usage" Margin="8,0,0,0" FontSize="12" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource SecondaryBrush}"/>
+                            <!-- 버전 (새 버전 알약이 뜨면 알약이 대신함) -->
+                            <TextBlock Name="VersionText" Margin="6,1,0,0" FontSize="11" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource WaitingBrush}"/>
+                            <Border Name="UpdatePill" Margin="8,0,0,0" CornerRadius="9" Padding="8,2" Cursor="Hand"
+                                    VerticalAlignment="Center" Background="{DynamicResource AccentSoftBrush}" IsVisible="False">
+                                <TextBlock Name="UpdateText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <!-- 마지막으로 읽은 때 (사용량 화면만) -->
+                            <TextBlock Name="UpdatedText" FontSize="11" Margin="8,1,4,0" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource WaitingBrush}"/>
+                            <Button Name="RefreshButton" Theme="{StaticResource IconButton}" Click="Refresh_Click">
+                                <TextBlock Name="RefreshGlyph" Text="&#xE72C;" RenderTransformOrigin="50%,50%">
+                                    <TextBlock.RenderTransform>
+                                        <RotateTransform Angle="0"/>
+                                    </TextBlock.RenderTransform>
+                                </TextBlock>
+                            </Button>
+                            <Button Name="SettingsButton" Theme="{StaticResource IconButton}" Content="&#xE713;" Margin="2,0,0,0"
+                                    Click="Settings_Click"/>
+                            <Button Name="HideButton" Theme="{StaticResource IconButton}" Content="&#xE921;" Margin="2,0,0,0"
+                                    Click="Hide_Click"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Panel>
+                        <!-- ===== 사용량 ===== -->
+                        <StackPanel Name="UsagePanel" Margin="22,2,22,16">
+                            <!-- 한 줄 요약 (claude.ai 사용량 화면 맨 위 문장처럼) -->
+                            <Grid Name="SummaryBlock" Margin="0,0,0,18" ColumnDefinitions="Auto,*">
+                                <Ellipse Name="SummaryDot" Width="8" Height="8" Margin="0,8,10,0" VerticalAlignment="Top"
+                                         Fill="{DynamicResource DoneBrush}"/>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Name="SummaryHeadline" FontSize="17" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <!-- 캐릭터 말투는 한 마디가 붙어 길어져서 두 줄까지 -->
+                                    <TextBlock Name="SummaryDetail" FontSize="12" Margin="0,3,0,0" Foreground="{DynamicResource SecondaryBrush}"
+                                               TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- 세션 / 이번 주 -->
+                            <StackPanel Name="MainRows"/>
+
+                            <!-- 모델별 (Fable ...) + 추가 사용량: 위와 가는 선으로 나눔 -->
+                            <StackPanel Name="ModelBlock">
+                                <Border Name="ModelLine" Height="1" Margin="0,2,0,16" Background="{DynamicResource GridLineBrush}"/>
+                                <StackPanel Name="ModelRows"/>
+                            </StackPanel>
+
+                            <!-- 아래: 못 읽었을 때만 이유 + 다시 -->
+                            <Panel Name="FooterRow" Margin="0,4,0,0">
+                                <TextBlock Name="FooterText" FontSize="11" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource WaitingBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,70,0"/>
+                                <Button Name="FooterAction" Theme="{StaticResource TextButton}" HorizontalAlignment="Right" FontSize="11"
+                                        Padding="6,2" Margin="0,0,-6,0" Click="FooterAction_Click" IsVisible="False"/>
+                            </Panel>
+                        </StackPanel>
+
+                        <!-- ===== 로그인 ===== -->
+                        <StackPanel Name="LoginPanel" Margin="28,0,28,24" IsVisible="False">
+                            <Image Source="{DynamicResource MascotSdImage}" Height="128" HorizontalAlignment="Center"
+                                   Margin="0,4,0,0" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                            <TextBlock Text="Claude 계정 연결" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                       Margin="0,14,0,0" Foreground="{DynamicResource TextBrush}"/>
+                            <TextBlock Name="LoginIntro" FontSize="12" Margin="0,6,0,0" TextAlignment="Center" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource SecondaryBrush}"/>
+                            <Button Name="LoginButton" Theme="{StaticResource PrimaryButton}" Height="38" Margin="0,20,0,0"
+                                    HorizontalAlignment="Stretch" Content="claude.ai 로그인" Click="Login_Click"/>
+                            <Button Name="KeyToggle" Theme="{StaticResource TextButton}" HorizontalAlignment="Center" Margin="0,8,0,0"
+                                    FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" Content="세션 키로 연결" Click="KeyToggle_Click"/>
+                            <Grid Name="KeyRow" Margin="0,6,0,0" IsVisible="False" ColumnDefinitions="*,Auto">
+                                <TextBox Name="KeyBox" Theme="{StaticResource InputBox}" PlaceholderText="sk-ant-sid…"/>
+                                <Button Grid.Column="1" Theme="{StaticResource SecondaryButton}" Height="34" Margin="8,0,0,0" Content="연결"
+                                        Click="KeyConnect_Click"/>
+                            </Grid>
+                            <TextBlock Name="LoginStatus" FontSize="12" Margin="0,12,0,0" TextAlignment="Center" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource HoldTextBrush}" IsVisible="False"/>
+                            <TextBlock Name="LoginPrivacy" FontSize="11" Margin="0,14,0,0" TextAlignment="Center" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource WaitingBrush}"/>
+                        </StackPanel>
+
+                        <!-- ===== 설정 (Views/SettingsView.cs 가 채움) ===== -->
+                        <ContentControl Name="SettingsHost" Margin="22,0,22,18" IsVisible="False" Focusable="False"/>
+                    </Panel>
+                </DockPanel>
+            </Panel>
+        </Border>
+    </Panel>
+</Window>

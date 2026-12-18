@@ -26,6 +26,13 @@ public static class Platform
             ? "Segoe UI Variable Text, Segoe UI, Malgun Gothic, $Default"
             : "Noto Sans CJK KR, Noto Sans KR, NanumGothic, $Default");
 
+    // 고정폭 (diff, 해시, 세션 키). 한글은 각 운영체제 한글 글꼴로 대체
+    public static FontFamily MonoFont => new(IsMac
+        ? "SF Mono, Menlo, Apple SD Gothic Neo, $Default"
+        : OperatingSystem.IsWindows()
+            ? "Cascadia Mono, Consolas, D2Coding, Malgun Gothic, $Default"
+            : "DejaVu Sans Mono, Noto Sans Mono CJK KR, Noto Sans CJK KR, $Default");
+
     // 공용 대사표(Shared/Voice) 글자 중 Windows 이름을 Mac 이름으로 ("알림 영역" -> "메뉴 막대", "작업표시줄" -> "Dock")
     public static string Words(string text)
         => IsMac ? text.Replace("알림 영역", "메뉴 막대").Replace("작업표시줄", "Dock") : text;

@@ -71,15 +71,21 @@ public static class SecretStore
                 secret = Encoding.UTF8.GetString(Convert.FromHexString(hex));
             }
         }
+        // 저장할 때 base64 로 넣음 (따옴표가 든 값도 -g 출력에서 안 깨지게)
+        if (secret.StartsWith("b64:")) secret = Encoding.UTF8.GetString(Convert.FromBase64String(secret[4..]));
         return secret.Length > 0 ? (user, secret) : null;
     }
 
     private static bool MacSave(string target, string user, string secret)
     {
-        // -w 를 맨 끝에 값 없이 주면 표준 입력에서 비밀번호를 두 번 읽음 (명령줄에 비밀이 안 보이게)
-        var (code, _) = Run("security", new[] { "add-generic-password", "-U", "-s", target, "-a", user.Length > 0 ? user : "token", "-l", target, "-w" },
-            secret + "\n" + secret + "\n");
-        return code == 0;
+        // 명령줄(ps 에 보임)에 비밀을 안 올리려고 대화 모드(security -i)에 표준 입력으로 명령 한 줄을 줌.
+        // 값은 16진수(-X)로: 따옴표·공백 걱정이 없고, 비밀번호 묻기(-w 값 없이)의 128자 제한도 안 걸림 (세션 키·쿠키는 더 김)
+        // 키체인 항목을 만든 쪽이 /usr/bin/security 라서 앱을 업데이트해도(서명이 바뀌어도) 다시 묻지 않음
+        static string Quote(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        var hex = Convert.ToHexString(Encoding.UTF8.GetBytes("b64:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(secret))));
+        var line = $"add-generic-password -U -s {Quote(target)} -a {Quote(user.Length > 0 ? user : "token")} -l {Quote(target)} -X {hex}\n";
+        Run("security", new[] { "-i" }, line);
+        return MacRead(target) is { } saved && saved.Item2 == secret;
     }
 
     private static (int Code, string Output) Run(string file, string[] args, string? input, bool stderr = false)
