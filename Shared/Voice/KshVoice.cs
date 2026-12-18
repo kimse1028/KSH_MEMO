@@ -166,7 +166,7 @@ public static partial class KshVoice
 
     // ---------- v3.3: 키 하나에 원래 글 + 열 명 대사를 같이 적는 표 (Voice.Source.cs, Voice.Apps.cs) ----------
     // 이름 붙인 인자라서 한 명이라도 빠뜨리면 컴파일이 안 됨. 위 v3.2 표(캐릭터마다 한 덩어리)는 그대로 둠
-    // must: 대사에 꼭 남아야 하는 경고 낱말 ("되돌릴 수 없" 처럼, | 로 여럿 중 하나). 테스트가 확인
+    // must: 대사에 꼭 남아야 하는 경고 낱말 ("되돌릴 수 없" 처럼, | 로 여럿 중 하나, & 로 묶으면 묶음마다 다 있어야 함). 테스트가 확인
     internal readonly record struct Entry(string Key, string Plain, string[] Voices, string? Must);
 
     private static Entry E(string key, string plain,

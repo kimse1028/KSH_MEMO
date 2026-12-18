@@ -176,11 +176,11 @@ public partial class RepoView
         bool outdated = local is { HeadSha: { } lh } && d.HeadSha is { Length: > 0 } sh && !lh.StartsWith(sh, StringComparison.OrdinalIgnoreCase) && !sh.StartsWith(lh, StringComparison.OrdinalIgnoreCase);
         if (local?.Check is { } check)
         {
-            if (check.Clean) Say("", outdated ? "충돌 없음 (마지막 Fetch 기준)" : "충돌 없음 (내 PC 에서 미리 합쳐 봄)", "DoneTextBrush");
+            if (check.Clean) Say("", outdated ? KshVoice.Say("source.check.cleanOld") : KshVoice.Say("source.check.clean"), "DoneTextBrush");   // 원래: "충돌 없음 (마지막 Fetch 기준)" / "충돌 없음 (내 PC 에서 미리 합쳐 봄)"
             else
             {
                 Say("", $"충돌 나는 파일 {check.Conflicts.Count}개: {string.Join(", ", check.Conflicts.Take(4).Select(System.IO.Path.GetFileName))}"
-                + (check.Conflicts.Count > 4 ? " …" : "") + $"\n먼저 {pr.Source} 에 {pr.Target} 을 Merge해서 충돌을 풀고 Push해야 Merge됨", "DangerBrush");
+                + (check.Conflicts.Count > 4 ? " …" : "") + "\n" + KshVoice.Say("source.check.fixFirst", pr.Source, pr.Target), "DangerBrush");   // 원래 둘째 줄: $"먼저 {pr.Source} 에 {pr.Target} 을 Merge해서 충돌을 풀고 Push해야 Merge됨"
                 // 내 PC 에서 바로: 보내는 브랜치로 바꾸고 받는 브랜치를 병합 -> 3단 화면
                 var fix = new Button { Content = "내 PC 에서 충돌 풀기", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(14, -3, 0, 6) };
                 fix.SetResourceReference(FrameworkElement.StyleProperty, "TextButton");
@@ -194,11 +194,11 @@ public partial class RepoView
                 _resolveFromSheetForTest = () => fix.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             }
         }
-        else if (local?.Missing != false) Say("", "충돌 여부는 Fetch한 뒤에 미리 확인할 수 있음", "MutedBrush");
-        else Say("", "이 PC 의 git 은 충돌 미리 확인을 못 함 (git 2.38 이상 필요). 서버가 Merge할 때 확인함", "MutedBrush");
-        if (outdated) Say("", $"Remote {pr.Source} 에 내 PC 에 없는 Commit이 있음. 서버는 최신 Commit으로 Merge함", "ProgressTextBrush");
+        else if (local?.Missing != false) Say("", KshVoice.Say("source.check.needFetch"), "MutedBrush");   // 원래: "충돌 여부는 Fetch한 뒤에 미리 확인할 수 있음"
+        else Say("", KshVoice.Say("source.check.oldGit"), "MutedBrush");   // 원래: "이 PC 의 git 은 충돌 미리 확인을 못 함 (git 2.38 이상 필요). 서버가 Merge할 때 확인함"
+        if (outdated) Say("", KshVoice.Say("source.check.stale", pr.Source), "ProgressTextBrush");   // 원래: $"Remote {pr.Source} 에 내 PC 에 없는 Commit이 있음. 서버는 최신 Commit으로 Merge함"
         if (d.Blocked is { } blocked) Say("", "서버: " + blocked, "ProgressTextBrush");
-        else if (d.Mergeable == false) Say("", "서버가 아직 Merge할 수 없다고 함", "ProgressTextBrush");
+        else if (d.Mergeable == false) Say("", KshVoice.Say("source.check.notMergeable"), "ProgressTextBrush");   // 원래: "서버가 아직 Merge할 수 없다고 함"
         int reviewers = d.Participants.Count(p => p.IsReviewer);
         if (d.Approvals > 0 || reviewers > 0)
             Say(d.ChangesRequested > 0 ? "" : "", $"승인 {d.Approvals}" + (reviewers > 0 ? $" / 리뷰어 {reviewers}" : "")
@@ -255,7 +255,7 @@ public partial class RepoView
                 tag.Child = tagText;
                 head.Children.Add(tag);
             }
-            var summary = new TextBlock { Text = option.Summary, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, LineHeight = 17, Margin = new Thickness(0, 3, 0, 0) };
+            var summary = new TextBlock { Text = MergeSummary(option), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, LineHeight = 17, Margin = new Thickness(0, 3, 0, 0) };
             summary.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryBrush");
             var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             text.Children.Add(head);
@@ -307,7 +307,7 @@ public partial class RepoView
             string squashTitle = $"{pr.Title} (#{pr.Number})";
             (string title, string body) hint = (host.Kind, o.Kind) switch
             {
-                (HostKind.GitHub, MergeKind.Squash) => (squashTitle, "비우면 Commit 메시지들을 모아서 씀"),
+                (HostKind.GitHub, MergeKind.Squash) => (squashTitle, KshVoice.Say("source.sheet.squashHint")),   // 원래: "비우면 Commit 메시지들을 모아서 씀"
                 (HostKind.GitHub, _) => ($"Merge pull request #{pr.Number} from {host.Owner}/{pr.Source}", pr.Title),
                 (HostKind.BitbucketCloud, _) => ("", $"비우면 Bitbucket 기본 메시지 (Merged in {pr.Source} (pull request #{pr.Number}) …)"),
                 _ => ("", $"비우면 Bitbucket 기본 메시지 (Pull request #{pr.Number}: {pr.Title} …)"),
@@ -375,12 +375,26 @@ public partial class RepoView
     }
 
     // 병합 시트의 "고르는 법"
-    private static readonly (string Head, string Text)[] MergeGuide =
+    // v3.3.1 말투: 고정 배열(static readonly)이던 것을 열 때마다 만듦 (말투 스위치·캐릭터를 바로 따라감). 원래 글은 source.guide.* 의 plain
+    private static (string Head, string Text)[] MergeGuide => new[]
     {
-        ("기능 Branch → develop", "Squash가 무난함. develop 기록이 'PR 하나 = Commit 하나'로 깔끔해지고, 되돌릴 때도 Commit 하나만 되돌리면 됨"),
-        ("develop → main (배포)", "Merge Commit. 무엇이 언제 합쳐졌는지 그대로 남고, 두 Branch에 같은 내용의 다른 Commit이 생기지 않음 (Squash하면 다음 배포 때 꼬이기 쉬움)"),
-        ("Rebase / Fast-forward", "Merge Commit 없이 한 줄 기록을 원할 때. Commit 하나하나가 정리돼 있어야 좋음. Rebase는 해시가 새로 생겨서 그 Branch로 계속 작업하던 사람은 다시 받아야 함"),
+        ("기능 Branch → develop", KshVoice.Say("source.guide.squash")),
+        ("develop → main (배포)", KshVoice.Say("source.guide.mergeCommit")),
+        ("Rebase / Fast-forward", KshVoice.Say("source.guide.rebase")),
     };
+
+    // v3.3.1 말투: Merge 방식 카드 설명. 말투를 끄면 Core 의 원래 글(option.Summary) 그대로
+    private static string MergeSummary(MergeOption option) => option.Kind switch
+    {
+        MergeKind.MergeCommit => KshVoice.SayOrNull("source.mergeKind.mergeCommit"),
+        MergeKind.FastForwardOrMerge => KshVoice.SayOrNull("source.mergeKind.ffOrMerge"),
+        MergeKind.FastForwardOnly => KshVoice.SayOrNull("source.mergeKind.ffOnly"),
+        MergeKind.Rebase => KshVoice.SayOrNull("source.mergeKind.rebase"),
+        MergeKind.RebaseMerge => KshVoice.SayOrNull("source.mergeKind.rebaseMerge"),
+        MergeKind.Squash => KshVoice.SayOrNull("source.mergeKind.squash"),
+        MergeKind.SquashFastForwardOnly => KshVoice.SayOrNull("source.mergeKind.squashFfOnly"),
+        _ => KshVoice.SayOrNull("source.mergeKind.server"),
+    } ?? option.Summary;
 
     // ===================== PR 충돌을 내 PC 에서 풀기 =====================
     // 1) (작업 중 변경은 스태시) 2) 페치 3) 보내는 브랜치로 바꾸고 원격과 맞춤 4) 원격 받는 브랜치를 병합 -> 충돌이면 3단 화면
@@ -478,7 +492,8 @@ public partial class RepoView
     {
         ShowHistory();
         if (!History.SelectCommit(sha))
-            Main.ShowToast("목록에 없는 Commit", $"불러온 Commit {_commits.Count:N0}개 밖에 있음. History를 아래로 내리면 더 불러옴", say: KshVoice.SayOrNull("source.notListed"));
+            // 원래 설명: $"불러온 Commit {n:N0}개 밖에 있음. History를 아래로 내리면 더 불러옴"
+            Main.ShowToast("목록에 없는 Commit", KshVoice.Say("source.tip.outOfList", _commits.Count.ToString("N0")), say: KshVoice.SayOrNull("source.notListed"));
     }
 
     // ===================== PR 화면 열기 =====================

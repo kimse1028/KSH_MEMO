@@ -17,6 +17,8 @@ public sealed class SettingsContent : StackPanel
     private readonly List<(CharacterTheme Theme, Border Card, Ellipse Ring, Border Check)> _cards = new();
     private readonly ToggleButton _dark, _voice;
     private readonly TextBlock _voiceDetail = new();
+    // v3.3.1 말투: 설명 줄 (말투 스위치·캐릭터가 바뀌면 Sync 에서 다시 씀)
+    private readonly List<(TextBlock Text, Func<string> Make)> _said = new();
     private readonly StackPanel _general = new(), _theme = new();
     private readonly Grid _pages = new();
     private readonly RadioButton _generalTab, _themeTab;
@@ -50,7 +52,8 @@ public sealed class SettingsContent : StackPanel
             AppSettings.Save();
             MainWindow.Current.AutoFetchSettingChanged();
         });
-        _general.Children.Add(Row("자동 Fetch", "열어 둔 저장소를 뒤에서 Fetch해서 Remote에 새 Commit이 오면 알려줌. 내 Branch와 파일은 그대로, 로그인 창은 안 띄움", autoFetch, null));
+        // 원래 설명: "열어 둔 저장소를 뒤에서 Fetch해서 Remote에 새 Commit이 오면 알려줌. 내 Branch와 파일은 그대로, 로그인 창은 안 띄움"
+        _general.Children.Add(Row("자동 Fetch", "", autoFetch, null, Said(() => KshVoice.Say("source.set.autoFetch"))));
 
         var rebase = Switch(AppSettings.Current.PullRebase);
         void SetRebase(bool on)
@@ -60,7 +63,8 @@ public sealed class SettingsContent : StackPanel
             AppSettings.Save();
         }
         rebase.Click += (_, _) => SetRebase(rebase.IsChecked == true);
-        _general.Children.Add(Spaced(Row("Pull 할 때 Rebase", "끄면 Merge. 켜면 내 Commit을 받아온 Commit 위로 다시 올림 (기록이 한 줄로)", rebase, () => SetRebase(!AppSettings.Current.PullRebase))));
+        // 원래 설명: "끄면 Merge. 켜면 내 Commit을 받아온 Commit 위로 다시 올림 (기록이 한 줄로)"
+        _general.Children.Add(Spaced(Row("Pull 할 때 Rebase", "", rebase, () => SetRebase(!AppSettings.Current.PullRebase), Said(() => KshVoice.Say("source.set.rebase")))));
 
         var pullPreview = Switch(AppSettings.Current.PullPreview);
         void SetPullPreview(bool on)
@@ -70,7 +74,8 @@ public sealed class SettingsContent : StackPanel
             AppSettings.Save();
         }
         pullPreview.Click += (_, _) => SetPullPreview(pullPreview.IsChecked == true);
-        _general.Children.Add(Spaced(Row("Pull 전에 받을 Commit 보기", "Pull을 누르면 먼저 받아 보고 들어올 Commit과 바뀌는 파일 수를 보여줌. 끄면 바로 받아서 합침", pullPreview, () => SetPullPreview(!AppSettings.Current.PullPreview))));
+        // 원래 설명: "Pull을 누르면 먼저 받아 보고 들어올 Commit과 바뀌는 파일 수를 보여줌. 끄면 바로 받아서 합침"
+        _general.Children.Add(Spaced(Row("Pull 전에 받을 Commit 보기", "", pullPreview, () => SetPullPreview(!AppSettings.Current.PullPreview), Said(() => KshVoice.Say("source.set.pullPreview")))));
 
         var preview = Switch(AppSettings.Current.PushPreview);
         void SetPreview(bool on)
@@ -80,7 +85,8 @@ public sealed class SettingsContent : StackPanel
             AppSettings.Save();
         }
         preview.Click += (_, _) => SetPreview(preview.IsChecked == true);
-        _general.Children.Add(Spaced(Row("Push 전에 올라갈 Commit 보기", "IntelliJ 처럼 Push를 누르면 목록을 먼저 보여줌. Ctrl+Shift+K 는 이 설정과 상관없이 항상 보여줌", preview, () => SetPreview(!AppSettings.Current.PushPreview))));
+        // 원래 설명: "IntelliJ 처럼 Push를 누르면 목록을 먼저 보여줌. Ctrl+Shift+K 는 이 설정과 상관없이 항상 보여줌"
+        _general.Children.Add(Spaced(Row("Push 전에 올라갈 Commit 보기", "", preview, () => SetPreview(!AppSettings.Current.PushPreview), Said(() => KshVoice.Say("source.set.pushPreview")))));
 
         _general.Children.Add(Header("연결", 22));
         // SSH: 자동 / OpenSSH / PuTTY
@@ -88,9 +94,11 @@ public sealed class SettingsContent : StackPanel
         var current = App.Git?.Ssh ?? Core.SshClient.Auto;
         var ssh = Segments(new[] { ("자동", Core.SshClient.Auto), ("OpenSSH", Core.SshClient.OpenSsh), ("PuTTY", Core.SshClient.Putty) }, current,
             App.ApplySsh, value => value != Core.SshClient.Putty || plink != null);
-        var sshText = "자동: 보통은 OpenSSH(~/.ssh 키). 키가 거절되면 SourceTree 처럼 PuTTY(Pageant 키)로 다시 해봄. "
-                      + (plink != null ? $"plink: {plink}" : "plink 를 못 찾음 (SourceTree 나 PuTTY 를 깔면 생김)");
-        _general.Children.Add(Row("SSH 연결", sshText, ssh, null));
+        // 원래: "자동: 보통은 OpenSSH(~/.ssh 키). 키가 거절되면 SourceTree 처럼 PuTTY(Pageant 키)로 다시 해봄. "
+        //       + (plink 있으면 $"plink: {plink}" : "plink 를 못 찾음 (SourceTree 나 PuTTY 를 깔면 생김)")  - 경로 줄은 그대로
+        string SshText() => KshVoice.Say("source.set.ssh") + " "
+                      + (plink != null ? $"plink: {plink}" : KshVoice.Say("source.set.noPlink"));
+        _general.Children.Add(Row("SSH 연결", "", ssh, null, Said(SshText)));
 
         // 원래: Row("git 위치", App.Git?.GitPath ?? "찾지 못함 · Git for Windows 를 설치해야 함", null, null) - 글자만 있고 바꿀 수 없었음
         _general.Children.Add(Spaced(GitRow()));
@@ -108,12 +116,14 @@ public sealed class SettingsContent : StackPanel
             _theme.Children.Add(grid);
         }
         // 원래: "색, 그림, 창 아이콘이 같이 바뀜. 기본은 하뉴 (노트 앱 Hinamizawa Note 는 미온)"
-        _theme.Children.Add(Muted("색, 그림, 창 아이콘이 같이 바뀜. 기본은 하뉴 (KSH Note 는 미온). KSH Client 에서도 바꿀 수 있음", new Thickness(0, 8, 0, 0)));
+        // v3.3.1 말투. 원래: "색, 그림, 창 아이콘이 같이 바뀜. 기본은 하뉴 (KSH Note 는 미온). KSH Client 에서도 바꿀 수 있음"
+        _theme.Children.Add(Said(() => KshVoice.Say("source.set.theme"), Muted("", new Thickness(0, 8, 0, 0))));
 
         _theme.Children.Add(Header("화면", 22));
         _dark = Switch(false);
         _dark.Click += (_, _) => SetDark(_dark.IsChecked == true);
-        _theme.Children.Add(Row("다크 모드", "캐릭터 그림은 그대로, 색만 어두운 노트 앱 원래 모습으로", _dark, () => SetDark(!ThemeManager.IsDark)));
+        // 원래 설명: "캐릭터 그림은 그대로, 색만 어두운 노트 앱 원래 모습으로" (말투 대사는 Note·Client 다크 설명과 같은 Dark())
+        _theme.Children.Add(Row("다크 모드", "", _dark, () => SetDark(!ThemeManager.IsDark), Said(() => KshVoice.Say("source.set.dark"))));
         // v3.2 캐릭터 말투: 켜져 있으면 아래 줄이 지금 캐릭터의 한 마디, 꺼져 있으면 설명
         _voice = Switch(KshVoice.Enabled);
         _voice.Click += (_, _) => SetVoice(_voice.IsChecked == true);
@@ -130,7 +140,7 @@ public sealed class SettingsContent : StackPanel
     private Border GitRow()
     {
         static string Describe() => App.Git == null
-            ? "찾지 못함 · Git for Windows 를 설치하면 알아서 찾음"
+            ? KshVoice.Say("source.set.gitMissing")   // 원래: "찾지 못함 · Git for Windows 를 설치하면 알아서 찾음"
             : App.Git.GitPath
               + (App.GitVersion != null ? $" · {App.GitVersion}" : "")
               + App.GitState switch { GitHealth.Old => $" · {Core.GitLocator.MinimumVersion} 이상 필요", GitHealth.Broken => " · 실행 안 됨", _ => "" };
@@ -153,7 +163,8 @@ public sealed class SettingsContent : StackPanel
         pick.Click += (_, _) => { if (App.PickGitExe(Window.GetWindow(this))) Update(); };
         App.GitChanged += Update;
         App.GitChecked += Update;
-        Unloaded += (_, _) => { App.GitChanged -= Update; App.GitChecked -= Update; };
+        KshVoice.Changed += Update;   // v3.3.1: git 을 못 찾았을 때 글도 말투라서 같이 바꿈
+        Unloaded += (_, _) => { App.GitChanged -= Update; App.GitChecked -= Update; KshVoice.Changed -= Update; };
         Update();
         return row;
     }
@@ -351,6 +362,16 @@ public sealed class SettingsContent : StackPanel
         _dark.IsChecked = ThemeManager.IsDark;
         _voice.IsChecked = KshVoice.Enabled;
         _voiceDetail.Text = KshVoice.Enabled ? $"“{KshVoice.Sample(ThemeManager.Current.Key)}”" : "알림, 빈 화면 글을 캐릭터 말투로. Commit · Push 같은 단추와 이름은 그대로";
+        foreach (var (text, make) in _said) text.Text = make();
+    }
+
+    // v3.3.1 말투: 설명 줄을 만들어 두고 Sync 때마다 다시 씀
+    private TextBlock Said(Func<string> make, TextBlock? text = null)
+    {
+        text ??= new TextBlock();
+        text.Text = make();
+        _said.Add((text, make));
+        return text;
     }
 
     public void SetVoice(bool on)
