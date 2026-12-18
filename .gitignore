@@ -25,3 +25,8 @@ selftest-bin/
 snapshots-source/
 snapshots-notemac/
 dmg-out/
+# 3.5 Mac 판 셋 더 (CI mac 단계 캡처, dmg 설치 점검 결과)
+snapshots-sourcemac/
+snapshots-usagemac/
+snapshots-clientmac/
+selftest-mac/

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- KSH Source Mac 판 (3.5). tools/ci/package-mac.sh 가 __VERSION__ 을 바꿔서 "KSH Source.app/Contents/Info.plist" 로 넣음 -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>KSH Source</string>
+    <key>CFBundleDisplayName</key>
+    <string>KSH Source</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.kimse1028.ksh.source</string>
+    <key>CFBundleExecutable</key>
+    <string>HinamizawaGit</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon.icns</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleVersion</key>
+    <string>__VERSION__</string>
+    <key>CFBundleShortVersionString</key>
+    <string>__VERSION__</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>ko</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.developer-tools</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <!-- Finder 에서 폴더를 "다음으로 열기 > KSH Source" (저장소 폴더를 Dock 아이콘에 끌어다 놓기도 됨) -->
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Folder</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.folder</string>
+            </array>
+        </dict>
+    </array>
+    <!-- 지울 때 Finder 에 휴지통으로 옮겨 달라고 함 (처음 한 번 허락 창에 이 글이 보임) -->
+    <key>NSAppleEventsUsageDescription</key>
+    <string>지우는 것을 휴지통으로 옮겨서 되돌릴 수 있게 Finder 에 부탁합니다.</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>kimse1028 · 팬심으로 만든 무료 공개 소스</string>
+</dict>
+</plist>

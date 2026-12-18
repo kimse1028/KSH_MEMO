@@ -2,7 +2,7 @@
 #  - PR / main push: 바뀐 파일로 앱을 고름 -> 그 앱만 check (테스트 + 빌드 + 점검 모드). .iss 를 고친 앱은 설치 파일도 만들어 봄
 #  - 태그 v*: 앱 넷 package (단일 exe + 설치 파일 + zip) -> release
 #  - 수동 실행: 앱 넷 check + package, selftest 를 켜면 integration 까지
-#  - (3.4) KSH Note Mac 판: KSHNote/ 를 고치면 mac 점검, 태그·수동이면 .dmg 도 (mac / mac_check)
+#  - Mac 판 (3.4 Note, 3.5 Source · Usage · Client): 그 앱 Mac 폴더를 고치면 mac 점검, 태그·수동이면 .dmg 도 (mac_matrix)
 # 입력(환경 변수): EVENT, BASE(PR 의 base sha 또는 push 의 before), SELFTEST, GITHUB_REF, GITHUB_OUTPUT
 import json
 import os
@@ -31,10 +31,27 @@ APPS = [
 # 여기가 바뀌면 앱 넷 다 (공용 테마·버전·CI 자체)
 COMMON = ["Shared/", "Directory.Build.props", "KSH.slnx", "tools/ci/", ".github/workflows/ksh.yml"]
 
-# KSH Note Mac 판 (3.4, Avalonia). macOS 러너의 mac 단계 하나가 맡음 (점검 + 태그 때 .dmg)
-# KSHNote/ 말고도 WPF 판 KSH Note 와 같이 쓰는 파일(할 일 데이터·검색 규칙·버전 정보)을 고치면 같이 점검
-MAC_PATHS = ["KSHNote/", "StickyTodo/Models/", "StickyTodo/Services/TodoStore.cs", "StickyTodo/Services/TodoSearch.cs",
-             "StickyTodo/Services/AppInfo.cs"]
+# Mac 판 (Avalonia). macOS 러너의 mac 단계(앱마다 한 줄 행렬)가 맡음 (점검 + 태그 때 .dmg)
+#  3.4 KSH Note, 3.5 부터 Source · Usage · Client 도. paths = Mac 판 폴더 + WPF 판과 같이 쓰는 파일, macos = Info.plist·아이콘
+#  exe = 점검 모드로 돌리는 dll 이름, draft = 화면 캡처 초안 릴리스
+#  원래(3.4): MAC_PATHS = ["KSHNote/", "StickyTodo/Models/", ...] 하나
+MAC_APPS = [
+    dict(key="note", name="KSH Note", project="KSHNote/KSHNote.csproj", exe="StickyTodo", draft="ci-snapshots-notemac",
+         prefix="KSHNote", macos="KSHNote/macos/",
+         paths=["KSHNote/", "StickyTodo/Models/", "StickyTodo/Services/TodoStore.cs", "StickyTodo/Services/TodoSearch.cs",
+                "StickyTodo/Services/AppInfo.cs"]),
+    dict(key="source", name="KSH Source", project="KSHSource/KSHSource.csproj", exe="HinamizawaGit", draft="ci-snapshots-sourcemac",
+         prefix="KSHSource", macos="KSHSource/macos/",
+         paths=["KSHSource/", "HinamizawaGit/HinamizawaGit.Core/", "HinamizawaGit/HinamizawaGit/Services/AppSettings.cs",
+                "HinamizawaGit/HinamizawaGit/Services/AppInfo.cs", "HinamizawaGit/HinamizawaGit/SnapshotFakeBitbucket.cs"]),
+    dict(key="usage", name="KSH Usage", project="KSHUsage/KSHUsage.Avalonia/KSHUsage.Avalonia.csproj", exe="KSHUsage",
+         draft="ci-snapshots-usagemac", prefix="KSHUsage", macos="KSHUsage/KSHUsage.Avalonia/macos/",
+         paths=["KSHUsage/KSHUsage.Avalonia/", "KSHUsage/KSHUsage.Core/", "KSHUsage/KSHUsage/Services/UsageSettings.cs",
+                "KSHUsage/KSHUsage/Services/AppInfo.cs"]),
+    dict(key="client", name="KSH Client", project="KSHClient.Avalonia/KSHClient.Avalonia.csproj", exe="KSHClient",
+         draft="ci-snapshots-clientmac", prefix="KSHClient", macos="KSHClient.Avalonia/macos/",
+         paths=["KSHClient.Avalonia/", "KSHClient/Services/"]),
+]
 
 event = os.environ.get("EVENT", "")
 ref = os.environ.get("GITHUB_REF", "")
@@ -68,26 +85,38 @@ def row(app, pack=False):
     return r
 
 
+def mac_row(app, check, pack):
+    r = {k: v for k, v in app.items() if k not in ("paths", "macos")}
+    r["check"] = check
+    r["pack"] = pack
+    return r
+
+
+package = is_tag or manual
 check_rows = []
-mac_check = False
-mac_pack = False   # PR 에서도 dmg 를 만들어 봄: Mac 묶는 스크립트·Info.plist·아이콘을 고쳤을 때만 (.iss 규칙과 같음)
+mac_rows = []
 if is_tag:
-    pass   # 태그는 PR 에서 이미 점검함 -> 설치 파일만
+    # 태그는 PR 에서 이미 점검함 -> 설치 파일·dmg 만
+    mac_rows = [mac_row(a, False, True) for a in MAC_APPS]
 elif manual:
     check_rows = [row(a) for a in APPS]
-    mac_check = True
+    mac_rows = [mac_row(a, True, True) for a in MAC_APPS]
 else:
     files = changed_files()
     everything = files is None or touches(files, COMMON)
-    mac_check = everything or touches(files, MAC_PATHS)
-    mac_pack = files is not None and touches(files, ["tools/ci/package-mac.sh", "KSHNote/macos/"])
     for a in APPS:
         if everything or touches(files, a["paths"]):
             iss_dir = a["iss"].rsplit("/", 1)[0] + "/"
             check_rows.append(row(a, pack=files is not None and touches(files, [a["iss"], iss_dir])))
+    # Mac: 그 앱 폴더를 고치면 점검. PR 에서도 dmg 를 만들어 봄: Mac 묶는 스크립트나 그 앱 Info.plist·아이콘을 고쳤을 때만 (.iss 규칙과 같음)
+    for a in MAC_APPS:
+        check = everything or touches(files, a["paths"])
+        pack = files is not None and touches(files, ["tools/ci/package-mac.sh", a["macos"]])
+        if check or pack:
+            mac_rows.append(mac_row(a, check, pack))
     print("changed:", "all" if files is None else len(files), "files")
 
-package = is_tag or manual
+mac_pack = any(r["pack"] for r in mac_rows)
 selftest = manual and (os.environ.get("SELFTEST", "true").lower() != "false")
 
 out = {
@@ -97,13 +126,14 @@ out = {
     "package": "true" if package else "false",
     "package_matrix": json.dumps({"include": [row(a) for a in APPS]}, ensure_ascii=False),
     "selftest": "true" if selftest else "false",
-    "mac": "true" if (mac_check or package) else "false",
-    "mac_check": "true" if mac_check else "false",
-    "mac_pack": "true" if (mac_pack or package) else "false",
+    "mac": "true" if mac_rows else "false",
+    "mac_matrix": json.dumps({"include": mac_rows}, ensure_ascii=False),
+    # dmg 를 하나라도 만들면 KSH Client 로 진짜 설치·제거를 해 봄 (mac-selftest)
+    "mac_pack": "true" if mac_pack else "false",
 }
 with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
     for k, v in out.items():
         f.write(f"{k}={v}\n")
 print(f"::notice title=KSH plan::v{version} · check: {', '.join(r['key'] + (' +설치 파일' if r['pack'] else '') for r in check_rows) or '없음'}"
-      f" · mac: {' + '.join(w for w, on in (('점검', mac_check), ('dmg', mac_pack or package)) if on) or '안 함'}"
+      f" · mac: {', '.join(r['key'] + ('' if r['check'] else ' (점검 없이)') + (' +dmg' if r['pack'] else '') for r in mac_rows) or '안 함'}"
       f" · package: {'넷 다' if package else '안 함'} · selftest: {'함' if selftest else '안 함'}")

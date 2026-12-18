@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- KSH Usage Mac 판 (3.5). tools/ci/package-mac.sh 가 __VERSION__ 을 바꿔서 "KSH Usage.app/Contents/Info.plist" 로 넣음 -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>KSH Usage</string>
+    <key>CFBundleDisplayName</key>
+    <string>KSH Usage</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.kimse1028.ksh.usage</string>
+    <key>CFBundleExecutable</key>
+    <string>KSHUsage</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon.icns</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleVersion</key>
+    <string>__VERSION__</string>
+    <key>CFBundleShortVersionString</key>
+    <string>__VERSION__</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>ko</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.utilities</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>kimse1028 · 팬심으로 만든 무료 공개 소스</string>
+</dict>
+</plist>
