@@ -3,6 +3,8 @@ name: ksh
 # KSH Note / Source / Usage / Client 빌드·점검·릴리스 (2026-12-17 간소화, 사용자 "액션이 너무 오래 걸림, 간소화")
 #  - PR · main: 바뀐 앱만 빌드 + 테스트 + 점검 모드(화면 캡처 + 동작). 설치 파일은 .iss 를 고친 앱만 만들어 봄. 보통 2~4분
 #  - 태그 v*: 앱 넷 단일 exe + 설치 파일 + portable zip -> 한 릴리스 (화면 캡처·설치 점검 없이, PR 에서 이미 봤으니)
+#  - main 병합: Directory.Build.props 버전의 태그 v<버전> 이 아직 없으면 태그와 똑같이 릴리스하고 그 커밋에 태그도 만듦 (자동 릴리스)
+#          버전을 안 올린 병합은 태그가 이미 있으니 평소처럼 점검만. (2026-12-18 부터. 원래: 사용자가 PC 에서 git tag + git push)
 #  - 수동 실행(Actions > ksh > Run workflow): 앱 넷 전부 점검 + 설치 파일, "selftest" 를 켜면 진짜 설치 점검(integration)까지
 #  - Mac 판 (3.4 KSH Note, 3.5 부터 Source · Usage · Client, Avalonia): 고친 앱만 macOS 에서 빌드 + 점검 모드,
 #          태그·수동이면 .dmg (Apple Silicon, Intel) 도 같은 릴리스에 + KSH Client 로 진짜 dmg 설치 점검 (mac-selftest)
@@ -43,6 +45,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.plan.outputs.version }}
+      release: ${{ steps.plan.outputs.release }}
+      tag: ${{ steps.plan.outputs.tag }}
       check: ${{ steps.plan.outputs.check }}
       check_matrix: ${{ steps.plan.outputs.check_matrix }}
       package: ${{ steps.plan.outputs.package }}
@@ -312,10 +316,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./tools/ci/upload-draft.ps1 -Folder selftest -Name ci-selftest -Notes 'KSH Client 실제 설치 점검 결과'
 
-  # 태그 v* 를 올리면 GitHub Releases 에 넷을 한 릴리스로 (KSH Client 설치 파일이 기본)
+  # 태그 v* 를 올리거나, 버전을 올린 PR 을 main 에 병합하면 GitHub Releases 에 넷을 한 릴리스로 (KSH Client 설치 파일이 기본)
+  # 자동 릴리스면 여기서 그 커밋에 태그 v<버전> 을 만듦 (GITHUB_TOKEN 으로 만든 태그라 워크플로가 또 돌지는 않음)
   # Mac .dmg 가 실패해도 Windows 릴리스는 냄 (그땐 dmg 만 빠짐)
+  # 원래: if: always() && startsWith(github.ref, 'refs/tags/v') && needs.package.result == 'success'
   release:
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.package.result == 'success'
+    if: always() && needs.plan.outputs.release == 'true' && needs.package.result == 'success'
     needs: [plan, package, mac]
     runs-on: ubuntu-latest
     env:
@@ -329,6 +335,8 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ needs.plan.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: KSH ${{ env.VERSION }}
           files: |
             dist/installer-out/KSHClient-Setup-${{ env.VERSION }}.exe
