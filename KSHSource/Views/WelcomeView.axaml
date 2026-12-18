@@ -1,0 +1,116 @@
+<UserControl x:Class="HinamizawaGit.Views.WelcomeView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 첫 화면 (열린 저장소가 없을 때, + 탭): 저장소 열기/클론/새로 만들기 + 최근 저장소 -->
+    <UserControl.Resources>
+        <!-- 큰 동작 카드 3개 -->
+        <ControlTheme x:Key="ActionCard" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="Bd" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                            BorderThickness="1" CornerRadius="12" Padding="16,14">
+                        <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ Border#Bd">
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentLineBrush}"/>
+                <Setter Property="Background" Value="{DynamicResource SelectionBrush}"/>
+            </Style>
+            <Style Selector="^:pressed /template/ Border#Bd">
+                <Setter Property="Opacity" Value="0.85"/>
+            </Style>
+        </ControlTheme>
+    </UserControl.Resources>
+
+    <Grid Background="{DynamicResource BgBrush}">
+        <!-- 캐릭터 전신 (노트 앱 달력 뒤와 같은 옅기). 클릭은 통과 -->
+        <Image Source="{DynamicResource MascotFullImage}" Opacity="{DynamicResource BackdropOpacity}"
+               HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="40,0,0,0" MaxHeight="760"
+               IsHitTestVisible="False" RenderOptions.BitmapInterpolationMode="HighQuality" Stretch="Uniform"/>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Width="560" Margin="0,64,0,40" HorizontalAlignment="Center">
+                <!-- 머리: 얼굴 + 이름 -->
+                <StackPanel Orientation="Horizontal">
+                    <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                        <Image Source="{DynamicResource MascotProfileImage}" Width="48" Height="48"
+                               RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                    </Border>
+                    <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="KSH Source" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock x:Name="Subtitle" Text="저장소를 열어서 시작" FontSize="13" Margin="1,2,0,0" MaxWidth="470" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource MutedBrush}"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- git 이 없을 때 / 오래됐을 때 (v0.7.1: 빨간 경고 대신 차분한 카드, 설치가 끝나면 알아서 다시 찾음)
+                     원래: ConflictBgBrush 카드 "git 을 찾지 못함" + "설치하고 다시 켜야 함" -->
+                <Border x:Name="NoGitCard" Margin="0,28,0,0" CornerRadius="14" Padding="20,18,20,16" IsVisible="False"
+                        Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <Border Width="38" Height="38" CornerRadius="19" VerticalAlignment="Top" Background="{DynamicResource AccentSoftBrush}">
+                            <Path Classes="glyph" Data="{StaticResource BranchGeo}" Stroke="{DynamicResource AccentBrush}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="14,1,0,0">
+                            <TextBlock x:Name="NoGitTitle" Text="Git 이 필요함" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                            <TextBlock x:Name="NoGitText" FontSize="12.5" LineHeight="19" Margin="0,4,0,14" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource SecondaryBrush}"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="GetGitButton" Content="Git for Windows 받기" Theme="{StaticResource PrimaryButton}" Click="GetGit_Click"/>
+                                <Button x:Name="PickGitButton" Content="git.exe 고르기" Theme="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="PickGit_Click"/>
+                            </StackPanel>
+                            <StackPanel x:Name="NoGitWatch" Orientation="Horizontal" Margin="1,14,0,0" Background="Transparent"
+                                        ToolTip.Tip="찾아보는 곳: PATH, Program Files\Git, SourceTree 내장 Git, GitHub Desktop 안의 git">
+                                <Ellipse x:Name="WatchDot" Width="6" Height="6" VerticalAlignment="Center" Fill="{DynamicResource AccentBrush}"/>
+                                <TextBlock x:Name="NoGitWatchText" Text="설치가 끝나면 알아서 찾음 · 다시 켤 필요 없음" FontSize="11.5" Margin="8,0,0,0"
+                                           Foreground="{DynamicResource MutedBrush}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 동작 3개 -->
+                <UniformGrid x:Name="Actions" Columns="3" Margin="-6,28,-6,0">
+                    <Button Theme="{StaticResource ActionCard}" Margin="6,0" Click="Open_Click">
+                        <StackPanel>
+                            <TextBlock Text="&#xE838;" FontFamily="{StaticResource IconFont}" FontSize="18" Foreground="{DynamicResource AccentBrush}"/>
+                            <TextBlock Text="저장소 열기" FontSize="13" FontWeight="SemiBold" Margin="0,10,0,0"/>
+                            <TextBlock x:Name="OpenHint" Text="PC 에 있는 폴더 · Ctrl+O" FontSize="11" Margin="0,2,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Theme="{StaticResource ActionCard}" Margin="6,0" Click="Clone_Click">
+                        <StackPanel>
+                            <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="18" Foreground="{DynamicResource AccentBrush}"/>
+                            <TextBlock Text="Clone" FontSize="13" FontWeight="SemiBold" Margin="0,10,0,0"/>
+                            <TextBlock Text="GitHub 주소로 받아오기" FontSize="11" Margin="0,2,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Theme="{StaticResource ActionCard}" Margin="6,0" Click="New_Click">
+                        <StackPanel>
+                            <TextBlock Text="&#xE710;" FontFamily="{StaticResource IconFont}" FontSize="18" Foreground="{DynamicResource AccentBrush}"/>
+                            <TextBlock Text="새 저장소" FontSize="13" FontWeight="SemiBold" Margin="0,10,0,0"/>
+                            <TextBlock Text="빈 폴더에서 시작" FontSize="11" Margin="0,2,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                        </StackPanel>
+                    </Button>
+                </UniformGrid>
+
+                <!-- 최근 저장소 -->
+                <TextBlock x:Name="RecentHeader" Text="최근 저장소" Theme="{StaticResource SectionHeader}" Margin="2,32,0,8"/>
+                <StackPanel x:Name="RecentList"/>
+                <TextBlock x:Name="RecentEmpty" Text="아직 연 저장소가 없음. 폴더를 창에 끌어다 놓아도 열림" FontSize="12" Margin="2,4,0,0"
+                           Foreground="{DynamicResource WaitingBrush}" IsVisible="False"/>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

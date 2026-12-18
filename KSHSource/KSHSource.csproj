@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- KSH Source 크로스 플랫폼판 (v3.5, 사용자 "그냥 한번에 다 만들어줘" = 네 앱 모두 Mac 에서).
+       화면을 WPF 대신 Avalonia 로 옮긴 것. Mac 릴리스(dmg)는 이 판, Windows 설치본은 WPF 판(HinamizawaGit/HinamizawaGit) 그대로.
+       git 다루기·PR·diff·충돌 풀기 규칙(HinamizawaGit.Core)과 설정 파일(AppSettings), 테마 색·말투(Shared)는 WPF 판과 같은 파일.
+       화면 코드(Views)는 WPF 판을 옮겨 온 것: WPF 이름을 그대로 쓰게 해 주는 다리(Compat/WpfCompat.cs) 덕에 두 판이 거의 같은 모양 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>HinamizawaGit</RootNamespace>
+    <!-- 실행 파일 이름·설정 폴더는 WPF 판과 같게 (HinamizawaGit). 보이는 이름만 KSH Source -->
+    <AssemblyName>HinamizawaGit</AssemblyName>
+    <Product>KSH Source</Product>
+    <AssemblyTitle>KSH Source</AssemblyTitle>
+    <ApplicationIcon>..\Shared\Themes\hanyu\icon.ico</ApplicationIcon>
+    <DefineConstants>$(DefineConstants);KSH_AVALONIA</DefineConstants>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <RuntimeIdentifiers>osx-arm64;osx-x64;win-x64;linux-x64</RuntimeIdentifiers>
+    <!-- WPF 판 코드를 그대로 옮겨 와서 생기는 경고(쓰지 않는 값 등)는 WPF 판과 같게 둠 -->
+    <NoWarn>$(NoWarn);CS0618</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildTime</_Parameter1>
+      <_Parameter2>$([System.DateTime]::UtcNow.ToString("yyyy-MM-dd HH:mm:ss"))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HinamizawaGit\HinamizawaGit.Core\HinamizawaGit.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WPF 판과 같은 파일 (설정 파일, 버전 정보, 점검 모드용 가짜 Bitbucket). WPF 를 안 쓰는 순수 C# -->
+    <Compile Include="..\HinamizawaGit\HinamizawaGit\Services\AppSettings.cs" Link="Services\AppSettings.cs" />
+    <Compile Include="..\HinamizawaGit\HinamizawaGit\Services\AppInfo.cs" Link="Services\AppInfo.cs" />
+    <Compile Include="..\HinamizawaGit\HinamizawaGit\SnapshotFakeBitbucket.cs" Link="SnapshotFakeBitbucket.cs" />
+    <!-- 네 앱 공용: 캐릭터 테마 색, KSH Client 테마 편지, 새 버전 확인, 캐릭터 말투 -->
+    <Compile Include="..\Shared\KshThemes.cs" Link="Shared\KshThemes.cs" />
+    <Compile Include="..\Shared\ThemeRequest.cs" Link="Shared\ThemeRequest.cs" />
+    <Compile Include="..\Shared\KshUpdate.cs" Link="Shared\KshUpdate.cs" />
+    <Compile Include="..\Shared\Voice\*.cs" Link="Shared\Voice\%(Filename)%(Extension)" />
+    <!-- Avalonia 판 공용 (운영체제별 단축키·글꼴, 움직임, 앱 신호, 키체인, 점검 도구, 컨트롤 모양) -->
+    <Compile Include="..\Shared\Avalonia\*.cs" Link="Shared\Avalonia\%(Filename)%(Extension)" />
+    <AvaloniaXaml Include="..\Shared\Avalonia\KshControls.axaml" Link="Shared\KshControls.axaml" />
+    <Using Include="Ksh.Themes" />
+    <Using Include="Ksh.Ui" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 캐릭터 그림: avares://HinamizawaGit/Assets/Themes/<캐릭터>/<파일>, 아이콘 글꼴: avares://HinamizawaGit/Assets/Fonts -->
+    <AvaloniaResource Include="..\Shared\Themes\**\*.png" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\Shared\Themes\**\*.ico" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\Shared\Avalonia\KshIcons.ttf" Link="Assets\Fonts\KshIcons.ttf" />
+  </ItemGroup>
+
+</Project>

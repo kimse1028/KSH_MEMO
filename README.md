@@ -7,13 +7,14 @@
 
 <p align="center">
   KSH Note · KSH Source · KSH Usage · KSH Client<br>
-  <sub>캐릭터 테마로 꾸미는 Windows 작업 도구 묶음</sub>
+  <sub>캐릭터 테마로 꾸미는 Windows · Mac 작업 도구 묶음</sub>
 </p>
 
 <p align="center">
   <a href="https://github.com/kimse1028/KSH_MEMO/releases/latest"><img src="https://img.shields.io/github/v/release/kimse1028/KSH_MEMO?label=%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C&color=E8B04B&labelColor=1C1B19" alt="최신 버전"></a>
   <a href="https://github.com/kimse1028/KSH_MEMO/actions/workflows/ksh.yml"><img src="https://github.com/kimse1028/KSH_MEMO/actions/workflows/ksh.yml/badge.svg" alt="빌드"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-1C1B19?labelColor=1C1B19" alt="Windows">
+  <img src="https://img.shields.io/badge/macOS-13%2B-1C1B19?labelColor=1C1B19" alt="macOS">
 </p>
 
 <p align="center"><sub>『쓰르라미 울 적에』, 『걸즈 밴드 크라이』 팬이 만든 비공식 무료 오픈소스 앱. 원작자·권리자와 관계없으며, 캐릭터에 대한 권리는 원작 권리자에게 있음</sub></p>
@@ -39,6 +40,14 @@
 - 앱 하나만 쓰려면 `KSHNote-Setup-x.y.z.exe` / `KSHSource-Setup-x.y.z.exe` / `KSHUsage-Setup-x.y.z.exe` 를 바로 실행해도 됨. 설치 없이 쓰려면 `...-portable.zip`
 - 서명 안 된 프로그램이라 SmartScreen 경고가 뜨면 `추가 정보` > `실행`
 - 예전 Hinamizawa Note / Hinamizawa Git (그 전 StickyTodo, Mion's Note) 이 깔려 있으면 Client 에 "업데이트"로 보임. 할 일 데이터, 설정, 위치, 작업표시줄 고정은 그대로 이어지고 예전 이름 바로가기는 새 이름으로 바뀜. 실행 파일(`StickyTodo.exe`, `HinamizawaGit.exe`)과 저장 폴더는 일부러 예전 이름 그대로 둠
+
+### Mac (v3.4 KSH Note, v3.5 부터 넷 다)
+[Releases](https://github.com/kimse1028/KSH_MEMO/releases/latest)에서 **`KSHClient-x.y.z-mac-arm64.dmg`** (Apple Silicon, M1 이후. Intel Mac 은 `-mac-x64.dmg`) 하나만 받아서 KSH Client 를 Applications 로 끌어다 놓고 켬
+- Client 카드에서 [설치] 하면 그 앱 dmg 만 받아서 응용 프로그램 폴더에 넣음 (관리자 계정이 아니면 내 홈의 `~/Applications`). 설치 옵션은 "로그인할 때 실행" (Note, Usage)
+- [업데이트]·[제거](휴지통으로)·앱별 테마는 Windows 와 같음. 앱의 [업데이트] 알약도 Mac Client 를 엶
+- Apple 개발자 서명이 없어서 브라우저로 받은 dmg 는 처음 켤 때 `시스템 설정` > `개인정보 보호 및 보안` > `그래도 열기` (한 번만). Client 가 받아 넣은 앱은 이 창 없이 켜짐
+- 화면은 Avalonia 로 다시 짠 Mac 판 (`KSHNote/`, `KSHSource/`, `KSHUsage/KSHUsage.Avalonia/`, `KSHClient.Avalonia/`). 할 일·git·사용량 규칙과 테마·말투는 Windows 판과 같은 파일이라 설정·데이터 모양이 같음 (저장 위치는 `~/Library/Application Support/`)
+- ⌘ 단축키, 메뉴 막대 아이콘(Note, Usage), 왼쪽 위 신호등 단추, Finder "다음으로 열기"(Source), 키체인(GitHub 토큰, claude.ai 로그인)
 
 ### KSH Client
 - 카드 세 장 (KSH Note, KSH Source, KSH Usage. v3.0 은 두 장): 설치 여부와 버전, 켜져 있는지, 지금 테마. 버튼 하나가 상황에 맞게 [설치] / [업데이트] / [열기]

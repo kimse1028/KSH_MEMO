@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- KSH Client Mac 판 (v3.5, 사용자 "그냥 한번에 다 만들어줘" = 네 앱 모두 Mac 에서).
+       화면을 WPF 대신 Avalonia 로 다시 짠 것. Mac 릴리스(dmg)는 이 판, Windows 설치본은 WPF 판(KSHClient/) 그대로.
+       Mac 에서 하는 일: 릴리스의 dmg(KSHNote-<버전>-mac-<칩>.dmg ...)를 받아 응용 프로그램 폴더에 넣고(설치·업데이트),
+       휴지통으로 옮기고(제거), 앱별 테마 편지를 씀. 앱 목록·릴리스 고르기·테마 읽기·설정 파일은 WPF 판과 같은 파일 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>KshClient</RootNamespace>
+    <AssemblyName>KSHClient</AssemblyName>
+    <Product>KSH Client</Product>
+    <AssemblyTitle>KSH Client</AssemblyTitle>
+    <ApplicationIcon>..\Shared\Themes\nina\icon.ico</ApplicationIcon>
+    <DefineConstants>$(DefineConstants);KSH_AVALONIA</DefineConstants>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <RuntimeIdentifiers>osx-arm64;osx-x64;win-x64;linux-x64</RuntimeIdentifiers>
+    <!-- WPF 판에서 링크한 Windows 설치 목록 읽기(InstallRegistry)는 Mac 에선 안 부름 -->
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildTime</_Parameter1>
+      <_Parameter2>$([System.DateTime]::UtcNow.ToString("yyyy-MM-dd HH:mm:ss"))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WPF 판과 같은 파일 (앱 목록·AppId, 릴리스 고르기, 받기, 앱 테마 읽기, Client 설정, 버전 정보). WPF 를 안 쓰는 순수 C# -->
+    <Compile Include="..\KSHClient\Services\Products.cs" Link="Services\Products.cs" />
+    <Compile Include="..\KSHClient\Services\ReleaseFeed.cs" Link="Services\ReleaseFeed.cs" />
+    <Compile Include="..\KSHClient\Services\Installer.cs" Link="Services\Installer.cs" />
+    <Compile Include="..\KSHClient\Services\InstallRegistry.cs" Link="Services\InstallRegistry.cs" />
+    <Compile Include="..\KSHClient\Services\AppThemes.cs" Link="Services\AppThemes.cs" />
+    <Compile Include="..\KSHClient\Services\ClientSettings.cs" Link="Services\ClientSettings.cs" />
+    <Compile Include="..\KSHClient\Services\AppInfo.cs" Link="Services\AppInfo.cs" />
+    <!-- 네 앱 공용: 캐릭터 테마 색, 테마 편지, 새 버전 확인, 캐릭터 말투 -->
+    <Compile Include="..\Shared\KshThemes.cs" Link="Shared\KshThemes.cs" />
+    <Compile Include="..\Shared\ThemeRequest.cs" Link="Shared\ThemeRequest.cs" />
+    <Compile Include="..\Shared\KshUpdate.cs" Link="Shared\KshUpdate.cs" />
+    <Compile Include="..\Shared\Voice\*.cs" Link="Shared\Voice\%(Filename)%(Extension)" />
+    <!-- Avalonia 판 공용 (운영체제별 단축키·글꼴, 움직임, 앱 신호, 점검 도구, 컨트롤 모양) -->
+    <Compile Include="..\Shared\Avalonia\*.cs" Link="Shared\Avalonia\%(Filename)%(Extension)" />
+    <AvaloniaXaml Include="..\Shared\Avalonia\KshControls.axaml" Link="Shared\KshControls.axaml" />
+    <Using Include="Ksh.Themes" />
+    <Using Include="Ksh.Ui" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 캐릭터 그림: avares://KSHClient/Assets/Themes/<캐릭터>/<파일>, 아이콘 글꼴: avares://KSHClient/Assets/Fonts -->
+    <AvaloniaResource Include="..\Shared\Themes\**\*.png" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\Shared\Themes\**\*.ico" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\Shared\Avalonia\KshIcons.ttf" Link="Assets\Fonts\KshIcons.ttf" />
+  </ItemGroup>
+
+</Project>

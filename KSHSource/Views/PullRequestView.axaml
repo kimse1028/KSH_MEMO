@@ -1,0 +1,270 @@
+<UserControl x:Class="HinamizawaGit.Views.PullRequestView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:HinamizawaGit.Views">
+    <!-- PR 보기: 왼쪽 열린 PR 목록, 오른쪽 고른 PR (머리 + [대화 | 커밋 | 파일] + 댓글 쓰기) -->
+    <UserControl.Resources>
+        <!-- 목록 한 줄: 제목 / 보내는 → 받는 / #번호 · 작성자 · 언제 -->
+        <DataTemplate x:Key="PrRowTemplate" DataType="v:PrRow">
+            <Grid Margin="4,9,4,10" Background="Transparent" ToolTip.Tip="{Binding Tip}" RowDefinitions="Auto,Auto,Auto">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" CornerRadius="7" Padding="6,0" Margin="6,0,0,0" Height="16"
+                            VerticalAlignment="Center" Background="{DynamicResource HoverBrush}" IsVisible="{Binding Draft}">
+                        <TextBlock Text="초안" FontSize="10" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                    </Border>
+                    <TextBlock Classes="prTitle" Classes.draft="{Binding Draft}" Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <TextBlock Grid.Row="1" Text="{Binding Route}" FontSize="11.5" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource SecondaryBrush}"/>
+                <TextBlock Grid.Row="2" Text="{Binding Meta}" FontSize="11" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource MutedBrush}"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- 커밋 한 줄 -->
+        <DataTemplate x:Key="PrCommitTemplate" DataType="v:PrCommitRow">
+            <Grid Height="30" Background="Transparent" ToolTip.Tip="{Binding Tip}" ColumnDefinitions="*,Auto,74">
+                <TextBlock Text="{Binding Subject}" Margin="18,0,12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextBrush}"/>
+                <TextBlock Grid.Column="1" Text="{Binding Meta}" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,14,0"
+                           Foreground="{DynamicResource MutedBrush}"/>
+                <TextBlock Grid.Column="2" Text="{Binding ShortSha}" FontSize="11" VerticalAlignment="Center"
+                           FontFamily="{DynamicResource MonoFont}" Foreground="{DynamicResource WaitingBrush}"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- 바뀐 파일 한 줄 (+ 댓글 수) -->
+        <DataTemplate x:Key="PrFileTemplate" DataType="v:PrFileRow">
+            <Grid Height="28" Background="Transparent" ToolTip.Tip="{Binding Tip}" ColumnDefinitions="Auto,*,Auto">
+                <Border Classes="chip" Width="18" Height="18" CornerRadius="5" VerticalAlignment="Center">
+                    <TextBlock Classes="letter" Classes.mod="{Binding IsModified}" Classes.add="{Binding IsAdded}"
+                               Classes.del="{Binding IsDeleted}" Classes.ren="{Binding IsRenamed}"
+                               Text="{Binding Letter}" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Grid.Column="1" Margin="9,0,4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                    <Run Text="{Binding FileName, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/><Run
+                         Text="{Binding FolderSuffix, Mode=OneWay}" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                </TextBlock>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,2,0"
+                            IsVisible="{Binding HasComments}">
+                    <TextBlock Text="&#xE90A;" FontFamily="{DynamicResource IconFont}" FontSize="10" VerticalAlignment="Center"
+                               Margin="0,1,4,0" Foreground="{DynamicResource MutedBrush}"/>
+                    <TextBlock Text="{Binding CommentCount}" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.prTitle"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Style>
+        <Style Selector="TextBlock.prTitle.draft"><Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}"/></Style>
+    </UserControl.Styles>
+
+    <Grid Background="{DynamicResource SurfaceBrush}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="264" MinWidth="200" MaxWidth="460"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ===================== 왼쪽: 열린 PR ===================== -->
+        <Grid Grid.Column="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="40"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid>
+                <TextBlock x:Name="CountText" Theme="{StaticResource SectionHeader}" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Button Theme="{StaticResource IconButton}" Content="&#xE72C;" FontSize="11" Width="26" Height="26"
+                            ToolTip.Tip="새로 읽기 (F5)" Click="Reload_Click"/>
+                    <Button x:Name="NewButton" Theme="{StaticResource IconButton}" Content="&#xE710;" FontSize="11" Width="26" Height="26"
+                            ToolTip.Tip="새로 만들기 (Ctrl+Alt+P)" Click="New_Click"/>
+                </StackPanel>
+                <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource LineBrush}"/>
+            </Grid>
+            <ListBox x:Name="List" Grid.Row="1" ItemTemplate="{StaticResource PrRowTemplate}" ItemContainerTheme="{StaticResource RoundRow}"
+                     Padding="0,6,0,6" SelectionChanged="List_SelectionChanged" DoubleTapped="List_MouseDoubleClick"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+            <StackPanel x:Name="ListEmpty" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16,0,16,40"
+                        IsVisible="False">
+                <Image Source="{DynamicResource MascotSdImage}" Height="96" Opacity="{DynamicResource EmptyMascotOpacity}"
+                       RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                <TextBlock x:Name="ListEmptyText" FontSize="12" Margin="0,10,0,0" HorizontalAlignment="Center" TextAlignment="Center"
+                           TextWrapping="Wrap" Foreground="{DynamicResource WaitingBrush}"/>
+                <Button x:Name="ListEmptyButton" Theme="{StaticResource TextButton}" HorizontalAlignment="Center" Margin="0,6,0,0"
+                        Click="ListEmptyButton_Click" IsVisible="False"/>
+            </StackPanel>
+        </Grid>
+
+        <GridSplitter Grid.Column="1" Width="5" Theme="{StaticResource Splitter}" HorizontalAlignment="Center"
+                      VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext"/>
+
+        <!-- ===================== 오른쪽: 고른 PR ===================== -->
+        <Grid x:Name="DetailPane" Grid.Column="2" IsVisible="False">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- 머리: 제목 / 브랜치 · 번호 · 작성자 / 상태 ........ 버튼 -->
+            <StackPanel Grid.Row="0" Margin="20,14,16,0">
+                <TextBlock x:Name="TitleText" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="48"
+                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextBrush}"/>
+                <TextBlock x:Name="MetaText" FontSize="12" Margin="0,5,0,0" TextTrimming="CharacterEllipsis">
+                    <Run x:Name="RouteSource" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryBrush}"/><Run
+                         Text="  &#x2192;  " Foreground="{DynamicResource AccentBrush}"/><Run
+                         x:Name="RouteTarget" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryBrush}"/><Run
+                         x:Name="MetaRest" Foreground="{DynamicResource MutedBrush}"/>
+                </TextBlock>
+                <Grid Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <WrapPanel x:Name="Pills" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                        <Button x:Name="MoreButton" Theme="{StaticResource IconButton}" Content="&#xE712;" ToolTip.Tip="더 보기" Click="More_Click">
+                            
+                        </Button>
+                        <Button x:Name="BrowserButton" Theme="{StaticResource IconButton}" Content="&#xE8A7;" Margin="2,0,0,0"
+                                ToolTip.Tip="브라우저에서 열기" Click="Browser_Click"/>
+                        <Button x:Name="ApproveButton" Theme="{StaticResource ToolButton}" Margin="6,0,0,0" Click="Approve_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="ApproveIcon" Text="&#xE73E;" FontFamily="{DynamicResource IconFont}" FontSize="12"
+                                           VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock x:Name="ApproveText" Text="승인" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="MergeButton" Theme="{StaticResource PrimaryButton}" Height="30" Padding="14,0" Margin="6,0,0,0"
+                                Click="Merge_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Classes="glyph" Data="{StaticResource MergeGeo}" Margin="0,0,6,0"/>
+                                <TextBlock Text="Merge" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+
+            <!-- [대화 | 커밋 | 파일] -->
+            <Grid Grid.Row="1" Margin="16,12,16,0" Height="40">
+                <Border CornerRadius="9" Padding="2" Background="{DynamicResource HoverBrush}" HorizontalAlignment="Left"
+                        VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="TalkTab" Theme="{StaticResource Segment}" GroupName="PrView" IsChecked="True" IsCheckedChanged="Tab_Checked">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="대화"/>
+                                <TextBlock x:Name="TalkCount" Margin="6,0,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="CommitsTab" Theme="{StaticResource Segment}" GroupName="PrView" IsCheckedChanged="Tab_Checked">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Commit"/>
+                                <TextBlock x:Name="CommitsCount" Margin="6,0,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="FilesTab" Theme="{StaticResource Segment}" GroupName="PrView" IsCheckedChanged="Tab_Checked">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="파일"/>
+                                <TextBlock x:Name="FilesCount" Margin="6,0,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                            </StackPanel>
+                        </RadioButton>
+                    </StackPanel>
+                </Border>
+                <TextBlock x:Name="LoadingText" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11"
+                           Foreground="{DynamicResource MutedBrush}"/>
+            </Grid>
+
+            <!-- 내 PC 의 원격 브랜치가 서버보다 오래됨 -->
+            <Border x:Name="StaleBar" Grid.Row="2" Margin="16,8,16,0" Padding="12,7,8,7" CornerRadius="8" IsVisible="False"
+                    Background="{DynamicResource HunkBgBrush}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Theme="{StaticResource TextButton}" Content="Fetch" Click="Fetch_Click"/>
+                    <TextBlock x:Name="StaleText" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Foreground="{DynamicResource SecondaryBrush}"/>
+                </DockPanel>
+            </Border>
+
+            <!-- ===== 본문 ===== -->
+            <Grid Grid.Row="3" Margin="0,8,0,0">
+                <Border Height="1" VerticalAlignment="Top" Background="{DynamicResource LineBrush}"/>
+
+                <!-- 대화 -->
+                <ScrollViewer x:Name="TalkScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                              Focusable="False" Margin="0,1,0,0">
+                    <StackPanel x:Name="TalkPanel" Margin="20,14,20,18" MaxWidth="880" HorizontalAlignment="Stretch"/>
+                </ScrollViewer>
+
+                <!-- 커밋 -->
+                <ListBox x:Name="CommitList" Margin="0,1,0,0" ItemTemplate="{StaticResource PrCommitTemplate}"
+                         ItemContainerTheme="{StaticResource FlatRow}" IsVisible="False" DoubleTapped="CommitList_MouseDoubleClick"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+
+                <!-- 파일 + diff -->
+                <Grid x:Name="FilesPane" Margin="0,1,0,0" IsVisible="False">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="280" MinWidth="180" MaxWidth="560"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <ListBox x:Name="FileList" ItemTemplate="{StaticResource PrFileTemplate}" ItemContainerTheme="{StaticResource RoundRow}"
+                             Padding="0,6,0,6" SelectionChanged="FileList_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+                    <GridSplitter Grid.Column="1" Width="5" Theme="{StaticResource Splitter}" HorizontalAlignment="Center"
+                                  VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext"/>
+                    <v:DiffView x:Name="Diff" Grid.Column="2"/>
+                </Grid>
+
+                <!-- 비었을 때 / 브랜치가 내 PC 에 없을 때 / 못 읽었을 때 -->
+                <StackPanel x:Name="BodyNote" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,0,24,30"
+                            IsVisible="False">
+                    <Image Source="{DynamicResource MascotSdImage}" Height="96" Opacity="{DynamicResource EmptyMascotOpacity}"
+                           RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                    <TextBlock x:Name="BodyNoteText" FontSize="12" Margin="0,10,0,0" HorizontalAlignment="Center" TextAlignment="Center"
+                               TextWrapping="Wrap" MaxWidth="380" LineHeight="18" Foreground="{DynamicResource WaitingBrush}"/>
+                    <Button x:Name="BodyNoteButton" Theme="{StaticResource TextButton}" HorizontalAlignment="Center" Margin="0,6,0,0"
+                            Click="BodyNoteButton_Click" IsVisible="False"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- ===== 댓글 쓰기 (대화에서만) ===== -->
+            <Border x:Name="Composer" Grid.Row="4" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}" Padding="16,10,16,12">
+                <StackPanel>
+                    <Border x:Name="ReplyChip" CornerRadius="8" Padding="10,4,4,4" Margin="0,0,0,8" HorizontalAlignment="Left"
+                            Background="{DynamicResource AccentSoftBrush}" IsVisible="False">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE97A;" FontFamily="{DynamicResource IconFont}" FontSize="11" VerticalAlignment="Center"
+                                       Margin="0,0,6,0" Foreground="{DynamicResource AccentBrush}"/>
+                            <TextBlock x:Name="ReplyText" FontSize="11.5" VerticalAlignment="Center" MaxWidth="420"
+                                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AccentBrush}"/>
+                            <Button Theme="{StaticResource IconButton}" Content="&#xE711;" FontSize="9" Width="20" Height="20" Margin="6,0,0,0"
+                                    ToolTip.Tip="답글 그만 (Esc)" Click="CancelReply_Click"/>
+                        </StackPanel>
+                    </Border>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <!-- 원래: 한 줄로 시작해서 120 까지 늘어나는 글 칸 -> GitHub 식 글쓰기 칸 (서식 단추, 미리보기, 높이 손잡이) -->
+                        <v:MarkdownEditor x:Name="CommentBox"/>
+                        <Button x:Name="SendButton" Grid.Column="1" Theme="{StaticResource PrimaryButton}" Content="보내기" Height="34"
+                                Margin="10,0,0,13" VerticalAlignment="Bottom" IsEnabled="False" Click="Send_Click"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- 아무것도 안 골랐을 때 -->
+        <StackPanel x:Name="DetailEmpty" Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,40">
+            <Image Source="{DynamicResource MascotSdImage}" Height="120" Opacity="{DynamicResource EmptyMascotOpacity}"
+                   RenderOptions.BitmapInterpolationMode="HighQuality"/>
+            <TextBlock x:Name="DetailEmptyText" Text="왼쪽에서 PR 을 고르면 대화와 바뀐 내용이 보임" FontSize="12" Margin="0,12,0,0"
+                       HorizontalAlignment="Center" Foreground="{DynamicResource WaitingBrush}"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

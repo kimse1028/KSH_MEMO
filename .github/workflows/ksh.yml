@@ -4,7 +4,8 @@ name: ksh
 #  - PR · main: 바뀐 앱만 빌드 + 테스트 + 점검 모드(화면 캡처 + 동작). 설치 파일은 .iss 를 고친 앱만 만들어 봄. 보통 2~4분
 #  - 태그 v*: 앱 넷 단일 exe + 설치 파일 + portable zip -> 한 릴리스 (화면 캡처·설치 점검 없이, PR 에서 이미 봤으니)
 #  - 수동 실행(Actions > ksh > Run workflow): 앱 넷 전부 점검 + 설치 파일, "selftest" 를 켜면 진짜 설치 점검(integration)까지
-#  - (3.4) KSH Note Mac 판(KSHNote/, Avalonia): 고친 PR 만 macOS 에서 빌드 + 점검 모드, 태그·수동이면 .dmg (Apple Silicon, Intel) 도 같은 릴리스에
+#  - Mac 판 (3.4 KSH Note, 3.5 부터 Source · Usage · Client, Avalonia): 고친 앱만 macOS 에서 빌드 + 점검 모드,
+#          태그·수동이면 .dmg (Apple Silicon, Intel) 도 같은 릴리스에 + KSH Client 로 진짜 dmg 설치 점검 (mac-selftest)
 #          (dmg 묶는 스크립트·Info.plist·아이콘을 고친 PR 은 dmg 도 만들어 봄)
 # 원래(v3.0~v3.1.0): 무엇을 고치든 매번 앱 넷 단일 exe·캡처·설치 파일 + 진짜 설치 점검(integration)까지 돌았음 (7~9분, integration 이 가끔 러너째 멈춤)
 on:
@@ -48,7 +49,7 @@ jobs:
       package_matrix: ${{ steps.plan.outputs.package_matrix }}
       selftest: ${{ steps.plan.outputs.selftest }}
       mac: ${{ steps.plan.outputs.mac }}
-      mac_check: ${{ steps.plan.outputs.mac_check }}
+      mac_matrix: ${{ steps.plan.outputs.mac_matrix }}
       mac_pack: ${{ steps.plan.outputs.mac_pack }}
     steps:
       - uses: actions/checkout@v5
@@ -128,14 +129,19 @@ jobs:
             installer-out/${{ matrix.prefix }}-Setup-*.exe
             selftest-bin/*
 
-  # KSH Note Mac 판 (3.4): PR·main 은 KSHNote 를 고쳤을 때만 빌드 + 점검 모드 (화면 없이 그려서 캡처 + 동작 점검)
+  # Mac 판 (3.4 KSH Note, 3.5 부터 Source · Usage · Client): 앱마다 macOS 러너 하나 (행렬, 동시에 돎)
+  # PR·main 은 그 앱 Mac 폴더를 고쳤을 때만 빌드 + 점검 모드 (화면 없이 그려서 캡처 + 동작 점검)
   # 태그·수동: .dmg 두 개 (arm64 = Apple Silicon, x64 = Intel). Windows 단계와 따로 돌아서 기다리는 시간은 안 늘어남
+  # 원래(3.4): KSH Note 하나만 도는 mac 단계 (name: mac (KSH Note))
   mac:
     needs: plan
     if: needs.plan.outputs.mac == 'true'
     runs-on: macos-latest
-    timeout-minutes: 20
-    name: mac (KSH Note)
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.mac_matrix) }}
+    name: mac (${{ matrix.name }})
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       AVALONIA_TELEMETRY_OPTOUT: '1'
@@ -146,52 +152,83 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Build
-        if: needs.plan.outputs.mac_check == 'true'
-        run: dotnet build KSHNote/KSHNote.csproj -c Release -o build/notemac
+        if: matrix.check
+        run: dotnet build "${{ matrix.project }}" -c Release -o "build/${{ matrix.key }}mac"
 
       - name: UI smoke test + screenshots
-        if: needs.plan.outputs.mac_check == 'true'
-        timeout-minutes: 6
+        if: matrix.check
+        timeout-minutes: 8
         run: |
-          dotnet build/notemac/StickyTodo.dll --snapshot snapshots-notemac || true
-          if [ -f snapshots-notemac/version.txt ]; then echo "::notice title=KSH Note (Mac)::$(cat snapshots-notemac/version.txt)"; fi
-          if [ -f snapshots-notemac/layout.txt ]; then cat snapshots-notemac/layout.txt; fi
-          if [ ! -f snapshots-notemac/ok.txt ]; then
-            echo "::error title=KSH Note (Mac) 점검::$(head -n 1 snapshots-notemac/error.txt 2>/dev/null || echo '결과 없음')"
-            cat snapshots-notemac/error.txt 2>/dev/null || true
+          out="snapshots-${{ matrix.key }}mac"
+          dotnet "build/${{ matrix.key }}mac/${{ matrix.exe }}.dll" --snapshot "$out" || true
+          if [ -f "$out/version.txt" ]; then echo "::notice title=${{ matrix.name }} (Mac)::$(cat "$out/version.txt")"; fi
+          if [ -f "$out/layout.txt" ]; then grep -v '] size ' "$out/layout.txt" || true; fi
+          if [ ! -f "$out/ok.txt" ]; then
+            echo "::error title=${{ matrix.name }} (Mac) 점검::$(head -n 1 "$out/error.txt" 2>/dev/null || echo '결과 없음')"
+            cat "$out/error.txt" 2>/dev/null || true
             exit 1
           fi
 
       - name: Screenshots to draft release
-        if: always() && needs.plan.outputs.mac_check == 'true' && env.CAN_WRITE == 'true'
+        if: always() && matrix.check && env.CAN_WRITE == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: ./tools/ci/upload-draft.ps1 -Folder snapshots-notemac -Name ci-snapshots-notemac -Notes 'KSH Note (Mac) CI 화면 캡처'
+        run: ./tools/ci/upload-draft.ps1 -Folder 'snapshots-${{ matrix.key }}mac' -Name '${{ matrix.draft }}' -Notes '${{ matrix.name }} (Mac) CI 화면 캡처'
 
-      # 태그·수동, 또는 Mac 묶는 스크립트·Info.plist·아이콘을 고친 PR
+      # 태그·수동, 또는 Mac 묶는 스크립트·그 앱 Info.plist·아이콘을 고친 PR
       - name: .dmg (Apple Silicon, Intel)
-        if: needs.plan.outputs.mac_pack == 'true'
+        if: matrix.pack
         run: |
-          tools/ci/package-mac.sh "$VERSION" osx-arm64
-          tools/ci/package-mac.sh "$VERSION" osx-x64
+          tools/ci/package-mac.sh ${{ matrix.key }} "$VERSION" osx-arm64
+          tools/ci/package-mac.sh ${{ matrix.key }} "$VERSION" osx-x64
 
       - uses: actions/upload-artifact@v6
-        if: needs.plan.outputs.mac_pack == 'true'
+        if: matrix.pack
         with:
-          name: notemac
-          path: KSHNote-*-mac-*.dmg
+          name: mac-${{ matrix.key }}
+          path: ${{ matrix.prefix }}-*-mac-*.dmg
 
-      # PR 에서 만든 dmg 는 초안 릴리스 ci-mac-dmg 에도 (병합 전에 Mac 에서 직접 깔아 보게. 초안이라 저장소 관리자만 보임)
+  # dmg 를 만들었으면: KSH Client Mac 판으로 진짜 설치해 봄 (임시 응용 프로그램 폴더에 dmg 열기 -> 복사 -> 버전 읽기 -> 서명 확인
+  # -> 로그인 항목 -> 다시 설치 -> 제거). 러너 칩(arm64) dmg 만. 1~2분
+  # PR 에서 만든 dmg 는 초안 릴리스 ci-mac-dmg 에도 (병합 전에 Mac 에서 직접 깔아 보게. 초안이라 저장소 관리자만 보임)
+  mac-selftest:
+    needs: [plan, mac]
+    if: needs.plan.outputs.mac_pack == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    name: mac (dmg 설치 점검)
+    env:
+      AVALONIA_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: mac-*
+          path: dmg-out
+          merge-multiple: true
+      - name: Install · update · remove with KSH Client
+        timeout-minutes: 8
+        run: |
+          ls -la dmg-out
+          dotnet build KSHClient.Avalonia/KSHClient.Avalonia.csproj -c Release -o build/clientmac
+          dotnet build/clientmac/KSHClient.dll --selftest dmg-out selftest-mac || true
+          cat selftest-mac/selftest.txt 2>/dev/null || true
+          if [ ! -f selftest-mac/ok.txt ]; then
+            echo "::error title=Mac dmg 설치 점검::$(tail -n 1 selftest-mac/selftest.txt 2>/dev/null || echo '결과 없음')"
+            cat selftest-mac/error.txt 2>/dev/null || true
+            exit 1
+          fi
+          echo "::notice title=Mac dmg 설치 점검::$(ls dmg-out/*-mac-arm64.dmg | wc -l | tr -d ' ')개 앱 설치·다시 설치·제거 통과"
       - name: dmg to draft release (PR)
-        if: needs.plan.outputs.mac_pack == 'true' && needs.plan.outputs.package != 'true' && env.CAN_WRITE == 'true'
+        if: always() && needs.plan.outputs.package != 'true' && env.CAN_WRITE == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          New-Item -ItemType Directory -Force dmg-out | Out-Null
-          Copy-Item KSHNote-*-mac-*.dmg dmg-out/
-          ./tools/ci/upload-draft.ps1 -Folder dmg-out -Name ci-mac-dmg -Notes 'KSH Note Mac 판 dmg (PR 점검용, arm64 = Apple Silicon, x64 = Intel)'
+        run: ./tools/ci/upload-draft.ps1 -Folder dmg-out -Name ci-mac-dmg -Notes 'KSH Mac 판 dmg (PR 점검용, arm64 = Apple Silicon, x64 = Intel). KSH Client 하나만 깔면 나머지는 Client 에서'
 
   # 수동 실행에서 selftest 를 켰을 때만: 진짜 설치 파일로 Client 가 하는 일을 그대로
   # 옛 Hinamizawa Note/Git 을 깔고 -> 새 설치 파일로 업데이트 -> 옵션 끄고 새로 설치 -> 테마 편지 -> 정상 종료 후 업데이트 -> 제거 -> Client 설치·제거
@@ -301,8 +338,14 @@ jobs:
             dist/KSHNote-${{ env.VERSION }}-win-x64-portable.zip
             dist/KSHSource-${{ env.VERSION }}-win-x64-portable.zip
             dist/KSHUsage-${{ env.VERSION }}-win-x64-portable.zip
+            dist/KSHClient-${{ env.VERSION }}-mac-arm64.dmg
+            dist/KSHClient-${{ env.VERSION }}-mac-x64.dmg
             dist/KSHNote-${{ env.VERSION }}-mac-arm64.dmg
             dist/KSHNote-${{ env.VERSION }}-mac-x64.dmg
+            dist/KSHSource-${{ env.VERSION }}-mac-arm64.dmg
+            dist/KSHSource-${{ env.VERSION }}-mac-x64.dmg
+            dist/KSHUsage-${{ env.VERSION }}-mac-arm64.dmg
+            dist/KSHUsage-${{ env.VERSION }}-mac-x64.dmg
           body: |
             ## 설치
             **KSHClient-Setup-${{ env.VERSION }}.exe** 하나만 받아서 실행하면 됨 (관리자 권한 필요 없음, 묻는 화면 없이 바로 설치되고 켜짐).
@@ -321,11 +364,14 @@ jobs:
             - KSH Usage 는 claude.ai 에 로그인해서 사용량을 읽음 (claude.ai 내부 주소라 claude.ai 가 바뀌면 잠시 안 될 수 있음). 원본 [claude-usage-widget](https://github.com/SlavomirDurej/claude-usage-widget) (MIT) 방식을 WPF 로 다시 짬
             - 서명 안 된 프로그램이라 "Windows의 PC 보호" 창이 뜨면 `추가 정보` > `실행`
 
-            ## Mac (KSH Note)
-            - Apple Silicon(M1 이후): **KSHNote-${{ env.VERSION }}-mac-arm64.dmg** / Intel Mac: **KSHNote-${{ env.VERSION }}-mac-x64.dmg**
-            - dmg 를 열고 KSH Note 를 Applications 로 끌어다 놓으면 설치 끝
-            - Apple 개발자 서명이 없는 무료 앱이라 처음 켤 때 "열 수 없음" 창이 뜸: `시스템 설정` > `개인정보 보호 및 보안` > 맨 아래 `그래도 열기` (한 번만)
-            - 닫기(x)는 숨기기. Dock 아이콘이나 메뉴 막대 얼굴 아이콘으로 다시 열고, 끝내기는 ⌘Q
-            - 데이터: `~/Library/Application Support/StickyTodo/data.json`. Mac 에서는 KSH Note 만 (Source · Usage · Client 는 Windows 전용)
+            ## Mac
+            **KSHClient-${{ env.VERSION }}-mac-arm64.dmg** (Apple Silicon, M1 이후) / **-mac-x64.dmg** (Intel) 하나만 받아서 KSH Client 를 Applications 로 끌어다 놓고 켜면 됨.
+            KSH Note, KSH Source, KSH Usage 는 Client 에서 골라 설치·업데이트·제거 (Windows 와 같은 화면, 앱마다 캐릭터 테마).
+
+            - Apple 개발자 서명이 없는 무료 앱이라 브라우저로 받은 dmg 는 처음 켤 때 "열 수 없음" 창이 뜸: `시스템 설정` > `개인정보 보호 및 보안` > 맨 아래 `그래도 열기` (한 번만). Client 가 받아서 넣은 앱은 이 창 없이 켜짐
+            - Client 없이 앱 하나만: KSHNote / KSHSource / KSHUsage 의 `-mac-arm64.dmg` (Intel 은 `-mac-x64.dmg`) 를 열어 Applications 로 끌어다 놓기
+            - KSH Source 는 git 이 있어야 함. 없으면 첫 화면 [Git 받기] 가 Xcode 명령줄 도구 설치 창을 엶 (Homebrew git 도 찾음)
+            - KSH Note · Usage 의 닫기는 숨기기. Dock 아이콘이나 메뉴 막대 얼굴 아이콘으로 다시 열고, 끝내기는 ⌘Q
+            - 데이터: `~/Library/Application Support/` 아래 StickyTodo (Note) · HinamizawaGit (Source) · KSHUsage (Usage) · KSH (Client). claude.ai 로그인·GitHub 토큰은 키체인
 
             데이터: `%LocalAppData%\StickyTodo\data.json` (Note), `%LocalAppData%\HinamizawaGit\settings.json` (Source), `%LocalAppData%\KSHUsage` (Usage 설정·로그인). 지우거나 업데이트해도 남음.

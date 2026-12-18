@@ -1,0 +1,181 @@
+<UserControl x:Class="HinamizawaGit.Views.MergeView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="True">
+    <!-- 충돌 풀기 (3단): 왼쪽 내 쪽 | 가운데 결과(고칠 수 있음) | 오른쪽 받는 쪽.
+         덩어리마다 화살표로 한쪽을 받거나 둘 다 붙이거나, 가운데를 직접 고침. 줄은 덩어리 단위로 가로 맞춤 -->
+    <UserControl.Resources>
+        <!-- 결과 칸 글상자: 테두리 없음, 줄 높이 20 (양옆 글자와 줄이 맞게) -->
+        <ControlTheme x:Key="CodeBox" TargetType="TextBox" BasedOn="{StaticResource Field}">
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="VerticalContentAlignment" Value="Top"/>
+            <Setter Property="AcceptsReturn" Value="True"/>
+            <Setter Property="AcceptsTab" Value="True"/>
+            <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="LineHeight" Value="20"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Hidden"/>
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Hidden"/>
+        </ControlTheme>
+
+        <!-- 덩어리 받기 화살표 (동그라미 22) -->
+        <ControlTheme x:Key="TakeButton" TargetType="Button">
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="20"/>
+            <Setter Property="FontFamily" Value="{DynamicResource IconFont}"/>
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentLineBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="ToolTip.ShowDelay" Value="400"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1" CornerRadius="10">
+                        <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ Border#Bd"><Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/></Style>
+            <Style Selector="^:pressed /template/ Border#Bd"><Setter Property="Background" Value="{DynamicResource SelectionBrush}"/></Style>
+            <Style Selector="^:disabled /template/ Border#Bd">
+                <Setter Property="BorderBrush" Value="Transparent"/>
+                <Setter Property="Background" Value="Transparent"/>
+            </Style>
+            <Style Selector="^:disabled"><Setter Property="Foreground" Value="{DynamicResource WaitingBrush}"/></Style>
+        </ControlTheme>
+    </UserControl.Resources>
+
+    <Grid Background="{DynamicResource SurfaceBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>   <!-- 위 막대 -->
+            <RowDefinition Height="Auto"/>   <!-- 칸 이름 -->
+            <RowDefinition Height="*"/>      <!-- 본문 -->
+            <RowDefinition Height="Auto"/>   <!-- 가로 스크롤 -->
+        </Grid.RowDefinitions>
+
+        <!-- ===== 위 막대: [←] 파일 이름 · 상태 ........ [↑][↓] [⋯] [저장하고 해결됨 표시] ===== -->
+        <Grid Grid.Row="0" Height="58" Margin="10,0,14,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Button x:Name="BackButton" Theme="{StaticResource IconButton}" Content="&#xE72B;" Width="32" Height="32"
+                    ToolTip.Tip="돌아가기 (Esc)" Click="Back_Click"/>
+            <StackPanel Grid.Column="1" Margin="8,0,12,0" VerticalAlignment="Center">
+                <TextBlock x:Name="TitleText" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                           TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="StatusText" FontSize="11.5" Margin="0,2,0,0" Foreground="{DynamicResource SecondaryBrush}"
+                           TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="PrevButton" Theme="{StaticResource IconButton}" Content="&#xE70E;" ToolTip.Tip="이전 충돌 (Shift+F7)"
+                        Click="Prev_Click"/>
+                <Button x:Name="NextButton" Theme="{StaticResource IconButton}" Content="&#xE70D;" ToolTip.Tip="다음 충돌 (F7)"
+                        Click="Next_Click" Margin="2,0,0,0"/>
+                <Button x:Name="MoreButton" Theme="{StaticResource IconButton}" Content="&#xE712;" ToolTip.Tip="더 보기"
+                        Click="More_Click" Margin="2,0,8,0">
+                    
+                </Button>
+                <Button x:Name="SaveButton" Theme="{StaticResource PrimaryButton}" Click="Save_Click" MinWidth="150">
+                    <TextBlock x:Name="SaveText" Text="저장하고 해결됨 표시"/>
+                </Button>
+            </StackPanel>
+            <Border Grid.ColumnSpan="3" Height="1" VerticalAlignment="Bottom" Margin="-10,0,-14,0" Background="{DynamicResource LineBrush}"/>
+        </Grid>
+
+        <!-- ===== 칸 이름: 왼쪽 / 결과 / 오른쪽 (본문 칸 너비와 같게, 오른쪽 세로 스크롤 자리 8 비움) ===== -->
+        <Grid x:Name="HeaderGrid" Grid.Row="1" Height="50" Margin="0,0,8,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="40"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="30"/>
+                <ColumnDefinition Width="40"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="30"/>
+                <ColumnDefinition Width="40"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid Grid.Column="0" Grid.ColumnSpan="2" Margin="12,0,4,0" VerticalAlignment="Center">
+                <StackPanel Margin="0,0,70,0">
+                    <TextBlock x:Name="OursName" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                               TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="OursRole" FontSize="11" Margin="0,1,0,0" Foreground="{DynamicResource MutedBrush}"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Button x:Name="AllOursButton" Theme="{StaticResource TextButton}" HorizontalAlignment="Right" FontSize="11.5"
+                        Click="AllOurs_Click" ToolTip.Tip="고르지 않은 충돌을 전부 이쪽으로">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="전부 받기"/>
+                        <TextBlock Text="&#xE76C;" FontFamily="{DynamicResource IconFont}" FontSize="9" Margin="4,1,0,0"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+            <StackPanel Grid.Column="3" Grid.ColumnSpan="2" Margin="12,0,4,0" VerticalAlignment="Center">
+                <TextBlock Text="결과" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+                <TextBlock x:Name="ResultRole" Text="저장될 내용 · 직접 고쳐도 됨" FontSize="11" Margin="0,1,0,0"
+                           Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+            <Grid Grid.Column="6" Grid.ColumnSpan="2" Margin="12,0,4,0" VerticalAlignment="Center">
+                <StackPanel Margin="0,0,70,0">
+                    <TextBlock x:Name="TheirsName" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                               TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="TheirsRole" FontSize="11" Margin="0,1,0,0" Foreground="{DynamicResource MutedBrush}"
+                               TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <Button x:Name="AllTheirsButton" Theme="{StaticResource TextButton}" HorizontalAlignment="Right" FontSize="11.5"
+                        Click="AllTheirs_Click" ToolTip.Tip="고르지 않은 충돌을 전부 이쪽으로">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE76B;" FontFamily="{DynamicResource IconFont}" FontSize="9" Margin="0,1,4,0"
+                                   VerticalAlignment="Center"/>
+                        <TextBlock Text="전부 받기"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+            <Border Grid.ColumnSpan="8" Height="1" VerticalAlignment="Bottom" Margin="0,0,-8,0" Background="{DynamicResource LineBrush}"/>
+        </Grid>
+
+        <!-- ===== 본문: 덩어리마다 한 줄 (코드에서 채움) ===== -->
+        <ScrollViewer x:Name="Scroll" Grid.Row="2" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled"
+                      Focusable="False">
+            <Grid x:Name="Body" Margin="0,4,0,24" SizeChanged="Body_SizeChanged">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="40"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="40"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="40"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+            </Grid>
+        </ScrollViewer>
+
+        <!-- 읽는 중 / 못 읽음 -->
+        <StackPanel x:Name="Empty" Grid.Row="1" Grid.RowSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    IsVisible="False">
+            <Image Source="{DynamicResource MascotSdImage}" Height="110" Opacity="{DynamicResource EmptyMascotOpacity}"
+                   RenderOptions.BitmapInterpolationMode="HighQuality"/>
+            <TextBlock x:Name="EmptyText" FontSize="12" Margin="0,12,0,0" HorizontalAlignment="Center" TextAlignment="Center"
+                       TextWrapping="Wrap" MaxWidth="420" Foreground="{DynamicResource WaitingBrush}"/>
+        </StackPanel>
+
+        <!-- 세 칸이 같이 가로로 움직임 -->
+        <ScrollBar x:Name="HBar" Grid.Row="3" Orientation="Horizontal" Margin="40,2,8,4" IsVisible="False"
+                   ValueChanged="HBar_ValueChanged" SmallChange="24" LargeChange="200"/>
+    </Grid>
+</UserControl>

@@ -1,0 +1,155 @@
+<UserControl x:Class="HinamizawaGit.Views.DiffView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:HinamizawaGit.Views">
+    <!-- 파일 하나의 바뀐 내용. 덩어리 머리줄에 [덩어리 올리기], 줄을 고르면 아래에 [선택 줄 올리기] -->
+    <UserControl.Resources>
+        <!-- 줄 선택: 줄 바탕(추가 초록, 삭제 빨강)은 그대로 두고 위에 강조색을 옅게 덮음 + 왼쪽 막대 -->
+        <ControlTheme x:Key="DiffItem" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid>
+                        <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="Stretch"/>
+                        <Border Name="Sel" Background="{DynamicResource AccentBrush}" Opacity="0.16" IsVisible="False" IsHitTestVisible="False"/>
+                        <Border Name="Bar" Width="3" HorizontalAlignment="Left" Background="{DynamicResource AccentBrush}" IsVisible="False" IsHitTestVisible="False"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:selected /template/ Border#Sel"><Setter Property="IsVisible" Value="True"/></Style>
+            <Style Selector="^:selected /template/ Border#Bar"><Setter Property="IsVisible" Value="True"/></Style>
+        </ControlTheme>
+
+        <!-- 바뀐 줄 / 문맥 줄 -->
+        <DataTemplate x:Key="LineTemplate" DataType="v:DiffRow">
+            <Grid Classes="diffRow" Classes.added="{Binding IsAdded}" Classes.removed="{Binding IsRemoved}"
+                  Classes.nonl="{Binding IsNoNewline}" Classes.marker="{Binding IsConflictMarker}"
+                  Height="20" ColumnDefinitions="44,44,20,*">
+                <Border Classes="gutter" Grid.ColumnSpan="2"/>
+                <TextBlock Text="{Binding OldNo}" Margin="0,0,8,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           FontFamily="{DynamicResource MonoFont}" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                <TextBlock Grid.Column="1" Text="{Binding NewNo}" Margin="0,0,8,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           FontFamily="{DynamicResource MonoFont}" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                <TextBlock Classes="sign" Grid.Column="2" Text="{Binding Sign}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           FontFamily="{DynamicResource MonoFont}" FontSize="12"/>
+                <TextBlock Classes="code" Grid.Column="3" Text="{Binding Text}" VerticalAlignment="Center" Margin="0,0,24,0"
+                           FontSize="12" TextWrapping="NoWrap"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- 덩어리 머리줄: [덩어리 올리기] [버리기]  @@ -10,6 +10,8 @@ 함수 이름
+             버튼을 왼쪽에 둠: 긴 줄 때문에 가로로 넓어져도 버튼이 화면 밖으로 안 밀려나게 -->
+        <DataTemplate x:Key="HunkTemplate" DataType="v:DiffRow">
+            <Grid Height="34" Background="{DynamicResource HunkBgBrush}">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                    <Button Theme="{StaticResource PillButton}" Content="덩어리 올리기" Tag="{Binding}" Click="StageHunk_Click"
+                            IsVisible="{Binding ShowStage}" Margin="0,0,6,0"/>
+                    <Button Theme="{StaticResource PillButton}" Content="덩어리 내리기" Tag="{Binding}" Click="UnstageHunk_Click"
+                            IsVisible="{Binding ShowUnstage}" Margin="0,0,6,0"/>
+                    <Button Theme="{StaticResource PillButton}" Content="버리기" Tag="{Binding}" Click="DiscardHunk_Click"
+                            IsVisible="{Binding ShowDiscard}" Margin="0,0,6,0"/>
+                    <TextBlock Text="{Binding Text}" Margin="6,0,24,0" VerticalAlignment="Center"
+                               FontFamily="{DynamicResource MonoFont}" FontSize="11" Foreground="{DynamicResource MutedBrush}"/>
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <!-- 안내 줄 (잘림, 바이너리 등) -->
+        <DataTemplate x:Key="NoticeTemplate" DataType="v:DiffRow">
+            <TextBlock Text="{Binding Text}" Margin="14,10" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+        </DataTemplate>
+
+        <v:DiffTemplateSelector x:Key="Selector"
+                                Line="{StaticResource LineTemplate}"
+                                Hunk="{StaticResource HunkTemplate}"
+                                Notice="{StaticResource NoticeTemplate}"/>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <!-- 줄 색 (WPF 판 DataTrigger): 추가 초록, 삭제 빨강, "파일 끝 줄바꿈 없음" 안내, 충돌 표시 줄 -->
+        <Style Selector="Grid.diffRow"><Setter Property="Background" Value="Transparent"/></Style>
+        <Style Selector="Grid.diffRow Border.gutter"><Setter Property="Background" Value="Transparent"/></Style>
+        <Style Selector="Grid.diffRow TextBlock.sign"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/></Style>
+        <Style Selector="Grid.diffRow TextBlock.code">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFont}"/>
+        </Style>
+        <Style Selector="Grid.diffRow.added"><Setter Property="Background" Value="{DynamicResource DiffAddBgBrush}"/></Style>
+        <Style Selector="Grid.diffRow.added Border.gutter"><Setter Property="Background" Value="{DynamicResource DiffAddGutterBrush}"/></Style>
+        <Style Selector="Grid.diffRow.added TextBlock.sign"><Setter Property="Foreground" Value="{DynamicResource DoneTextBrush}"/></Style>
+        <Style Selector="Grid.diffRow.removed"><Setter Property="Background" Value="{DynamicResource DiffDelBgBrush}"/></Style>
+        <Style Selector="Grid.diffRow.removed Border.gutter"><Setter Property="Background" Value="{DynamicResource DiffDelGutterBrush}"/></Style>
+        <Style Selector="Grid.diffRow.removed TextBlock.sign"><Setter Property="Foreground" Value="{DynamicResource HoldTextBrush}"/></Style>
+        <Style Selector="Grid.diffRow.nonl TextBlock.code">
+            <Setter Property="Foreground" Value="{DynamicResource WaitingBrush}"/>
+            <Setter Property="FontStyle" Value="Italic"/>
+            <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+        <Style Selector="Grid.diffRow.marker"><Setter Property="Background" Value="{DynamicResource ConflictBgBrush}"/></Style>
+        <Style Selector="Grid.diffRow.marker TextBlock.code">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Background="{DynamicResource SurfaceBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 머리: 파일 경로 + 숫자 ........ 파일 단위 버튼 -->
+        <Grid x:Name="Header" Grid.Row="0" Height="48" IsVisible="False">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Margin="16,0,12,0" VerticalAlignment="Center">
+                <TextBlock x:Name="PathText" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                           TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="StatText" FontSize="11" Margin="0,2,0,0" Foreground="{DynamicResource MutedBrush}">
+                    <Run x:Name="AddedRun" Foreground="{DynamicResource DoneTextBrush}"/><Run x:Name="RemovedRun"
+                         Foreground="{DynamicResource HoldTextBrush}"/><Run x:Name="InfoRun"/>
+                </TextBlock>
+            </StackPanel>
+            <StackPanel x:Name="FileButtons" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <Border Grid.ColumnSpan="2" Height="1" VerticalAlignment="Bottom" Background="{DynamicResource LineBrush}"/>
+        </Grid>
+
+        <ListBox x:Name="Lines" Grid.Row="1" ItemContainerTheme="{StaticResource DiffItem}"
+                 ItemTemplate="{StaticResource Selector}" SelectionMode="Multiple"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                 SelectionChanged="Lines_SelectionChanged"/>
+
+        <!-- 비었을 때: 캐릭터 SD + 안내 -->
+        <StackPanel x:Name="Empty" Grid.Row="0" Grid.RowSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    IsHitTestVisible="False">
+            <Image Source="{DynamicResource MascotSdImage}" Height="120" Opacity="{DynamicResource EmptyMascotOpacity}"
+                   RenderOptions.BitmapInterpolationMode="HighQuality"/>
+            <TextBlock x:Name="EmptyText" Text="파일을 고르면 바뀐 내용이 보임" FontSize="12" Margin="0,12,0,0"
+                       HorizontalAlignment="Center" Foreground="{DynamicResource WaitingBrush}"/>
+        </StackPanel>
+
+        <!-- 줄 골랐을 때 아래에 뜨는 막대 -->
+        <Border x:Name="SelectionBar" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18"
+                CornerRadius="12" Padding="14,8,8,8" Background="{DynamicResource SurfaceBrush}" BorderThickness="1"
+                BorderBrush="{DynamicResource LineBrush}" IsVisible="False">
+            <Border.Effect>
+                <DropShadowDirectionEffect BlurRadius="20" ShadowDepth="4" Direction="270" Opacity="0.18" Color="Black"/>
+            </Border.Effect>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="SelectionText" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource SecondaryBrush}"
+                           Margin="0,0,12,0"/>
+                <Button x:Name="StageLinesButton" Content="선택 줄 올리기" Theme="{StaticResource PrimaryButton}" Height="28"
+                        FontSize="12" Padding="12,0" Click="StageLines_Click"/>
+                <Button x:Name="UnstageLinesButton" Content="선택 줄 내리기" Theme="{StaticResource PrimaryButton}" Height="28"
+                        FontSize="12" Padding="12,0" Click="UnstageLines_Click"/>
+                <Button x:Name="DiscardLinesButton" Content="버리기" Theme="{StaticResource SecondaryButton}" Height="28"
+                        FontSize="12" Padding="12,0" Margin="6,0,0,0" Click="DiscardLines_Click"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

@@ -2,7 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 
-namespace KSHNote.Services;
+namespace Ksh.Ui;
 
 // 짧은 움직임 (패널 밀려 나오기, 달 넘김, 카드 끌기 ...). WPF 판의 DoubleAnimation + CubicEase 자리.
 // 화면 새로 그릴 때마다(RequestAnimationFrame) 값을 바꿈. 창이 없으면(숨김) 바로 끝 값

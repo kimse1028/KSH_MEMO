@@ -1,17 +1,36 @@
-# KSH Note Mac 앱 아이콘(.icns) 만들기 (3.4, Mac 판)
-# Mac 아이콘은 둥근 네모(824/1024) 안에 그림을 넣는 게 규칙이라, 미온 얼굴 스티커를 테마 바탕색 둥근 네모 위에 얹음
+# KSH Mac 앱 아이콘(.icns) 만들기 (3.4 KSH Note, 3.5 부터 Source · Usage · Client 도)
+# Mac 아이콘은 둥근 네모(824/1024) 안에 그림을 넣는 게 규칙이라, 캐릭터 얼굴 스티커를 테마 바탕색 둥근 네모 위에 얹음
 # (macOS 26 부터 이 모양이 아니면 회색 네모 안에 작게 갇혀 보임)
-# 쓰는 법: python3 tools/make_mac_icon.py <미온 얼굴 1024 png> KSHNote/macos
-#   얼굴 원본 = Calendar-Themes-5-GitHub.zip 의 mion/mion-icon.png
+# 쓰는 법: python3 tools/make_mac_icon.py <얼굴 1024 png> <폴더> [캐릭터]
+#   KSH Note   = mion  (Calendar-Themes-5-GitHub.zip 의 mion/mion-icon.png)    -> KSHNote/macos
+#   KSH Source = hanyu (Calendar-Themes-5-GitHub.zip 의 hanyu/hanyu-icon.png)  -> KSHSource/macos
+#   KSH Usage  = rena  (Calendar-Themes-5-GitHub.zip 의 rena/rena-icon.png)    -> KSHUsage/KSHUsage.Avalonia/macos
+#   KSH Client = nina  (Girls-Band-Cry-Themes.zip 의 nina/nina-icon.png)       -> KSHClient.Avalonia/macos
+#   색 = Shared/KshThemes.cs 의 그 캐릭터 Surface -> AccentSoft (위 -> 아래), 테두리 AccentLine
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 src, out = Path(sys.argv[1]), Path(sys.argv[2])
+key = sys.argv[3] if len(sys.argv) > 3 else "mion"
 S = 1024
 BODY, R = 824, 185          # Apple 아이콘 격자: 824 네모, 모서리 약 185
-TOP, BOTTOM = (0xFB, 0xFD, 0xFC), (0xDA, 0xE8, 0xDB)   # 미온 Surface -> AccentSoft
-EDGE = (0x86, 0xB4, 0x9A, 90)                           # 미온 AccentLine 흐리게
+
+# 캐릭터별 (Surface, AccentSoft, AccentLine). 원래(3.4): 미온 값만 고정
+COLORS = {
+    "mion": ("#FBFDFC", "#DAE8DB", "#86B49A"),
+    "rena": ("#FEFCFA", "#F5E1D1", "#D89E80"),
+    "hanyu": ("#FDFCFE", "#E9DEEF", "#B396C2"),
+    "nina": ("#FEFCFC", "#F1DCDF", "#CC8F9E"),
+}
+
+
+def rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+TOP, BOTTOM = rgb(COLORS[key][0]), rgb(COLORS[key][1])   # Surface -> AccentSoft
+EDGE = rgb(COLORS[key][2]) + (90,)                        # AccentLine 흐리게
 
 canvas = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 off = (S - BODY) // 2

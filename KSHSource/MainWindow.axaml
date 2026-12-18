@@ -1,0 +1,98 @@
+<Window x:Class="HinamizawaGit.MainWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:HinamizawaGit.Views"
+        Title="KSH Source"
+        Width="1320" Height="840" MinWidth="900" MinHeight="560"
+        Background="{DynamicResource BgBrush}"
+        FontFamily="{DynamicResource UiFont}" FontSize="13"
+        Foreground="{DynamicResource TextBrush}"
+        UseLayoutRounding="True"
+        DragDrop.AllowDrop="True"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="40">
+    <!-- WPF 판: 테두리 없는 창 + 직접 그린 제목 줄 (WindowChrome, 최소화/최대화/닫기 단추도 직접).
+         Mac 판: 창 안까지 제목 줄을 넓혀서(ExtendClientArea) 왼쪽 위 신호등 단추(닫기·최소화·확대)는 운영체제 것 그대로 둠.
+         그래서 제목 줄 왼쪽 78 은 신호등 자리로 비움 (TrafficSpace) -->
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ===== 제목 줄: [신호등] [얼굴] KSH Source · 저장소 탭들 [+] ........ [기록] [설정] ===== -->
+        <Grid x:Name="TitleBar" Grid.Row="0" Background="{DynamicResource BgBrush}" ColumnDefinitions="Auto,Auto,*,Auto">
+            <Panel x:Name="TrafficSpace" Width="78">
+                <!-- 점검 모드 Mac 모양 캡처에서만 보이는 신호등 그림 (진짜 단추는 운영체제가 그 자리에 그림) -->
+                <StackPanel x:Name="FakeTraffic" Orientation="Horizontal" Spacing="8" Margin="13,0,0,0" VerticalAlignment="Center" IsVisible="False">
+                    <Ellipse Width="12" Height="12" Fill="#FF5F57"/>
+                    <Ellipse Width="12" Height="12" Fill="#FEBC2E"/>
+                    <Ellipse Width="12" Height="12" Fill="#28C840"/>
+                </StackPanel>
+            </Panel>
+
+            <StackPanel x:Name="AppBadge" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,10,0"
+                        Background="Transparent" ToolTip.ShowDelay="400">
+                <Image Source="{DynamicResource MascotHeadImage}" Width="20" Height="20" VerticalAlignment="Center"
+                       RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                <TextBlock x:Name="AppTitle" Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center">
+                    <Run x:Name="AppNameRun" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryBrush}"/><Run
+                         x:Name="VersionRun" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                </TextBlock>
+            </StackPanel>
+
+            <!-- 탭 (MainWindow.axaml.cs BuildTabs) -->
+            <StackPanel x:Name="TabArea" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0" Opacity="0">
+                <StackPanel x:Name="TabStrip" Orientation="Horizontal"/>
+                <Button x:Name="NewTabButton" Theme="{StaticResource IconButton}" Content="&#xE710;" FontSize="11"
+                        Margin="4,0,0,0" ToolTip.Tip="저장소 열기 (Ctrl+T)" Click="NewTab_Click"/>
+            </StackPanel>
+
+            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Top">
+                <!-- v3.0: 새 버전이 있으면 알약 하나 (켤 때 확인, Shared/KshUpdate.cs). 누르면 KSH Client 가 열려 바로 업데이트 -->
+                <Button x:Name="UpdateButton" IsVisible="False" Click="Update_Click" Margin="0,9,8,0"
+                        Cursor="Hand" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Top"
+                        Foreground="{DynamicResource AccentBrush}" ToolTip.Tip="KSH Client 에서 업데이트">
+                    <Button.Template>
+                        <ControlTemplate>
+                            <Border Name="Pill" Background="{DynamicResource AccentSoftBrush}" CornerRadius="10" Padding="10,3,10,4">
+                                <ContentPresenter Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                                  VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                    </Button.Template>
+                    <Button.Styles>
+                        <Style Selector="Button:pointerover /template/ Border#Pill"><Setter Property="Opacity" Value="0.78"/></Style>
+                    </Button.Styles>
+                </Button>
+                <!-- E81C 기록, E713 설정 -->
+                <Button x:Name="LogButton" Theme="{StaticResource IconButton}" Content="&#xE81C;" Margin="0,6,2,0"
+                        ToolTip.Tip="실행한 git 명령 기록 (Ctrl+L)" Click="Log_Click"/>
+                <Button x:Name="SettingsButton" Theme="{StaticResource IconButton}" Content="&#xE713;" Margin="0,6,10,0"
+                        ToolTip.Tip="설정 · 테마 (Ctrl+,)" Click="Settings_Click"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ===== 본문: 첫 화면 또는 저장소 탭 하나 ===== -->
+        <Grid x:Name="TabHost" Grid.Row="1">
+            <v:WelcomeView x:Name="Welcome"/>
+        </Grid>
+
+        <!-- ===== 시작 화면 (v0.6.1): 저장소 탭까지 열리면 흐려지며 본문이 나타남 ===== -->
+        <v:StartupCover x:Name="Cover" Grid.Row="1" Grid.RowSpan="2"/>
+
+        <!-- ===== 아래: git 명령 기록 (Ctrl+L) ===== -->
+        <v:LogPanel x:Name="LogView" Grid.Row="2" IsVisible="False" Height="200"/>
+
+        <!-- ===== 알림 (오른쪽 아래) ===== -->
+        <StackPanel x:Name="ToastLayer" Grid.Row="1" Grid.RowSpan="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Margin="0,0,20,20" Width="380"/>
+
+        <!-- ===== 시트 (가운데 뜨는 창 안 대화상자) ===== -->
+        <Grid x:Name="SheetLayer" Grid.Row="0" Grid.RowSpan="3" IsVisible="False">
+            <Border x:Name="Scrim" Background="{DynamicResource ScrimBrush}" PointerPressed="Scrim_MouseLeftButtonDown"/>
+            <ContentControl x:Name="SheetPresenter" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Grid>
+    </Grid>
+</Window>

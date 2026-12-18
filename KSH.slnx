@@ -16,4 +16,8 @@
   <Project Path="KSHClient/KSHClient.csproj" />
   <!-- 3.4: KSH Note Mac 판 (Avalonia, Mac·Windows·Linux 공용). Windows 설치 파일은 아직 위의 StickyTodo(WPF) 로 만듦 -->
   <Project Path="KSHNote/KSHNote.csproj" />
+  <!-- 3.5: KSH Source · Usage · Client Mac 판 (Avalonia). Windows 설치 파일은 위의 WPF 판으로 만듦 -->
+  <Project Path="KSHSource/KSHSource.csproj" />
+  <Project Path="KSHUsage/KSHUsage.Avalonia/KSHUsage.Avalonia.csproj" />
+  <Project Path="KSHClient.Avalonia/KSHClient.Avalonia.csproj" />
 </Solution>

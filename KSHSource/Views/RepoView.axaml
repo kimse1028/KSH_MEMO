@@ -1,0 +1,384 @@
+<UserControl x:Class="HinamizawaGit.Views.RepoView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:HinamizawaGit.Views">
+    <!-- 저장소 탭 하나: 왼쪽 사이드바(브랜치·원격·태그·스태시) + 오른쪽 카드(툴바 · 상태 띠 · 변경사항/히스토리) -->
+    <UserControl.Resources>
+        <!-- 사이드바 한 줄: 둥근 선택, 높이 28 -->
+        <ControlTheme x:Key="SideRow" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Padding" Value="8,0"/>
+            <Setter Property="Margin" Value="8,0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalContentAlignment="Stretch"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+            </Style>
+            <Style Selector="^:selected">
+                <Setter Property="Background" Value="{DynamicResource SidebarSelectionBrush}"/>
+            </Style>
+        </ControlTheme>
+
+        <!-- 사이드바 목록: 자체 스크롤 없음 (바깥 ScrollViewer 하나로 같이 내려감) -->
+        <ControlTheme x:Key="SideList" TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Focusable" Value="True"/>
+            <Setter Property="ItemContainerTheme" Value="{StaticResource SideRow}"/>
+            <Setter Property="ItemTemplate">
+                <DataTemplate DataType="v:SideItem">
+                    <Grid Height="28" Background="Transparent" ToolTip.Tip="{Binding Tip}" ToolTip.ShowDelay="800"
+                          ColumnDefinitions="18,*,Auto">
+                        <TextBlock Text="{Binding Glyph}" FontFamily="{DynamicResource IconFont}" FontSize="11"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource WaitingBrush}"
+                                   IsVisible="{Binding !IsHead}"/>
+                        <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Left"
+                                 VerticalAlignment="Center" Margin="2,0,0,0" IsVisible="{Binding IsHead}"/>
+                        <Ellipse Width="7" Height="7" Stroke="{DynamicResource WaitingBrush}" StrokeThickness="1.3"
+                                 HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,0,0" IsVisible="{Binding ShowRing}"/>
+                        <TextBlock Classes="sideLabel" Classes.head="{Binding IsHead}" Classes.dim="{Binding Dim}"
+                                   Grid.Column="1" Text="{Binding Text}" FontSize="12.5" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Grid.Column="2" Text="{Binding Badge}" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"
+                                   Foreground="{DynamicResource MutedBrush}"/>
+                    </Grid>
+                </DataTemplate>
+            </Setter>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}"/>
+                </ControlTemplate>
+            </Setter>
+        </ControlTheme>
+
+        <!-- 툴바 버튼 안: 아이콘 + 글자 (+ 개수) -->
+        <ControlTheme x:Key="ToolIcon" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{DynamicResource IconFont}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,7,0"/>
+        </ControlTheme>
+        <ControlTheme x:Key="CountBadge" TargetType="Border">
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="MinWidth" Value="18"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Padding" Value="5,0"/>
+            <Setter Property="Margin" Value="6,0,0,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+        </ControlTheme>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <!-- 사이드바 이름: 지금 Branch 는 진하게, 흐린 것(Remote 등)은 옅게. WPF 판 DataTrigger 순서 그대로 (뒤가 이김) -->
+        <Style Selector="TextBlock.sideLabel">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.sideLabel.head">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="TextBlock.sideLabel.dim">
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+        </Style>
+        <!-- 묶음 머리: [>] 브랜치 3 ............ [+] (WPF 판 SideHeader 스타일) -->
+        <Style Selector="Grid.sideHeader">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Margin" Value="10,10,10,2"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="248" MinWidth="190" MaxWidth="420"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ===================== 사이드바 ===================== -->
+        <Grid Grid.Column="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- 캐릭터 그림 (아주 옅게, 오른쪽 아래) -->
+            <Image Grid.Row="1" Source="{DynamicResource MascotSdImage}" Height="150" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                   Margin="0,0,6,10" Opacity="{DynamicResource PanelMascotOpacity}" IsHitTestVisible="False"
+                   RenderOptions.BitmapInterpolationMode="HighQuality"/>
+
+            <!-- 저장소 이름 + 지금 브랜치 -->
+            <StackPanel Grid.Row="0" Margin="18,14,14,6">
+                <TextBlock x:Name="RepoName" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                           TextTrimming="CharacterEllipsis" Cursor="Hand" PointerReleased="RepoName_Click"
+                           ToolTip.Tip="탐색기에서 열기"/>
+                <TextBlock x:Name="RepoPath" FontSize="11" Margin="0,2,0,0" Foreground="{DynamicResource WaitingBrush}"
+                           TextTrimming="CharacterEllipsis"/>
+
+                <Border x:Name="BranchCard" Margin="-4,12,0,0" Padding="10,8" CornerRadius="10" Cursor="Hand"
+                        Background="{DynamicResource SurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}"
+                        PointerReleased="BranchCard_Click" ToolTip.Tip="Branch 바꾸기 (Ctrl+B)">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Path Classes="glyph" Data="{StaticResource BranchGeo}" Stroke="{DynamicResource AccentBrush}"
+                              VerticalAlignment="Top" Margin="0,1,9,0"/>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock x:Name="BranchName" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <!-- 원격 브랜치와 비교 + 오른쪽에 마지막 확인(자동 페치) 시각. 이름이 길면 이름만 줄임 -->
+                            <DockPanel Margin="0,2,0,0">
+                                <TextBlock x:Name="FetchAgeLabel" DockPanel.Dock="Right" FontSize="11" Margin="8,0,0,0"
+                                           Foreground="{DynamicResource WaitingBrush}"/>
+                                <TextBlock x:Name="UpstreamText" FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </StackPanel>
+                        <TextBlock Grid.Column="2" Text="&#xE70D;" FontFamily="{DynamicResource IconFont}" FontSize="9" Margin="6,4,0,0"
+                                   VerticalAlignment="Top" Foreground="{DynamicResource MutedBrush}"/>
+                    </Grid>
+                </Border>
+            </StackPanel>
+
+            <ScrollViewer x:Name="SideScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Focusable="False">
+                <StackPanel Margin="0,0,0,24">
+                    <!-- 브랜치 -->
+                    <Grid x:Name="LocalHeader" Classes="sideHeader" PointerReleased="SectionHeader_Click" Tag="local">
+                        <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
+                            <Run Text="Branches" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                                 x:Name="LocalCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                        </TextBlock>
+                        <Button Theme="{StaticResource IconButton}" Content="&#xE710;" FontSize="10" Width="24" Height="24"
+                                HorizontalAlignment="Right" ToolTip.Tip="새 Branch (Ctrl+Shift+N)" Click="NewBranch_Click"/>
+                    </Grid>
+                    <ListBox x:Name="LocalList" Theme="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged"
+                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown" ContextRequested="Side_ContextMenuOpening">
+                        <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
+                    </ListBox>
+
+                    <!-- PR (원격이 GitHub / Bitbucket / GitLab 일 때만) -->
+                    <Grid x:Name="PrHeader" Classes="sideHeader" PointerReleased="SectionHeader_Click" Tag="pr"
+                          IsVisible="False">
+                        <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
+                            <Run x:Name="PrTitle" Text="PR" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                                 x:Name="PrCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                        </TextBlock>
+                        <Button Theme="{StaticResource IconButton}" Content="&#xE710;" FontSize="10" Width="24" Height="24"
+                                HorizontalAlignment="Right" ToolTip.Tip="새로 만들기 (Ctrl+Alt+P)" Click="NewPr_Click"/>
+                    </Grid>
+                    <ListBox x:Name="PrList" Theme="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged" IsVisible="False"
+                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown" ContextRequested="Side_ContextMenuOpening">
+                        <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
+                    </ListBox>
+                    <TextBlock x:Name="PrHint" FontSize="11" Margin="26,0,16,0" TextWrapping="Wrap" Cursor="Hand"
+                               Foreground="{DynamicResource WaitingBrush}" IsVisible="False" PointerReleased="PrHint_Click"/>
+
+                    <!-- 원격 -->
+                    <Grid x:Name="RemoteHeader" Classes="sideHeader" PointerReleased="SectionHeader_Click" Tag="remote">
+                        <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
+                            <Run Text="Remotes" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                                 x:Name="RemoteCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                        </TextBlock>
+                        <Button Theme="{StaticResource IconButton}" Content="&#xE710;" FontSize="10" Width="24" Height="24"
+                                HorizontalAlignment="Right" ToolTip.Tip="Remote 추가" Click="AddRemote_Click"/>
+                    </Grid>
+                    <ListBox x:Name="RemoteList" Theme="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged"
+                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown" ContextRequested="Side_ContextMenuOpening">
+                        <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
+                    </ListBox>
+                    <TextBlock x:Name="NoRemoteText" Text="Remote가 없음. + 로 추가하면 Push할 수 있음" FontSize="11" Margin="26,0,16,0"
+                               TextWrapping="Wrap" Foreground="{DynamicResource WaitingBrush}" IsVisible="False"/>
+
+                    <!-- 태그 -->
+                    <Grid x:Name="TagHeader" Classes="sideHeader" PointerReleased="SectionHeader_Click" Tag="tag">
+                        <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
+                            <Run Text="Tags" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                                 x:Name="TagCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                        </TextBlock>
+                    </Grid>
+                    <ListBox x:Name="TagList" Theme="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged"
+                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown" ContextRequested="Side_ContextMenuOpening">
+                        <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
+                    </ListBox>
+
+                    <!-- 스태시 -->
+                    <Grid x:Name="StashHeader" Classes="sideHeader" PointerReleased="SectionHeader_Click" Tag="stash">
+                        <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
+                            <Run Text="Stashes" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                                 x:Name="StashCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                        </TextBlock>
+                        <Button Theme="{StaticResource IconButton}" Content="&#xE710;" FontSize="10" Width="24" Height="24"
+                                HorizontalAlignment="Right" ToolTip.Tip="지금 변경을 Stash에 넣기 (Ctrl+Shift+S)" Click="Stash_Click"/>
+                    </Grid>
+                    <ListBox x:Name="StashList" Theme="{StaticResource SideList}" SelectionChanged="Side_SelectionChanged"
+                             DoubleTapped="Side_DoubleClick" KeyDown="Side_KeyDown" ContextRequested="Side_ContextMenuOpening">
+                        <ListBox.ContextMenu><ContextMenu/></ListBox.ContextMenu>
+                    </ListBox>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <GridSplitter Grid.Column="1" Width="5" Theme="{StaticResource Splitter}" Classes="bare" HorizontalAlignment="Center"
+                      VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext"/>
+
+        <!-- ===================== 오른쪽 카드 ===================== -->
+        <Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}" CornerRadius="12,0,0,0"
+                BorderThickness="1,1,0,0" BorderBrush="{DynamicResource LineBrush}" ClipToBounds="True">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- ===== 툴바: [변경사항 | 히스토리 | PR] ........ 페치 풀 푸시 | 브랜치 스태시 ⋯ ===== -->
+                <Grid Grid.Row="0" Height="50" Margin="12,0,12,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border CornerRadius="9" Padding="2" Background="{DynamicResource HoverBrush}" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="ChangesTab" Theme="{StaticResource Segment}" GroupName="View" IsChecked="True"
+                                         IsCheckedChanged="ViewTab_Checked" ToolTip.Tip="Ctrl+1">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Changes"/>
+                                    <TextBlock x:Name="ChangesCount" Margin="6,0,0,0" Foreground="{DynamicResource ProgressTextBrush}"
+                                               FontWeight="SemiBold"/>
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="HistoryTab" Theme="{StaticResource Segment}" GroupName="View"
+                                         IsCheckedChanged="ViewTab_Checked" ToolTip.Tip="Ctrl+2">
+                                <TextBlock Text="History"/>
+                            </RadioButton>
+                            <RadioButton x:Name="PrTab" Theme="{StaticResource Segment}" GroupName="View" IsVisible="False"
+                                         IsCheckedChanged="ViewTab_Checked" ToolTip.Tip="열린 PR 보기, 댓글, 승인, Merge · Ctrl+3">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="PrTabText" Text="PR"/>
+                                    <TextBlock x:Name="PrTabCount" Margin="6,0,0,0" Foreground="{DynamicResource MutedBrush}"
+                                               FontWeight="SemiBold"/>
+                                </StackPanel>
+                            </RadioButton>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 진행 중 글자 (페치/풀/푸시) -->
+                    <TextBlock x:Name="BusyText" Grid.Column="1" Margin="16,0,8,0" VerticalAlignment="Center" FontSize="11"
+                               Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="FetchButton" Theme="{StaticResource ToolButton}" Click="Fetch_Click"
+                                ToolTip.Tip="Remote에서 새 Commit 가져오기 (내 Branch는 그대로) · Ctrl+Shift+F">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Theme="{StaticResource ToolIcon}" Text="&#xE895;"/>
+                                <TextBlock Text="Fetch" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="PullButton" Theme="{StaticResource ToolButton}" Click="Pull_Click" Margin="2,0,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Theme="{StaticResource ToolIcon}" Text="&#xE896;"/>
+                                <TextBlock Text="Pull" VerticalAlignment="Center"/>
+                                <Border x:Name="BehindBadge" Theme="{StaticResource CountBadge}" IsVisible="False">
+                                    <TextBlock x:Name="BehindText" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
+                                </Border>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="PushButton" Theme="{StaticResource ToolButton}" Click="Push_Click" Margin="2,0,0,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Theme="{StaticResource ToolIcon}" Text="&#xE898;"/>
+                                <TextBlock Text="Push" VerticalAlignment="Center"/>
+                                <Border x:Name="AheadBadge" Theme="{StaticResource CountBadge}" IsVisible="False">
+                                    <TextBlock x:Name="AheadText" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}"/>
+                                </Border>
+                            </StackPanel>
+                        </Button>
+
+                        <Button x:Name="PrButton" Theme="{StaticResource ToolButton}" Click="Pr_Click" Margin="2,0,0,0" IsVisible="False">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Classes="glyph" Data="{StaticResource MergeGeo}" Margin="0,0,6,0"/>
+                                <TextBlock x:Name="PrButtonText" Text="PR" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Border Width="1" Height="18" Margin="8,0" Background="{DynamicResource LineBrush}"/>
+
+                        <Button x:Name="BranchButton" Theme="{StaticResource ToolButton}" Click="BranchButton_Click"
+                                ToolTip.Tip="새 Branch · Branch 바꾸기">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Classes="glyph" Data="{StaticResource BranchGeo}" Margin="0,0,6,0"/>
+                                <TextBlock Text="Branch" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="StashButton" Theme="{StaticResource ToolButton}" Click="Stash_Click" Margin="2,0,0,0"
+                                ToolTip.Tip="지금 변경을 잠시 치워두기 (Ctrl+Shift+S)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Theme="{StaticResource ToolIcon}" Text="&#xE7B8;"/>
+                                <TextBlock Text="Stash" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="MoreButton" Theme="{StaticResource IconButton}" Content="&#xE712;" Margin="4,0,0,0"
+                                ToolTip.Tip="더 보기" Click="More_Click">
+                            
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- 진행 막대 (툴바 아래 2px) -->
+                <Grid Grid.Row="0" VerticalAlignment="Bottom" Height="2" ClipToBounds="True">
+                    <Border Background="{DynamicResource LineBrush}" Height="1" VerticalAlignment="Bottom"/>
+                    <Border x:Name="ProgressFill" Background="{DynamicResource AccentBrush}" HorizontalAlignment="Left" Width="0"
+                            IsVisible="False"/>
+                </Grid>
+
+                <!-- ===== 상태 띠: 병합 중 / 리베이스 중 / 브랜치 밖 ===== -->
+                <Border x:Name="Banner" Grid.Row="1" IsVisible="False" Padding="16,9,12,9"
+                        Background="{DynamicResource ConflictBgBrush}" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="BannerIcon" Text="&#xE7BA;" FontFamily="{DynamicResource IconFont}" FontSize="14"
+                                   VerticalAlignment="Center" Margin="0,0,10,0" Foreground="{DynamicResource DangerBrush}"/>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="BannerTitle" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                                       TextWrapping="Wrap"/>
+                            <TextBlock x:Name="BannerText" FontSize="11.5" Margin="0,2,0,0" Foreground="{DynamicResource SecondaryBrush}"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <StackPanel x:Name="BannerButtons" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+
+                <!-- ===== 본문 ===== -->
+                <Grid Grid.Row="2">
+                    <v:ChangesView x:Name="Changes"/>
+                    <v:HistoryView x:Name="History" IsVisible="False"/>
+                    <v:PullRequestView x:Name="Review" IsVisible="False"/>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- ===================== 충돌 풀기 (3단): 사이드바까지 덮어서 넓게 ===================== -->
+        <v:MergeView x:Name="Merge" Grid.ColumnSpan="3" IsVisible="False"/>
+    </Grid>
+</UserControl>
