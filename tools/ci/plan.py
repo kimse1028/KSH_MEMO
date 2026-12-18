@@ -70,6 +70,7 @@ def row(app, pack=False):
 
 check_rows = []
 mac_check = False
+mac_pack = False   # PR 에서도 dmg 를 만들어 봄: Mac 묶는 스크립트·Info.plist·아이콘을 고쳤을 때만 (.iss 규칙과 같음)
 if is_tag:
     pass   # 태그는 PR 에서 이미 점검함 -> 설치 파일만
 elif manual:
@@ -79,6 +80,7 @@ else:
     files = changed_files()
     everything = files is None or touches(files, COMMON)
     mac_check = everything or touches(files, MAC_PATHS)
+    mac_pack = files is not None and touches(files, ["tools/ci/package-mac.sh", "KSHNote/macos/"])
     for a in APPS:
         if everything or touches(files, a["paths"]):
             iss_dir = a["iss"].rsplit("/", 1)[0] + "/"
@@ -97,10 +99,11 @@ out = {
     "selftest": "true" if selftest else "false",
     "mac": "true" if (mac_check or package) else "false",
     "mac_check": "true" if mac_check else "false",
+    "mac_pack": "true" if (mac_pack or package) else "false",
 }
 with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
     for k, v in out.items():
         f.write(f"{k}={v}\n")
 print(f"::notice title=KSH plan::v{version} · check: {', '.join(r['key'] + (' +설치 파일' if r['pack'] else '') for r in check_rows) or '없음'}"
-      f" · mac: {' + '.join(w for w, on in (('점검', mac_check), ('dmg', package)) if on) or '안 함'}"
+      f" · mac: {' + '.join(w for w, on in (('점검', mac_check), ('dmg', mac_pack or package)) if on) or '안 함'}"
       f" · package: {'넷 다' if package else '안 함'} · selftest: {'함' if selftest else '안 함'}")
