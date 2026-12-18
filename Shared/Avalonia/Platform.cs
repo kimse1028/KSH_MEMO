@@ -36,4 +36,16 @@ public static class Platform
     // 공용 대사표(Shared/Voice) 글자 중 Windows 이름을 Mac 이름으로 ("알림 영역" -> "메뉴 막대", "작업표시줄" -> "Dock")
     public static string Words(string text)
         => IsMac ? text.Replace("알림 영역", "메뉴 막대").Replace("작업표시줄", "Dock") : text;
+
+    // v3.5: Mac 에서 Windows 이름이 섞인 안내 글 고치기 (KshVoice.Filter 로 대사표 전체에 씀)
+    //   Git for Windows -> Git, git.exe -> git, 이 PC/PC 에 -> 이 Mac/Mac 에, 탐색기 -> Finder, Ctrl+ -> ⌘
+    public static string MacWords(string text)
+    {
+        if (!IsMac) return text;
+        return Words(text)
+            .Replace("Git for Windows 를", "Git 을").Replace("Git for Windows 만", "Git 만").Replace("Git for Windows", "Git")
+            .Replace("git.exe 를", "git 을").Replace("git.exe", "git")
+            .Replace("이 PC", "이 Mac").Replace("내 PC", "내 Mac").Replace("PC 에", "Mac 에").Replace("PC 의", "Mac 의").Replace("PC 로", "Mac 으로")
+            .Replace("탐색기", "Finder").Replace("Ctrl+Shift+", "⇧⌘").Replace("Ctrl+", "⌘").Replace("Ctrl + ", "⌘");
+    }
 }

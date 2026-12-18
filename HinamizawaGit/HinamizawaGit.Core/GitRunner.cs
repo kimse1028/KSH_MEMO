@@ -163,6 +163,8 @@ public sealed class GitRunner
 
         // 터미널이 없으니 비밀번호를 터미널로 묻지 말고 바로 실패 (Git Credential Manager 창은 그대로 뜸)
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        // v3.5 Mac: Finder 에서 켠 앱의 PATH 는 짧아서 훅·자격 증명 도우미가 Homebrew 프로그램을 못 찾음
+        if (OperatingSystem.IsMacOS()) psi.Environment["PATH"] = GitLocator.ExtendedPath(psi.Environment.TryGetValue("PATH", out var path) ? path : null);
         // 상태 새로고침이 index.lock 을 잡지 않게 (다른 도구와 동시에 써도 안 부딪힘)
         psi.Environment["GIT_OPTIONAL_LOCKS"] = "0";
         // merge --continue 처럼 편집기를 여는 명령이 멈추지 않게 (기본 메시지 그대로)

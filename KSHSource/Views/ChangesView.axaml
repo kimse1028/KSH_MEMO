@@ -1,0 +1,177 @@
+<UserControl x:Class="HinamizawaGit.Views.ChangesView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:HinamizawaGit.Views">
+    <!-- 변경사항: 왼쪽 파일 목록(충돌 / 스테이지됨 / 변경됨) + 커밋 상자, 오른쪽 diff -->
+    <UserControl.Resources>
+        <!-- 파일 한 줄: [M] 파일이름  폴더 ............ [+] -->
+        <DataTemplate x:Key="FileTemplate" DataType="v:FileRow">
+            <Grid Height="30" Background="Transparent" ToolTip.Tip="{Binding Tip}" ColumnDefinitions="Auto,*,Auto">
+                <Border Classes="chip" Classes.conflict="{Binding IsConflict}" Width="18" Height="18" CornerRadius="5" VerticalAlignment="Center">
+                    <TextBlock Classes="letter" Classes.mod="{Binding IsModified}" Classes.add="{Binding IsAdded}"
+                               Classes.del="{Binding IsDeleted}" Classes.ren="{Binding IsRenamed}" Classes.conflict="{Binding IsConflict}"
+                               Text="{Binding Letter}" FontSize="10" FontWeight="Bold"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Grid.Column="1" Margin="9,0,4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                    <Run Text="{Binding FileName, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/><Run
+                         Text="{Binding FolderSuffix, Mode=OneWay}" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                </TextBlock>
+                <Button Classes="rowToggle" Grid.Column="2" Theme="{StaticResource IconButton}" Width="24" Height="24"
+                        FontSize="11" Content="{Binding ToggleGlyph}" ToolTip.Tip="{Binding ToggleTip}" Tag="{Binding}"
+                        Click="Toggle_Click"/>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <!-- 올리기/내리기 단추: 줄에 마우스를 대거나 고른 줄에서만 (WPF 판 Visibility Hidden -> Visible) -->
+        <Style Selector="Button.rowToggle">
+            <Setter Property="Opacity" Value="0"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+        </Style>
+        <Style Selector="ListBoxItem:pointerover Button.rowToggle, ListBoxItem:selected Button.rowToggle">
+            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="IsHitTestVisible" Value="True"/>
+        </Style>
+        <!-- 파일 목록 (WPF 판 FileList 스타일): 여러 개 고르기 -->
+        <Style Selector="ListBox.fileList">
+            <Setter Property="ItemTemplate" Value="{StaticResource FileTemplate}"/>
+            <Setter Property="ItemContainerTheme" Value="{StaticResource RoundRow}"/>
+            <Setter Property="SelectionMode" Value="Multiple"/>
+        </Style>
+        <!-- 묶음 머리: 이름 · 개수 ........ [모두 올리기] -->
+        <Style Selector="Grid.listHeader">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Margin" Value="16,6,10,0"/>
+        </Style>
+        <Style Selector="Thumb#CommitGrip:pointerover /template/ Border#Handle"><Setter Property="Opacity" Value="0.7"/></Style>
+        <Style Selector="Thumb#CommitGrip:pressed /template/ Border#Handle"><Setter Property="Opacity" Value="0.9"/></Style>
+    </UserControl.Styles>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="LeftColumn" Width="360" MinWidth="260" MaxWidth="640"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*" MinWidth="300"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ===== 왼쪽: 파일 목록 + 커밋 상자 ===== -->
+        <Grid x:Name="LeftPane" Grid.Column="0" Background="{DynamicResource SurfaceBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>   <!-- 충돌 머리 -->
+                <RowDefinition Height="Auto"/>   <!-- 충돌 목록 -->
+                <RowDefinition Height="Auto"/>   <!-- 스테이지됨 머리 -->
+                <RowDefinition Height="2*"/>     <!-- 스테이지됨 목록 -->
+                <RowDefinition Height="Auto"/>   <!-- 변경됨 머리 -->
+                <RowDefinition Height="3*"/>     <!-- 변경됨 목록 -->
+                <RowDefinition Height="Auto"/>   <!-- 커밋 상자 -->
+            </Grid.RowDefinitions>
+
+            <Grid x:Name="ConflictHeader" Grid.Row="0" Classes="listHeader" IsVisible="False">
+                <TextBlock VerticalAlignment="Center">
+                    <Run Text="충돌" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource DangerBrush}"/><Run
+                         x:Name="ConflictCount" FontSize="11" Foreground="{DynamicResource DangerBrush}"/>
+                </TextBlock>
+            </Grid>
+            <ListBox x:Name="ConflictList" Grid.Row="1" Classes="fileList" MaxHeight="180" IsVisible="False"
+                     SelectionChanged="List_SelectionChanged" DoubleTapped="List_MouseDoubleClick" KeyDown="List_KeyDown">
+                <ListBox.ContextMenu><ContextMenu Opening="List_ContextMenuOpening"/></ListBox.ContextMenu>
+            </ListBox>
+
+            <Grid Grid.Row="2" Classes="listHeader">
+                <TextBlock VerticalAlignment="Center">
+                    <Run Text="Staged" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                         x:Name="StagedCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                </TextBlock>
+                <Button x:Name="UnstageAllButton" Content="모두 내리기" Theme="{StaticResource TextButton}" HorizontalAlignment="Right"
+                        Click="UnstageAll_Click"/>
+            </Grid>
+            <Grid Grid.Row="3">
+                <ListBox x:Name="StagedList" Classes="fileList" SelectionChanged="List_SelectionChanged"
+                         DoubleTapped="List_MouseDoubleClick" KeyDown="List_KeyDown">
+                    <ListBox.ContextMenu><ContextMenu Opening="List_ContextMenuOpening"/></ListBox.ContextMenu>
+                </ListBox>
+                <TextBlock x:Name="StagedEmpty" Text="Commit할 파일을 아래에서 올리기 (+)" FontSize="12" Margin="18,4,16,0"
+                           Foreground="{DynamicResource WaitingBrush}" IsHitTestVisible="False" TextWrapping="Wrap"/>
+            </Grid>
+
+            <Grid Grid.Row="4" Classes="listHeader">
+                <Border Height="1" VerticalAlignment="Top" Margin="-16,-6,-10,0" Background="{DynamicResource LineBrush}"/>
+                <TextBlock VerticalAlignment="Center">
+                    <Run Text="Unstaged" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource MutedBrush}"/><Run
+                         x:Name="UnstagedCount" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                </TextBlock>
+                <Button x:Name="StageAllButton" Content="모두 올리기" Theme="{StaticResource TextButton}" HorizontalAlignment="Right"
+                        Click="StageAll_Click"/>
+            </Grid>
+            <Grid Grid.Row="5">
+                <ListBox x:Name="UnstagedList" Classes="fileList" SelectionChanged="List_SelectionChanged"
+                         DoubleTapped="List_MouseDoubleClick" KeyDown="List_KeyDown">
+                    <ListBox.ContextMenu><ContextMenu Opening="List_ContextMenuOpening"/></ListBox.ContextMenu>
+                </ListBox>
+                <StackPanel x:Name="CleanState" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"
+                            IsVisible="False">
+                    <Image Source="{DynamicResource MascotSdImage}" Height="104" Opacity="{DynamicResource EmptyMascotOpacity}"
+                           RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                    <TextBlock Text="바뀐 파일 없음" FontSize="13" FontWeight="SemiBold" Margin="0,10,0,0" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource SecondaryBrush}"/>
+                    <TextBlock x:Name="CleanSub" Text="작업 폴더가 마지막 Commit과 같음" FontSize="11" Margin="0,3,0,0" HorizontalAlignment="Center"
+                               TextWrapping="Wrap" TextAlignment="Center" MaxWidth="260"
+                               Foreground="{DynamicResource WaitingBrush}"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- ===== 커밋 상자 ===== -->
+            <Border Grid.Row="6" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}" Padding="14,12,14,14">
+                <StackPanel>
+                    <Grid>
+                        <TextBox x:Name="SummaryBox" Theme="{StaticResource Field}" PlaceholderText="Commit 메시지" Padding="10,7,40,7"
+                                 TextChanged="Message_TextChanged"/>
+                        <TextBlock x:Name="SummaryCount" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
+                                   FontSize="11" Foreground="{DynamicResource WaitingBrush}" IsHitTestVisible="False"/>
+                    </Grid>
+                    <!-- 원래: MinHeight="64" MaxHeight="160" (글이 늘면 160 까지만 커짐) -> 처음 120, 위 경계를 끌어서 키움 (기억) -->
+                    <TextBox x:Name="DescriptionBox" Theme="{StaticResource Field}" PlaceholderText="자세한 설명 (선택)" Margin="0,8,0,0"
+                             AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" Height="120"
+                             VerticalContentAlignment="Top"/>
+                    <WrapPanel Margin="0,10,0,0">
+                        <CheckBox x:Name="AmendCheck" Content="마지막 Commit 고치기" Margin="0,0,16,4" Click="Amend_Click"/>
+                        <CheckBox x:Name="PushCheck" Content="Commit하고 바로 Push" Margin="0,0,0,4" Click="PushCheck_Click"/>
+                    </WrapPanel>
+                    <Button x:Name="CommitButton" Theme="{StaticResource PrimaryButton}" Margin="0,10,0,0" Height="36"
+                            HorizontalAlignment="Stretch" Click="Commit_Click">
+                        <TextBlock x:Name="CommitText" Text="Commit"/>
+                    </Button>
+                </StackPanel>
+            </Border>
+            <!-- 커밋 상자 위 경계: 끌어서 설명 칸 높이 바꾸기 (IntelliJ 처럼). 두 번 누르면 처음 높이 -->
+            <Thumb x:Name="CommitGrip" Grid.Row="6" Height="9" Margin="0,-4,0,0" VerticalAlignment="Top" Cursor="SizeNorthSouth" ZIndex="5"
+                   DragDelta="CommitGrip_DragDelta" DragCompleted="CommitGrip_DragCompleted" DoubleTapped="CommitGrip_DoubleClick"
+                   ToolTip.Tip="끌어서 설명 칸 높이 바꾸기 · 두 번 누르면 처음 높이">
+                <Thumb.Template>
+                    <ControlTemplate>
+                        <Grid Background="Transparent">
+                            <Border Name="Handle" Width="32" Height="3" CornerRadius="1.5" Background="{DynamicResource WaitingBrush}" Opacity="0"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Thumb.Template>
+            </Thumb>
+        </Grid>
+
+        <GridSplitter Grid.Column="1" Width="5" Theme="{StaticResource Splitter}" HorizontalAlignment="Center"
+                      VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext"/>
+
+        <v:DiffView x:Name="Diff" Grid.Column="2"/>
+
+        <!-- 충돌 파일을 고르면: 무엇과 무엇이 부딪혔는지 요약 + [충돌 풀기] (코드에서 채움) -->
+        <Grid x:Name="ConflictCard" Grid.Column="2" Background="{DynamicResource SurfaceBrush}" IsVisible="False">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                <!-- 낮으면 스크롤, 넉넉하면 가운데 -->
+                <Grid MinHeight="{Binding $parent[ScrollViewer].Viewport.Height}">
+                    <StackPanel x:Name="CardPanel" MaxWidth="460" Margin="32,24,32,24" VerticalAlignment="Center"/>
+                </Grid>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

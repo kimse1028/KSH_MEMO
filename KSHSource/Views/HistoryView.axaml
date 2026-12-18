@@ -1,0 +1,165 @@
+<UserControl x:Class="HinamizawaGit.Views.HistoryView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:HinamizawaGit.Views">
+    <!-- 히스토리: 위 커밋 목록(그래프), 아래 고른 커밋 내용 + 파일 diff -->
+    <UserControl.Resources>
+        <!-- 브랜치/태그 꼬리표 -->
+        <DataTemplate x:Key="ChipTemplate" DataType="v:RefChip">
+            <Border Classes="refChip" Classes.head="{Binding IsHeadKind}" Classes.local="{Binding IsLocalKind}" Classes.tag="{Binding IsTagKind}"
+                    CornerRadius="5" Padding="6,0" Height="18" Margin="0,0,4,0" VerticalAlignment="Center"
+                    BorderThickness="1" ToolTip.Tip="{Binding Tip}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Classes="refIcon" Text="{Binding Glyph}" FontFamily="{DynamicResource IconFont}" FontSize="9"
+                               VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <TextBlock Classes="refLabel" Text="{Binding Text}" FontSize="11" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <!-- 커밋 한 줄: [그래프] [꼬리표] 메시지 ........ 작성자 · 날짜 · 해시 -->
+        <DataTemplate x:Key="CommitTemplate" DataType="v:CommitRow">
+            <Grid Height="30" Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="{Binding GraphLength}"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="140"/>
+                    <ColumnDefinition Width="104"/>
+                    <ColumnDefinition Width="74"/>
+                </Grid.ColumnDefinitions>
+                <v:GraphCell Row="{Binding Graph}" IsHead="{Binding IsHead}" IsWorking="{Binding IsWorking}" IsMerge="{Binding IsMerge}"
+                             ClipToBounds="True"/>
+                <DockPanel Grid.Column="1" Margin="4,0,12,0" LastChildFill="True">
+                    <ItemsControl DockPanel.Dock="Left" ItemsSource="{Binding Refs}" ItemTemplate="{StaticResource ChipTemplate}"
+                                  VerticalAlignment="Center" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <TextBlock Classes="subject" Classes.working="{Binding IsWorking}" Classes.merge="{Binding IsMerge}"
+                               Text="{Binding Subject}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="2,0,0,0"/>
+                </DockPanel>
+                <TextBlock Grid.Column="2" Text="{Binding Author}" VerticalAlignment="Center" FontSize="12" Margin="0,0,10,0"
+                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SecondaryBrush}"/>
+                <TextBlock Grid.Column="3" Text="{Binding When}" VerticalAlignment="Center" FontSize="12"
+                           Foreground="{DynamicResource MutedBrush}" ToolTip.Tip="{Binding FullTime}"/>
+                <TextBlock Grid.Column="4" Text="{Binding ShortSha}" VerticalAlignment="Center" FontSize="11"
+                           FontFamily="{DynamicResource MonoFont}" Foreground="{DynamicResource WaitingBrush}"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- 커밋 안 파일 한 줄 -->
+        <DataTemplate x:Key="DetailFileTemplate" DataType="v:FileRow">
+            <Grid Height="28" Background="Transparent" ToolTip.Tip="{Binding Tip}" ColumnDefinitions="Auto,*">
+                <Border Classes="chip" Width="18" Height="18" CornerRadius="5" VerticalAlignment="Center">
+                    <TextBlock Classes="letter" Classes.mod="{Binding IsModified}" Classes.add="{Binding IsAdded}"
+                               Classes.del="{Binding IsDeleted}" Classes.ren="{Binding IsRenamed}"
+                               Text="{Binding Letter}" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
+                </Border>
+                <TextBlock Grid.Column="1" Margin="9,0,4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                    <Run Text="{Binding FileName, Mode=OneWay}" Foreground="{DynamicResource TextBrush}"/><Run
+                         Text="{Binding FolderSuffix, Mode=OneWay}" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                </TextBlock>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <!-- 꼬리표: 지금 Branch(HEAD) 진하게, 내 Branch 옅은 강조, Tag 는 테두리만 (WPF 판 DataTrigger) -->
+        <Style Selector="Border.refChip"><Setter Property="Background" Value="{DynamicResource HoverBrush}"/><Setter Property="BorderBrush" Value="Transparent"/></Style>
+        <Style Selector="Border.refChip TextBlock.refIcon"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/></Style>
+        <Style Selector="Border.refChip TextBlock.refLabel"><Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}"/></Style>
+        <Style Selector="Border.refChip.head"><Setter Property="Background" Value="{DynamicResource AccentBrush}"/></Style>
+        <Style Selector="Border.refChip.head TextBlock"><Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}"/></Style>
+        <Style Selector="Border.refChip.head TextBlock.refLabel"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+        <Style Selector="Border.refChip.local"><Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/></Style>
+        <Style Selector="Border.refChip.local TextBlock"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/></Style>
+        <Style Selector="Border.refChip.local TextBlock.refLabel"><Setter Property="FontWeight" Value="SemiBold"/></Style>
+        <Style Selector="Border.refChip.tag"><Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/></Style>
+        <!-- 커밋 제목: 작업 중(아직 Commit 안 함)은 기울여 옅게, Merge Commit 은 옅게 -->
+        <Style Selector="TextBlock.subject"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Style>
+        <Style Selector="TextBlock.subject.working"><Setter Property="FontStyle" Value="Italic"/><Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}"/></Style>
+        <Style Selector="TextBlock.subject.merge"><Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}"/></Style>
+    </UserControl.Styles>
+
+    <Grid Background="{DynamicResource SurfaceBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*" MinHeight="120"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition x:Name="DetailRow" Height="340" MinHeight="140"/>
+        </Grid.RowDefinitions>
+
+        <!-- 머리: 열 이름 + 검색 -->
+        <Grid Grid.Row="0" Height="40">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="CountText" Margin="16,0,0,0" VerticalAlignment="Center" FontSize="11" FontWeight="Bold"
+                       Foreground="{DynamicResource MutedBrush}"/>
+            <TextBox x:Name="SearchBox" Grid.Column="1" Theme="{StaticResource Field}" Width="280" Height="28" MinHeight="28"
+                     Padding="10,4" FontSize="12" Margin="0,0,12,0" PlaceholderText="Commit 찾기: 메시지, 작성자, 해시 (Ctrl+F)"
+                     TextChanged="Search_TextChanged"/>
+            <Border Grid.ColumnSpan="2" Height="1" VerticalAlignment="Bottom" Background="{DynamicResource LineBrush}"/>
+        </Grid>
+
+        <ListBox x:Name="Commits" Grid.Row="1" ItemTemplate="{StaticResource CommitTemplate}"
+                 ItemContainerTheme="{StaticResource FlatRow}" SelectionMode="Single"
+                 SelectionChanged="Commits_SelectionChanged" DoubleTapped="Commits_MouseDoubleClick">
+            <ListBox.ContextMenu><ContextMenu Opening="Commits_ContextMenuOpening"/></ListBox.ContextMenu>
+        </ListBox>
+        <StackPanel x:Name="NoCommits" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False"
+                    IsHitTestVisible="False">
+            <Image Source="{DynamicResource MascotSdImage}" Height="110" Opacity="{DynamicResource EmptyMascotOpacity}"
+                   RenderOptions.BitmapInterpolationMode="HighQuality"/>
+            <TextBlock x:Name="NoCommitsText" Text="아직 Commit이 없음" FontSize="12" Margin="0,10,0,0" HorizontalAlignment="Center"
+                       Foreground="{DynamicResource WaitingBrush}"/>
+        </StackPanel>
+
+        <GridSplitter Grid.Row="2" Height="5" HorizontalAlignment="Stretch" VerticalAlignment="Center" ResizeBehavior="PreviousAndNext"
+                      ResizeDirection="Rows" Theme="{StaticResource Splitter}"/>
+
+        <!-- ===== 아래: 커밋 내용 ===== -->
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="380" MinWidth="260" MaxWidth="640"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Grid x:Name="DetailPane" Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <ScrollViewer Grid.Row="0" MaxHeight="190" VerticalScrollBarVisibility="Auto" Padding="16,12,16,4">
+                    <StackPanel>
+                        <TextBlock x:Name="DetailSubject" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextBrush}"/>
+                        <TextBlock x:Name="DetailBody" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" LineHeight="18"
+                                   Foreground="{DynamicResource SecondaryBrush}"/>
+                        <TextBlock x:Name="DetailMeta" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap" LineHeight="19"
+                                   Foreground="{DynamicResource MutedBrush}"/>
+                    </StackPanel>
+                </ScrollViewer>
+                <TextBlock x:Name="FilesHeader" Grid.Row="1" Theme="{StaticResource SectionHeader}" Margin="16,8,0,6"/>
+                <ListBox x:Name="Files" Grid.Row="2" ItemTemplate="{StaticResource DetailFileTemplate}"
+                         ItemContainerTheme="{StaticResource RoundRow}" SelectionChanged="Files_SelectionChanged">
+                    <ListBox.ContextMenu><ContextMenu Opening="Files_ContextMenuOpening"/></ListBox.ContextMenu>
+                </ListBox>
+                <TextBlock x:Name="DetailEmpty" Grid.RowSpan="3" Text="Commit을 고르면 내용이 보임" FontSize="12"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource WaitingBrush}"/>
+            </Grid>
+
+            <GridSplitter Grid.Column="1" Width="5" Theme="{StaticResource Splitter}" HorizontalAlignment="Center"
+                          VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext"/>
+
+            <v:DiffView x:Name="Diff" Grid.Column="2"/>
+        </Grid>
+    </Grid>
+</UserControl>

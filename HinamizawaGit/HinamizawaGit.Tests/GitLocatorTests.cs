@@ -44,3 +44,28 @@ public class GitLocatorTests
         Assert.Equal(GitLocator.PathDirs().Count(), GitLocator.PathDirs().Distinct().Count());
     }
 }
+
+// v3.5 Mac: Finder 에서 켠 앱은 PATH 가 짧아서 git 자리를 직접 봄
+public class GitLocatorUnixTests
+{
+    [Fact]
+    public void Unix_candidates_put_the_xcode_shim_last()
+    {
+        var list = GitLocator.UnixGitCandidates().ToList();
+        Assert.Equal("/opt/homebrew/bin/git", list[0]);
+        Assert.Equal("/usr/bin/git", list[^1]);
+    }
+
+    [Fact]
+    public void Extended_path_adds_homebrew_only_on_mac()
+    {
+        var path = GitLocator.ExtendedPath("/usr/bin:/bin");
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.StartsWith("/usr/local/bin:", path);
+            Assert.Contains("/opt/homebrew/bin", path);
+            Assert.Equal(path.Split(':').Length, path.Split(':').Distinct().Count());
+        }
+        else Assert.Equal("/usr/bin:/bin", path);
+    }
+}

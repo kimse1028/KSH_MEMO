@@ -58,8 +58,12 @@ public static partial class KshVoice
         return key;
     }
 
+    // v3.5 Mac 판: 글자를 운영체제에 맞게 바꾸는 곳 ("Git for Windows" -> "Git", "PC" -> "Mac", Ctrl -> ⌘). Windows 판은 null
+    public static Func<string, string>? Filter { get; set; }
+
     private static string Format(string text, object?[] args)
     {
+        if (Filter != null) text = Filter(text);
         if (args.Length == 0) return text;
         // 비어 있는 뒤쪽 자리(예: 초기화 시각 모름)는 끝에 남는 빈칸·마침표를 정리
         return string.Format(CultureInfo.InvariantCulture, text, args).Trim();

@@ -1,0 +1,70 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="HinamizawaGit.App"
+             Name="KSH Source">
+    <!-- KSH Source Avalonia 판 (v3.5, macOS · Linux 점검). 디자인 기준은 WPF 판 App.xaml 과 같음
+           글자 크기  11 보조 · 12 설명 · 13 본문 · 15 소제목 · 20 제목
+           둥글기     카드/시트 12~16 · 버튼/입력칸 8 · 목록 줄 6
+           아이콘     KSH Icons 글꼴 (Segoe Fluent 자리 번호 그대로), 브랜치/병합/커밋은 선 그림(Geometry)
+         공용 컨트롤 모양(단추·입력칸·스위치·목록 줄·메뉴·스크롤바)은 Shared/Avalonia/KshControls.axaml,
+         색은 Services/ThemeManager 가 테마 고를 때 같은 이름으로 넣음 -->
+
+    <!-- macOS 메뉴 막대 맨 왼쪽 "KSH Source" 메뉴. Avalonia 가 숨기기·종료(⌘Q) 를 뒤에 붙임 -->
+    <NativeMenu.Menu>
+        <NativeMenu>
+            <NativeMenuItem Header="설정…" Gesture="Meta+OemComma" Click="SettingsMenu_Click"/>
+            <NativeMenuItem Header="저장소 열기…" Gesture="Meta+O" Click="OpenMenu_Click"/>
+            <NativeMenuItem Header="git 명령 기록" Gesture="Meta+L" Click="LogMenu_Click"/>
+        </NativeMenu>
+    </NativeMenu.Menu>
+
+    <Application.Resources>
+        <!-- ===== 선 아이콘 (16x16) ===== -->
+        <StreamGeometry x:Key="BranchGeo">M3.2,3.5 a1.8,1.8 0 1 0 3.6,0 a1.8,1.8 0 1 0 -3.6,0 M3.2,12.5 a1.8,1.8 0 1 0 3.6,0 a1.8,1.8 0 1 0 -3.6,0 M9.7,5 a1.8,1.8 0 1 0 3.6,0 a1.8,1.8 0 1 0 -3.6,0 M5,5.3 L5,10.7 M11.5,6.8 C11.5,9.4 5,8.4 5,10.7</StreamGeometry>
+        <StreamGeometry x:Key="MergeGeo">M2.7,3 a1.8,1.8 0 1 0 3.6,0 a1.8,1.8 0 1 0 -3.6,0 M2.7,13 a1.8,1.8 0 1 0 3.6,0 a1.8,1.8 0 1 0 -3.6,0 M9.7,9 a1.8,1.8 0 1 0 3.6,0 a1.8,1.8 0 1 0 -3.6,0 M4.5,4.8 L4.5,11.2 M4.5,4.8 C4.5,7.6 11.5,5.6 11.5,7.2</StreamGeometry>
+        <StreamGeometry x:Key="CommitGeo">M0.5,8 L5,8 M11,8 L15.5,8 M5,8 a3,3 0 1 0 6,0 a3,3 0 1 0 -6,0</StreamGeometry>
+
+        <!-- 나눔 막대: 보이는 건 1px 선, 잡는 곳은 넓게. bare = 선 없음 (WPF 판 Tag="0") -->
+        <ControlTheme x:Key="Splitter" TargetType="GridSplitter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid Background="Transparent">
+                        <Border Name="Line" Background="{DynamicResource LineBrush}" Width="1"/>
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^.bare /template/ Border#Line">
+                <Setter Property="IsVisible" Value="False"/>
+            </Style>
+            <Style Selector="^[ResizeDirection=Rows] /template/ Border#Line">
+                <Setter Property="Width" Value="NaN"/>
+                <Setter Property="Height" Value="1"/>
+            </Style>
+        </ControlTheme>
+    </Application.Resources>
+
+    <Application.Styles>
+        <FluentTheme/>
+        <StyleInclude Source="avares://HinamizawaGit/Shared/KshControls.axaml"/>
+        <!-- 상태 글자 색 (WPF 판 DataTrigger: M 노랑, A/? 초록, D 빨강, R 파랑, ! 흰 글자 + 빨간 칩) -->
+        <Style Selector="Border.chip"><Setter Property="Background" Value="{DynamicResource HoverBrush}"/></Style>
+        <Style Selector="Border.chip.conflict"><Setter Property="Background" Value="{DynamicResource DangerBrush}"/></Style>
+        <Style Selector="TextBlock.letter"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/></Style>
+        <Style Selector="TextBlock.letter.mod"><Setter Property="Foreground" Value="{DynamicResource ProgressTextBrush}"/></Style>
+        <Style Selector="TextBlock.letter.add"><Setter Property="Foreground" Value="{DynamicResource DoneTextBrush}"/></Style>
+        <Style Selector="TextBlock.letter.del"><Setter Property="Foreground" Value="{DynamicResource HoldTextBrush}"/></Style>
+        <Style Selector="TextBlock.letter.ren"><Setter Property="Foreground" Value="{DynamicResource SatBrush}"/></Style>
+        <Style Selector="TextBlock.letter.conflict"><Setter Property="Foreground" Value="White"/></Style>
+        <!-- 선 아이콘 (WPF 판 GlyphPath): 선 색은 따로 안 주면 감싼 글자 색을 따름 -->
+        <Style Selector="Path.glyph">
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Stretch" Value="None"/>
+            <Setter Property="StrokeThickness" Value="1.35"/>
+            <Setter Property="StrokeLineCap" Value="Round"/>
+            <Setter Property="Stroke" Value="{Binding $self.(TextElement.Foreground)}"/>
+        </Style>
+    </Application.Styles>
+</Application>

@@ -18,6 +18,8 @@ public static class GitLocator
         // 원래: 이 앱이 켜질 때 받은 PATH 만 봄 -> 켜 둔 채 Git 을 설치하면 다시 켜야 찾았음
         foreach (var dir in PathDirs())
         {
+            // Mac 의 /usr/bin/git 은 껍데기 -> Homebrew 등 진짜 git 을 먼저 (아래 UnixGitCandidates 맨 뒤에서 봄)
+            if (OperatingSystem.IsMacOS() && dir.TrimEnd('/') == "/usr/bin") continue;
             try
             {
                 var candidate = Path.Combine(dir, exe);
@@ -29,7 +31,14 @@ public static class GitLocator
             }
         }
 
-        if (!windows) return null;
+        // v3.5 Mac: Finder 에서 켠 앱은 PATH 가 /usr/bin:/bin 뿐이라 Homebrew git 을 못 봄 -> 자리를 직접 봄.
+        // /usr/bin/git 은 Xcode 명령줄 도구가 없으면 설치 창을 띄우는 껍데기라 맨 뒤 (git --version 확인에서 Broken 으로 걸러짐)
+        if (!windows)
+        {
+            foreach (var candidate in UnixGitCandidates())
+                if (File.Exists(candidate)) return candidate;
+            return null;
+        }
 
         var roots = new[]
         {
@@ -100,6 +109,28 @@ public static class GitLocator
         var m = Regex.Match(output, @"git version (\d+)\.(\d+)(?:\.(\d+))?");
         if (!m.Success) return null;
         return new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0);
+    }
+
+    // Mac·Linux 에서 git 이 흔히 있는 자리 (Homebrew Apple 칩 -> Homebrew Intel·직접 설치 -> MacPorts -> Xcode 도구 -> 시스템)
+    public static IEnumerable<string> UnixGitCandidates()
+    {
+        yield return "/opt/homebrew/bin/git";
+        yield return "/usr/local/bin/git";
+        yield return "/opt/local/bin/git";
+        yield return "/Library/Developer/CommandLineTools/usr/bin/git";
+        yield return "/usr/bin/git";
+    }
+
+    // Mac 에서 Finder 로 켠 앱이 git 을 부를 때 더할 PATH (훅이 node·python 등을 Homebrew 에서 찾게)
+    public static string ExtendedPath(string? current)
+    {
+        if (!OperatingSystem.IsMacOS()) return current ?? "";
+        var dirs = (current ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries).ToList();
+        foreach (var extra in new[] { "/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin" })
+            if (!dirs.Contains(extra)) dirs.Insert(0, extra);
+        foreach (var basic in new[] { "/usr/bin", "/bin", "/usr/sbin", "/sbin" })
+            if (!dirs.Contains(basic)) dirs.Add(basic);
+        return string.Join(':', dirs);
     }
 
     public static IEnumerable<string> SourceTreeGitCandidates()
