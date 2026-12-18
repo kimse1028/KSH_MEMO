@@ -90,7 +90,8 @@ public sealed class CommitTimeline : Grid
         foreach (var it in _items) _stack.Children.Add(it.Card);
         if (total > commits.Count)
         {
-            var more = new TextBlock { Text = $"그 밖에 {total - commits.Count:N0}개 더 · 받은 뒤 History에서 볼 수 있음", FontSize = 11.5, Margin = new Thickness(Rail, 8, 0, 6) };
+            // 원래: $"그 밖에 {n:N0}개 더 · 받은 뒤 History에서 볼 수 있음"
+            var more = new TextBlock { Text = KshVoice.Say("source.hint.timelineMore", (total - commits.Count).ToString("N0")), FontSize = 11.5, Margin = new Thickness(Rail, 8, 0, 6) };
             more.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
             _stack.Children.Add(more);
         }
@@ -105,7 +106,7 @@ public sealed class CommitTimeline : Grid
             foreach (var f in ordered.Take(FileTabLimit))
                 list.Children.Add(FileRow(f, lines != null && lines.TryGetValue(f.Path, out var st) ? st : null));
             if (ordered.Count > FileTabLimit) list.Children.Add(MoreText($"그 밖에 {ordered.Count - FileTabLimit:N0}개 더"));
-            if (ordered.Count == 0) list.Children.Add(MoreText("바뀌는 파일 없음 (Merge Commit 만 있음)"));
+            if (ordered.Count == 0) list.Children.Add(MoreText(KshVoice.Say("source.hint.mergeOnly")));
             _fileScroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Visibility = Visibility.Collapsed };
             body.Children.Add(_fileScroll);
         }
@@ -423,7 +424,8 @@ public sealed class CommitTimeline : Grid
         box.Children.Clear();
         if (data == null)
         {
-            box.Children.Add(MoreText(loading ? "불러오는 중…" : "내용을 읽지 못함", margin: new Thickness(0, 0, 0, 2)));
+            // 원래: "불러오는 중…" / "내용을 읽지 못함"
+            box.Children.Add(MoreText(loading ? KshVoice.Say("source.hint.prLoading") : KshVoice.Say("source.err.read", "내용을"), margin: new Thickness(0, 0, 0, 2)));
             return;
         }
         it.Filled = true;
@@ -497,7 +499,7 @@ public sealed class CommitTimeline : Grid
         foreach (var f in files.Take(DetailFileLimit))
             box.Children.Add(FileRow(f, data.Lines.TryGetValue(f.Path, out var st) ? st : null, inset: 0));
         if (files.Count > DetailFileLimit) box.Children.Add(MoreText($"그 밖에 {files.Count - DetailFileLimit:N0}개 더"));
-        if (files.Count == 0) box.Children.Add(MoreText("바뀐 파일 없음"));
+        if (files.Count == 0) box.Children.Add(MoreText(KshVoice.Say("source.hint.noFiles")));   // v3.3.1. 원래: "바뀐 파일 없음" (위 Merge 줄 원래: "바뀌는 파일 없음 (Merge Commit 만 있음)")
     }
 
     private static string Initial(string author)

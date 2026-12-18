@@ -8,7 +8,9 @@
     <!-- v3.1.2: KSH Usage 요약을 claude.ai 계산대로, 머리에 버전·업데이트 시각 (원래 값 3.1.1) -->
     <!-- v3.2.0: 네 앱 캐릭터 말투 (Shared/Voice, 원래 값 3.1.2) -->
     <!-- v3.3.0: 안내 글 전체 캐릭터 말투 (확인 창, git 오류 풀이, 로그인·설치 안내 ..., 원래 값 3.2.0) -->
-    <Version>3.3.0</Version>
+    <!-- v3.3.1: Source 빈 화면·안내 한 줄 말투 (바뀐 파일 없음, Commit 없음, PR 목록, 충돌 카드 ..., 원래 값 3.3.0) -->
+    <!--         + 마지막 훑기: PR 토큰 안내, 입력 오류, Merge 상태·방식 카드, 충돌 종류, 알림 본문, Source 설정 설명, Usage 추가 사용량 줄 -->
+    <Version>3.3.1</Version>
     <Company>kimse1028</Company>
   </PropertyGroup>
 </Project>

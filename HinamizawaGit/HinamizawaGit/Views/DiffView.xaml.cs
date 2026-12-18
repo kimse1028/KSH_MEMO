@@ -130,7 +130,7 @@ public partial class DiffView : UserControl
         var rows = new List<DiffRow>();
         if (diff.IsBinary)
         {
-            rows.Add(new DiffRow { RowKind = DiffRowKind.Notice, Text = "바이너리 파일이라 내용을 비교해서 보여줄 수 없음" });
+            rows.Add(new DiffRow { RowKind = DiffRowKind.Notice, Text = KshVoice.Say("source.hint.binary") });   // 원래: "바이너리 파일이라 내용을 비교해서 보여줄 수 없음"
             return rows;
         }
         if (diff.Hunks.Count == 0)
@@ -138,7 +138,7 @@ public partial class DiffView : UserControl
             rows.Add(new DiffRow
             {
                 RowKind = DiffRowKind.Notice,
-                Text = diff.ModeChange != null ? "내용은 같고 파일 권한만 바뀜" : diff.IsRename ? "내용은 같고 이름만 바뀜" : "보여줄 변경 내용이 없음 (빈 파일이거나 줄바꿈만 바뀜)",
+                Text = diff.ModeChange != null ? "내용은 같고 파일 권한만 바뀜" : diff.IsRename ? "내용은 같고 이름만 바뀜" : KshVoice.Say("source.hint.noContent"),   // 원래: "보여줄 변경 내용이 없음 (빈 파일이거나 줄바꿈만 바뀜)"
             });
             return rows;
         }
@@ -171,7 +171,7 @@ public partial class DiffView : UserControl
             }
         }
         if (diff.Truncated)
-            rows.Add(new DiffRow { RowKind = DiffRowKind.Notice, Text = $"너무 길어서 앞부분 {DiffParser.MaxLines:N0}줄만 보여줌. 이 파일은 통째로만 올리고 내릴 수 있음" });
+            rows.Add(new DiffRow { RowKind = DiffRowKind.Notice, Text = KshVoice.Say("source.hint.tooLong", DiffParser.MaxLines.ToString("N0")) });   // 원래: $"너무 길어서 앞부분 {N:N0}줄만 보여줌. 이 파일은 통째로만 올리고 내릴 수 있음"
         return rows;
     }
 

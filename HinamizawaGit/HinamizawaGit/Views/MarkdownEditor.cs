@@ -204,7 +204,7 @@ public sealed class MarkdownEditor : Border
     {
         if (Box.Text.Trim().Length == 0)
         {
-            var empty = new TextBlock { Text = "미리 볼 내용이 없음", FontSize = 13 };
+            var empty = new TextBlock { Text = KshVoice.Say("source.hint.noPreview"), FontSize = 13 };   // 원래: "미리 볼 내용이 없음"
             empty.SetResourceReference(TextBlock.ForegroundProperty, "WaitingBrush");
             _preview.Content = empty;
         }

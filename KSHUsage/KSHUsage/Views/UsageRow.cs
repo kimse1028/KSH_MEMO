@@ -107,7 +107,7 @@ public sealed class UsageRow : Grid
         _percent.Text = KoreanFormat.Percent(percent);
         _sub.Text = extra.UsedMinor is long used && extra.LimitMinor is long limit
             ? $"{KoreanFormat.Money(used, extra.Currency)} / {KoreanFormat.Money(limit, extra.Currency)} · 이번 달"
-            : "이번 달 한도 안에서 더 씀";
+            : KshVoice.Say("usage.row.extra");   // 원래: "이번 달 한도 안에서 더 씀"
         ToolTip = "주간 한도를 넘으면 정해 둔 월 금액 안에서 더 쓰는 것";
     }
 

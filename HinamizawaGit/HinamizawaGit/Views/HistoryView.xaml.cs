@@ -49,6 +49,7 @@ public partial class HistoryView : UserControl
     {
         InitializeComponent();
         ThemeManager.Changed += () => Commits.Items.Refresh();   // 그래프 색 다시 그리기
+        DetailEmpty.Text = KshVoice.Say("source.hint.commitPick");   // v3.3.1. 원래: XAML 의 "Commit을 고르면 내용이 보임"
     }
 
     public void Attach(RepoView owner) => _owner = owner;
@@ -119,7 +120,7 @@ public partial class HistoryView : UserControl
         _countText = commits.Count == 0 ? "" : reachedLimit ? $"Commit {commits.Count:N0}개 (아래로 내리면 더)" : $"Commit {commits.Count:N0}개";
         CountText.Text = _countText;
         NoCommits.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        NoCommitsText.Text = status.IsUnborn ? "아직 Commit이 없음. Changes에서 첫 Commit을 만들면 여기 보임" : "Commit이 없음";
+        NoCommitsText.Text = KshVoice.Say(status.IsUnborn ? "source.hint.noCommitsUnborn" : "source.hint.noCommits");   // v3.3.1. 원래: "아직 Commit이 없음. Changes에서 첫 Commit을 만들면 여기 보임" : "Commit이 없음"
     }
 
     private void ApplyFilter(string? keepSha)
@@ -208,7 +209,7 @@ public partial class HistoryView : UserControl
         if (Commits.SelectedItem is not CommitRow row) return;
         if (row.IsWorking)
         {
-            ShowNothing("Commit 안 한 변경은 'Changes'에서 봄 (두 번 누르면 이동)");
+            ShowNothing(KshVoice.Say("source.hint.workingRow"));   // 원래: "Commit 안 한 변경은 'Changes'에서 봄 (두 번 누르면 이동)"
             return;
         }
         _stash = null;
@@ -252,7 +253,7 @@ public partial class HistoryView : UserControl
         }
         catch (Exception ex)
         {
-            ShowNothing("Commit을 읽지 못함: " + ex.Message);
+            ShowNothing(KshVoice.Say("source.err.read", "Commit을") + "\n" + ex.Message);   // 원래: "Commit을 읽지 못함: " + 메시지
         }
     }
 
@@ -276,7 +277,7 @@ public partial class HistoryView : UserControl
         }
         catch (Exception ex)
         {
-            ShowNothing("Stash를 읽지 못함: " + ex.Message);
+            ShowNothing(KshVoice.Say("source.err.read", "Stash를") + "\n" + ex.Message);   // 원래: "Stash를 읽지 못함: " + 메시지
         }
     }
 
@@ -286,7 +287,7 @@ public partial class HistoryView : UserControl
         var rows = files.Select(f => new FileRow { Change = f }).ToList();
         Files.ItemsSource = rows;
         if (rows.Count > 0) Files.SelectedIndex = 0;
-        else Diff.Clear("바뀐 파일이 없음");
+        else Diff.Clear(KshVoice.Say("source.hint.noChanges"));   // 원래: "바뀐 파일이 없음"
     }
 
     private async void Files_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -304,7 +305,7 @@ public partial class HistoryView : UserControl
         }
         catch (Exception ex)
         {
-            Diff.Clear("diff 를 읽지 못함: " + ex.Message);
+            Diff.Clear(KshVoice.Say("source.err.read", "diff 를") + "\n" + ex.Message);   // 원래: "diff 를 읽지 못함: " + 메시지
         }
     }
 
