@@ -323,7 +323,7 @@ public class VoiceTests
     public void AppsAskOnlyForKnownLines()
     {
         var root = RepoRoot();
-        var folders = new[] { "StickyTodo", "HinamizawaGit", "KSHUsage", "KSHClient" };
+        var folders = new[] { "StickyTodo", "HinamizawaGit", "KSHUsage", "KSHClient", "KSHNote" };   // KSHNote = Mac 판 KSH Note (3.4)
         var call = new Regex(@"KshVoice\.(?:Say|SayOrNull|Plain|Line)\(([^;]*)");
         var key = new Regex(@"""((?:usage|note|source|client)\.[A-Za-z.]+|oops|update\.title)""");
         var used = new HashSet<string>();

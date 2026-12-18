@@ -23,3 +23,5 @@ snapshots-usage/
 /build/
 selftest-bin/
 snapshots-source/
+snapshots-notemac/
+dmg-out/

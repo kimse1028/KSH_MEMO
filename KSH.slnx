@@ -14,4 +14,6 @@
   <Project Path="KSHUsage/KSHUsage.Core/KSHUsage.Core.csproj" />
   <Project Path="KSHUsage/KSHUsage.Tests/KSHUsage.Tests.csproj" />
   <Project Path="KSHClient/KSHClient.csproj" />
+  <!-- 3.4: KSH Note Mac 판 (Avalonia, Mac·Windows·Linux 공용). Windows 설치 파일은 아직 위의 StickyTodo(WPF) 로 만듦 -->
+  <Project Path="KSHNote/KSHNote.csproj" />
 </Solution>

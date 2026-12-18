@@ -1,0 +1,145 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:v="using:KSHNote.Views"
+             x:Class="KSHNote.Views.SettingsPanel"
+             Width="604">
+    <!-- 설정: 할 일 패널 자리에 뜸 (WPF 판 StickyTodo/Views/SettingsPanel.xaml 과 같은 배치).
+         캐릭터를 고르면 바로 바뀜 (왼쪽 달력이 미리보기). 따로 저장 버튼 없음 -->
+    <UserControl.Resources>
+        <!-- 켜기/끄기 스위치 (42x24). 켜면 강조색 바탕에 흰 동그라미가 오른쪽으로 미끄러짐 -->
+        <ControlTheme x:Key="Switch" TargetType="ToggleButton">
+            <Setter Property="Width" Value="42"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel Background="Transparent">
+                        <Border Name="Track" CornerRadius="12" Background="{DynamicResource LineBrush}"/>
+                        <Ellipse Name="Knob" Width="18" Height="18" Margin="3,0,0,0" Fill="White"
+                                 HorizontalAlignment="Left" VerticalAlignment="Center" RenderTransform="translateX(0px)">
+                            <Ellipse.Transitions>
+                                <Transitions>
+                                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut"/>
+                                </Transitions>
+                            </Ellipse.Transitions>
+                            <Ellipse.Effect>
+                                <DropShadowEffect BlurRadius="4" OffsetX="0" OffsetY="1" Opacity="0.3" Color="Black"/>
+                            </Ellipse.Effect>
+                        </Ellipse>
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:checked /template/ Border#Track">
+                <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+            </Style>
+            <Style Selector="^:checked /template/ Ellipse#Knob">
+                <Setter Property="RenderTransform" Value="translateX(18px)"/>
+            </Style>
+            <Style Selector="^:pointerover /template/ Border#Track">
+                <Setter Property="Opacity" Value="0.88"/>
+            </Style>
+        </ControlTheme>
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <!-- 묶음 머리글 (할 일 패널의 "이어지는 일"과 같은 모양) -->
+        <Style Selector="TextBlock.header">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+            <Setter Property="Margin" Value="4,2,0,8"/>
+        </Style>
+        <!-- 캐릭터 카드: 고른 것 = 카드 바탕 + 강조색 고리 + 체크, 마우스 올림 = 옅은 바탕 -->
+        <Style Selector="Border.theme">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="Border.theme:pointerover">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+        </Style>
+        <Style Selector="Border.theme Ellipse.ring">
+            <Setter Property="Stroke" Value="Transparent"/>
+        </Style>
+        <Style Selector="Border.theme Border.check">
+            <Setter Property="IsVisible" Value="False"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BgBrush}"/>
+        </Style>
+        <Style Selector="Border.theme.selected">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+        </Style>
+        <Style Selector="Border.theme.selected Ellipse.ring">
+            <Setter Property="Stroke" Value="{DynamicResource AccentBrush}"/>
+        </Style>
+        <Style Selector="Border.theme.selected Border.check">
+            <Setter Property="IsVisible" Value="True"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SurfaceBrush}"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Margin="14,6,16,16" RowDefinitions="Auto,Auto,Auto,*">
+        <!-- ===== 머리 (잡고 끌면 창 이동) ===== -->
+        <Panel Name="Header" Grid.Row="0" Margin="4,0,0,18" Background="Transparent">
+            <StackPanel>
+                <TextBlock Text="설정" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"/>
+                <TextBlock Name="SubtitleText" Text="고르면 바로 바뀜" FontSize="12" Margin="0,1,0,0" Foreground="{DynamicResource SecondaryBrush}"/>
+            </StackPanel>
+            <Button Theme="{StaticResource IconButton}" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    ToolTip.Tip="설정 닫기 (Esc)" Click="Close_Click">
+                <v:GlyphIcon Data="{StaticResource Icon.ClosePane}" Width="15" Height="15"/>
+            </Button>
+        </Panel>
+
+        <!-- ===== 캐릭터 테마 ===== -->
+        <StackPanel Grid.Row="1">
+            <TextBlock Text="캐릭터 테마" Classes="header"/>
+            <!-- 작품별로 한 줄씩 (쓰르라미 울 적에 5 / 걸즈 밴드 크라이 5). SettingsPanel.axaml.cs BuildCards -->
+            <StackPanel Name="ThemeCards"/>
+            <TextBlock Name="ThemeNote" FontSize="11" Margin="4,10,0,0" TextWrapping="Wrap"
+                       Foreground="{DynamicResource WaitingBrush}"
+                       Text="색, 달력 뒤 그림, 창 · 알림 영역 아이콘이 같이 바뀜"/>
+        </StackPanel>
+
+        <!-- ===== 화면 ===== -->
+        <StackPanel Grid.Row="2" Margin="0,24,0,0">
+            <TextBlock Text="화면" Classes="header"/>
+            <Border CornerRadius="10" Background="{DynamicResource SurfaceBrush}">
+                <StackPanel>
+                    <Border Name="DarkRow" Padding="14,12,12,12" Background="Transparent" Cursor="Hand">
+                        <Panel>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,56,0">
+                                <TextBlock Text="다크 모드" FontSize="13" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Name="DarkNote" Text="캐릭터 그림은 그대로 두고, 색만 어두운 원래 모습으로" FontSize="11" Margin="0,3,0,0"
+                                           Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleButton Name="DarkSwitch" Theme="{StaticResource Switch}" HorizontalAlignment="Right"
+                                          VerticalAlignment="Center" Click="DarkSwitch_Click"/>
+                        </Panel>
+                    </Border>
+                    <Border Height="1" Margin="14,0,0,0" Background="{DynamicResource LineBrush}"/>
+                    <!-- 켜져 있으면 설명 자리에 지금 캐릭터 한 마디 -->
+                    <Border Name="VoiceRow" Padding="14,12,12,12" Background="Transparent" Cursor="Hand">
+                        <Panel>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,56,0">
+                                <TextBlock Text="캐릭터 말투" FontSize="13" Foreground="{DynamicResource TextBrush}"/>
+                                <TextBlock Name="VoiceDetail" FontSize="11" Margin="0,3,0,0"
+                                           Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ToggleButton Name="VoiceSwitch" Theme="{StaticResource Switch}" HorizontalAlignment="Right"
+                                          VerticalAlignment="Center" Click="VoiceSwitch_Click"/>
+                        </Panel>
+                    </Border>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- ===== 아래: 고른 캐릭터 SD (할 일 패널과 같은 자리, 같은 진하기) + 버전 ===== -->
+        <Panel Grid.Row="3">
+            <Image Name="Mascot" Source="{DynamicResource MascotSdImage}" Height="155"
+                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,4"
+                   Opacity="{DynamicResource PanelMascotOpacity}" IsHitTestVisible="False"
+                   RenderOptions.BitmapInterpolationMode="HighQuality"/>
+            <TextBlock Name="VersionText" FontSize="11" Margin="4,0,0,2" VerticalAlignment="Bottom"
+                       Foreground="{DynamicResource WaitingBrush}"/>
+        </Panel>
+    </Grid>
+</UserControl>

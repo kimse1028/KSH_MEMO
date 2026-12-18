@@ -1,5 +1,12 @@
+// v3.4: KSH Note Mac 판(Avalonia, KSHNote/)도 같은 파일을 씀. KSH_AVALONIA 면 Avalonia 의 Color/Bitmap, 아니면 WPF 그대로
+#if KSH_AVALONIA
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+#else
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+#endif
 
 namespace Ksh.Themes;
 
@@ -120,6 +127,29 @@ public static class ThemePalette
     // 색 이름 전체 (점검 모드: 캐릭터 테마마다 빠진 색이 없는지)
     public static IEnumerable<string> ColorNames => DarkColors.Keys;
 
+#if KSH_AVALONIA
+    public static Color ColorOf(CharacterTheme theme, bool dark, string name)
+        => Color.Parse((dark ? DarkColors : theme.Colors)[name]);
+
+    // Avalonia 판: csproj 에서 Shared/Themes 를 Assets/Themes 로 링크 -> avares://<실행 파일 이름>/Assets/Themes/...
+    public static Uri PackUri(CharacterTheme theme, string file)
+        => new($"avares://{typeof(ThemePalette).Assembly.GetName().Name}/Assets/Themes/{theme.Key}/{file}", UriKind.Absolute);
+
+    public static Uri IconUri(CharacterTheme theme) => PackUri(theme, "icon.ico");
+
+    private static readonly Dictionary<string, Bitmap> Images = new();
+
+    // 그림은 한 번 읽어 두고 다시 씀 (테마를 여러 번 바꿔도 다시 안 읽음)
+    public static Bitmap Image(CharacterTheme theme, string file)
+    {
+        string key = theme.Key + "/" + file;
+        if (Images.TryGetValue(key, out var cached)) return cached;
+        using var stream = AssetLoader.Open(PackUri(theme, file));
+        var image = new Bitmap(stream);
+        Images[key] = image;
+        return image;
+    }
+#else
     public static Color ColorOf(CharacterTheme theme, bool dark, string name)
         => (Color)ColorConverter.ConvertFromString((dark ? DarkColors : theme.Colors)[name]);
 
@@ -145,6 +175,7 @@ public static class ThemePalette
         Images[key] = image;
         return image;
     }
+#endif
 
     // 글자 대비 (WCAG). 점검 모드에서 테마마다 글자가 바탕에 묻히지 않는지 확인용
     public static double Contrast(Color a, Color b)
