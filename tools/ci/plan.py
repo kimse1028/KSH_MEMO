@@ -1,6 +1,8 @@
 # ksh.yml 의 plan 단계: 버전과 이번에 돌릴 것을 정함 (2026-12-17 CI 간소화)
 #  - PR / main push: 바뀐 파일로 앱을 고름 -> 그 앱만 check (테스트 + 빌드 + 점검 모드). .iss 를 고친 앱은 설치 파일도 만들어 봄
 #  - 태그 v*: 앱 넷 package (단일 exe + 설치 파일 + zip) -> release
+#  - main 병합(push) 인데 Directory.Build.props 버전의 태그 v<버전> 이 아직 없으면: 태그와 똑같이 package -> release (자동 릴리스).
+#    release 단계가 그 커밋에 태그를 만듦 (2026-12-18 사용자 "매번 태그 푸시 힘듦". 원래: 태그는 사용자가 PC 에서 git push)
 #  - 수동 실행: 앱 넷 check + package, selftest 를 켜면 integration 까지
 #  - Mac 판 (3.4 Note, 3.5 Source · Usage · Client): 그 앱 Mac 폴더를 고치면 mac 점검, 태그·수동이면 .dmg 도 (mac_matrix)
 # 입력(환경 변수): EVENT, BASE(PR 의 base sha 또는 push 의 before), SELFTEST, GITHUB_REF, GITHUB_OUTPUT
@@ -64,6 +66,21 @@ if is_tag:
     version = ref[len("refs/tags/v"):]
 
 
+def tag_exists(tag):
+    # 저장소에 지금 있는 태그 (checkout 뒤에 달린 것까지 보려고 원격에 물음). 못 물으면 있다고 봄 = 자동 릴리스 안 함
+    try:
+        out = subprocess.run(["git", "ls-remote", "--tags", "origin", f"refs/tags/{tag}"],
+                             capture_output=True, text=True, check=True, timeout=60).stdout
+        return bool(out.strip())
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        return True
+
+
+# main 에 병합됐는데 이 버전 태그가 아직 없으면 자동 릴리스 (버전을 안 올린 병합은 태그가 이미 있어서 그냥 점검만)
+auto_release = event == "push" and ref == "refs/heads/main" and not tag_exists(f"v{version}")
+release = is_tag or auto_release
+
+
 def changed_files():
     # 비교할 기준이 없으면(새 브랜치 첫 push 등) None = 전부
     if not base or set(base) == {"0"}:
@@ -92,11 +109,11 @@ def mac_row(app, check, pack):
     return r
 
 
-package = is_tag or manual
+package = release or manual
 check_rows = []
 mac_rows = []
-if is_tag:
-    # 태그는 PR 에서 이미 점검함 -> 설치 파일·dmg 만
+if release:
+    # 태그·자동 릴리스는 PR 에서 이미 점검함 -> 설치 파일·dmg 만
     mac_rows = [mac_row(a, False, True) for a in MAC_APPS]
 elif manual:
     check_rows = [row(a) for a in APPS]
@@ -121,6 +138,9 @@ selftest = manual and (os.environ.get("SELFTEST", "true").lower() != "false")
 
 out = {
     "version": version,
+    # release 단계를 돌릴지 (태그 v* 이거나 자동 릴리스), 릴리스 태그 이름
+    "release": "true" if release else "false",
+    "tag": f"v{version}",
     "check": "true" if check_rows else "false",
     "check_matrix": json.dumps({"include": check_rows}, ensure_ascii=False),
     "package": "true" if package else "false",
@@ -134,6 +154,6 @@ out = {
 with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
     for k, v in out.items():
         f.write(f"{k}={v}\n")
-print(f"::notice title=KSH plan::v{version} · check: {', '.join(r['key'] + (' +설치 파일' if r['pack'] else '') for r in check_rows) or '없음'}"
+print(f"::notice title=KSH plan::v{version}{' · 자동 릴리스 (태그 없음)' if auto_release else ''} · check: {', '.join(r['key'] + (' +설치 파일' if r['pack'] else '') for r in check_rows) or '없음'}"
       f" · mac: {', '.join(r['key'] + ('' if r['check'] else ' (점검 없이)') + (' +dmg' if r['pack'] else '') for r in mac_rows) or '안 함'}"
       f" · package: {'넷 다' if package else '안 함'} · selftest: {'함' if selftest else '안 함'}")
