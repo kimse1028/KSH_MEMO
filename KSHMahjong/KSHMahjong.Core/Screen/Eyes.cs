@@ -74,6 +74,9 @@ public sealed class Eyes
         return look;
     }
 
+    // 자리를 찾느라 둘레를 훑을 때: 한 번 보고 마는 칸이라 기억하지 않음
+    public Look Glance(Frame f, Fit fit, Quad q) => Judge(Patch(f, fit, q));
+
     private Look Judge(float[] p)
     {
         Taught[] taught;
@@ -90,7 +93,7 @@ public sealed class Eyes
         return top == None ? new(-1, a[top]) : new(top, a[top]);
     }
 
-    private static bool Near(float[] a, float[] b)
+    internal static bool Near(float[] a, float[] b)
     {
         float sum = 0;
         for (int i = 0; i < a.Length; i++) sum += Math.Abs(a[i] - b[i]);

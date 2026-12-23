@@ -13,15 +13,16 @@ internal sealed class Painter
     public Painter(Func<int, Stream> png) => _faces = new(() => Enumerable.Range(0, Tiles.Ids).Select(id => { using var s = png(id); return LoadFace(s); }).ToArray());
 
     // 규칙 엔진의 판 -> 작혼이 보여 주는 모양 (울려 나간 패는 버림패에서 빠지고, 몸통은 오른쪽부터)
-    public static Shot ShotOf(Round r, Pt dora)
+    public static Shot ShotOf(Round r, Pt dora, double tall = 0)
     {
+        var view = Camera.Of(tall);
         var v = r.View(0);
         var shot = new Shot { Dealer = r.Dealer, Turn = r.Turn };
         int size = 13 - 3 * v.Melds[0].Count;
         // 작혼은 손패를 종류 순으로 늘어놓고, 뽑은 패만 끝에 둠
         var hand = v.Drawn ? v.Hand.SkipLast(1).OrderBy(Tiles.SortKey).Append(v.Hand[^1]).ToList() : v.Hand.OrderBy(Tiles.SortKey).ToList();
-        for (int i = 0; i < Math.Min(size, hand.Count); i++) shot.Hand.Add(new(hand[i], 1, Camera.Hand(i, false)));
-        if (hand.Count > size) shot.Drawn = new(hand[size], 1, Camera.Hand(size, v.Drawn));
+        for (int i = 0; i < Math.Min(size, hand.Count); i++) shot.Hand.Add(new(hand[i], 1, view.Hand(i, false)));
+        if (hand.Count > size) shot.Drawn = new(hand[size], 1, view.Hand(size, v.Drawn));
         for (int s = 0; s < 4; s++)
         {
             int n = 0;
@@ -35,7 +36,7 @@ internal sealed class Painter
                 turned = false;
                 int row = Math.Min(n / 6, 3);
                 if (n % 6 == 0 && n / 6 <= 3) x = 0;
-                shot.Rivers[s].Add(new(t.Tile, 1, Camera.River(s, row, x, side), side));
+                shot.Rivers[s].Add(new(t.Tile, 1, view.River(s, row, x, side), side));
                 x += Camera.RiverStep(side);
                 n++;
             }
@@ -49,7 +50,7 @@ internal sealed class Painter
                     // 빨간 5 는 앞면으로 (작혼과 같음)
                     if (m.Tiles.FirstOrDefault(Tiles.IsRed, -1) is >= 0 and var red) show[1] = red;
                     if (show[1] == show[2] && Tiles.IsRed(show[1])) show[2] = Tiles.Kind(show[1]);
-                    foreach (int id in show.Reverse()) { tiles.Add(new(id, 1, Camera.Meld(s, at, false))); at += Camera.MeldStep(false); }
+                    foreach (int id in show.Reverse()) { tiles.Add(new(id, 1, view.Meld(s, at, false))); at += Camera.MeldStep(false); }
                 }
                 else
                 {
@@ -62,8 +63,8 @@ internal sealed class Painter
                     for (int i = plain.Count - 1; i >= 0; i--)
                     {
                         bool side = i == where;
-                        tiles.Add(new(plain[i], 1, Camera.Meld(s, at, side), side));
-                        if (side && added >= 0) tiles.Add(new(added, 1, Camera.Meld(s, at, true, true), true));
+                        tiles.Add(new(plain[i], 1, view.Meld(s, at, side), side));
+                        if (side && added >= 0) tiles.Add(new(added, 1, view.Meld(s, at, true, true), true));
                         at += Camera.MeldStep(side);
                     }
                 }
@@ -114,25 +115,28 @@ internal sealed class Painter
     public Frame Draw(Shot truth, Pt dora, int width, int height, Fit fit, params string[] names)
     {
         var f = new Frame(width, height);
+        var view = fit.View;
         // 디스코드 창처럼 둘레는 검고, 게임 화면 안은 어두운 청록
         for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++)
             {
                 double gy = (y - fit.Y) / fit.Scale;
-                bool game = Math.Abs(gy) < 0.5;
+                bool game = Math.Abs(gy) < view.Half && (view.Tall == 0 || Math.Abs(x - fit.X) / fit.Scale < 8 / 9.0);
                 int p = (y * width + x) * 4;
-                f.Data[p] = (byte)(game ? 92 + 20 * gy : 0);
-                f.Data[p + 1] = (byte)(game ? 84 + 24 * gy : 0);
-                f.Data[p + 2] = (byte)(game ? 30 + 10 * gy : 0);
+                // 책상 무늬 (한 줄이 한 색이면 디스코드의 검은 띠와 같아 보임. 원래: 무늬 없이 gy 만)
+                double cloth = 9 * Math.Sin((x - fit.X) / fit.Scale * 23 + gy * 6);
+                f.Data[p] = (byte)(game ? 92 + 20 * gy + cloth : 0);
+                f.Data[p + 1] = (byte)(game ? 84 + 24 * gy + cloth : 0);
+                f.Data[p + 2] = (byte)(game ? 30 + 10 * gy + cloth : 0);
             }
         Paste(f, fit, Whole(), Dark);
         for (int s = 0; s < 4; s++)
         {
-            Paste(f, fit, Camera.Wind(s), s == truth.Dealer ? Red : Shade);
-            if (truth.Turn == s) Paste(f, fit, Camera.TurnLight(s), Yellow);
-            if (truth.Scores[s] is >= 0 and var score) Paste(f, fit, Camera.Score(s), Number(score, 3.87, Dark));
+            Paste(f, fit, view.Wind(s), s == truth.Dealer ? Red : Shade);
+            if (truth.Turn == s) Paste(f, fit, view.TurnLight(s), Yellow);
+            if (truth.Scores[s] is >= 0 and var score) Paste(f, fit, view.Score(s), Number(score, 3.87, Dark));
         }
-        foreach (var (from, to) in Camera.Outline())
+        foreach (var (from, to) in view.Outline)
         {
             double dx = to.X - from.X, dy = to.Y - from.Y, len = Math.Sqrt(dx * dx + dy * dy), nx = -dy / len * 0.0016, ny = dx / len * 0.0016;
             Paste(f, fit, new(new(from.X - nx, from.Y - ny), new(to.X - nx, to.Y - ny), new(to.X + nx, to.Y + ny), new(from.X + nx, from.Y + ny)), Line);
@@ -157,14 +161,16 @@ internal sealed class Painter
         }
         if (truth.Sticks >= 0) Paste(f, fit, Quad.Box(dora.X + 0.066, dora.Y + 0.080, 0.050, 0.040), Number(truth.Sticks, 1.25, Shade));
         if (truth.Honba >= 0) Paste(f, fit, Quad.Box(dora.X + 0.195, dora.Y + 0.080, 0.050, 0.040), Number(truth.Honba, 1.25, Shade));
-        Pt[] label = { new(0.80, -0.13), new(0.36, -0.352), new(-0.92, -0.13) };
+        // 태블릿은 옆이 짧아서 이름표가 안쪽 (긴 화면은 원래 자리)
+        double side = view.NameSides.From + 0.042, far = view.NameTop.A.Y + 0.0035 + view.Tall * 0.003, wide = view.Tall == 0 ? 0.92 : 0.86;
+        Pt[] label = { new(0.80 - (0.92 - wide) * 1.5, side), new(0.36, far), new(-wide, side) };
         for (int i = 0; i < names.Length; i++) Label(f, fit, label[i], names[i]);
         return f;
 
-        static Quad Whole()
+        Quad Whole()
         {
             // 점수판 바깥 테두리 (네 자리 바람 칸을 다 덮게)
-            Pt a = Camera.Wind(2).C, b = Camera.Wind(1).D, c = Camera.Wind(0).D;
+            Pt a = view.Wind(2).C, b = view.Wind(1).D, c = view.Wind(0).D;
             double left = Math.Min(a.X, c.X), right = -left, top = Math.Min(a.Y, b.Y), bottom = c.Y;
             return new(new(left * 0.94, top), new(right * 0.94, top), new(right * 1.04, bottom), new(left * 1.04, bottom));
         }
