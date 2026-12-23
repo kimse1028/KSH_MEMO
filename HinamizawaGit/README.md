@@ -25,7 +25,7 @@ git 은 PATH → Program Files\Git → SourceTree 내장 Git → GitHub Desktop 
 ## v3.0 에서 바뀐 것 (KSH 로 묶음)
 
 - **이름 KSH Source**: 창 제목, 시작 메뉴·바탕화면 바로가기, 설치된 앱 목록, 탐색기 우클릭("KSH Source 로 열기"). 예전 Hinamizawa Git 바로가기·우클릭 항목은 업데이트할 때 지워짐
-- **버전은 세 앱이 하나**: v0.7.1 다음이 v3.0.0 (KSH Note 와 같은 번호, 태그 `v*` 하나로 같이 릴리스)
+- **버전은 세 앱이 하나**: v0.7.1 다음이 v3.0.0 (KSH Note 와 같은 번호, 태그 `v*` 하나로 같이 릴리스). v3.9.0 다음부터는 다시 앱마다 따로
 - **테마 10개**: 설정 > 테마에 시리즈별 두 줄 (쓰르라미 울 적에 / 걸즈 밴드 크라이). KSH Client 에서도 바꿀 수 있음: 켜져 있으면 바로, 꺼져 있으면 다음에 켤 때
 - **새 버전 알림**: 켤 때 GitHub 릴리스를 확인해서 제목 줄에 `3.0.1 업데이트` 알약, 그 버전을 처음 봤을 때만 "KSH Client 에서 업데이트" 알림. 누르면 KSH Client 가 열려 바로 받고 Source 는 닫혔다가 다시 켜짐 (열어 둔 저장소 탭은 그대로)
 
@@ -188,5 +188,5 @@ git 이 기억하는 로그인(Git Credential Manager, SourceTree)을 먼저 써
 
 ## 빌드 / 배포
 
-- Actions `ksh.yml`: Source 를 고친 PR 이면 테스트 → 빌드 → 점검 모드 실행(화면 캡처 + 동작 확인). 설치 파일은 태그 때 (`.iss` 를 고친 PR 이면 그때도)
-- 태그 `v3.0.0` 처럼 올리면 KSH Note, KSH Client 와 한 릴리스로 나감 (v3.0 부터. 원래는 `git-v0.5.1` 같은 따로 태그)
+- Actions `ksh.yml`: Source 를 고친 PR 이면 테스트 → 빌드 → 점검 모드 실행(화면 캡처 + 동작 확인). 설치 파일은 릴리스 때 (`.iss` 를 고친 PR 이면 그때도)
+- `versions.props` 의 `KshSourceVersion` 을 올린 PR 을 병합하면 Source 만 릴리스됨 (태그 `source-v3.9.1` 처럼, [배포](../README.md#배포-새-버전-올리기)). 원래: v3.0 ~ v3.9.0 은 모든 앱이 태그 `v*` 한 릴리스, 그 전은 `git-v0.5.1` 같은 따로 태그

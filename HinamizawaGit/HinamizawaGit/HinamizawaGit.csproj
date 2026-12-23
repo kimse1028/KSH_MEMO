@@ -12,7 +12,8 @@
          (v0.3. 노트 앱 = 미온, Git 앱 = 하뉴). 원래 값: ..\..\StickyTodo\Assets\Themes\rika\icon.ico
          v3.0: 테마 그림이 세 앱 공용 Shared\Themes 로 옮겨감 (원래 ..\..\StickyTodo\Assets\Themes\hanyu\icon.ico) -->
     <ApplicationIcon>..\..\Shared\Themes\hanyu\icon.ico</ApplicationIcon>
-    <!-- v3.0: 버전은 KSH 세 앱 공용 (저장소 맨 위 Directory.Build.props). 원래 값: <Version>0.7.1</Version> (태그 git-v*) -->
+    <!-- v3.9: 버전은 저장소 맨 위 versions.props 표에서 올림 (v3.0~3.8.1 은 모든 앱 공용 번호, 그 전 원래 값: <Version>0.7.1</Version>, 태그 git-v*) -->
+    <Version>$(KshSourceVersion)</Version>
     <!-- v3.0: 이름 KSH Source. 실행 파일(HinamizawaGit.exe), 설정 폴더, 코드 이름은 그대로 (원래 Product/AssemblyTitle: Hinamizawa Git) -->
     <Product>KSH Source</Product>
     <AssemblyTitle>KSH Source</AssemblyTitle>

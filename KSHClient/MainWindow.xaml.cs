@@ -155,6 +155,7 @@ public partial class MainWindow : Window
             s.Running = s.Installed != null && IsRunning(s.Product);
             card.Render(_feed);
         }
+        UpdateFeedText();   // "업데이트 n개" 는 깔린 앱에 따라 달라짐
     }
 
     // quiet: 뒤에서 다시 확인할 때. 카드를 "확인 중"으로 바꾸지 않고 (깜빡임 없음) 받으면 그때 바꿈, 실패하면 전에 받은 것 그대로
@@ -245,8 +246,17 @@ public partial class MainWindow : Window
         {
             ProductCard.FeedState.Loading => KshVoice.Say("client.feed.loading"),   // 원래: "새 버전 확인 중…"
             ProductCard.FeedState.Failed => KshVoice.Say("client.feed.failed"),   // 원래: "새 버전을 확인하지 못함 · 인터넷 연결을 확인한 뒤 새로 확인"
-            _ => (_releases.Count > 0 ? $"최신 릴리스 v{_releases[0].VersionText}" : "올라온 릴리스 없음") + " · " + Ago(_checkedAt),
+            _ => FeedSummary() + Ago(_checkedAt),
         };
+    }
+
+    // v3.9: 앱마다 버전이 따로라 "업데이트 2개" / "모두 최신" (원래: "최신 릴리스 v3.8.1"). 깔린 앱이 없으면 확인 시각만
+    private string FeedSummary()
+    {
+        if (_releases.Count == 0) return "올라온 릴리스 없음 · ";
+        int updates = _cards.Count(c => c.State.HasUpdate);
+        if (updates > 0) return $"업데이트 {updates}개 · ";
+        return _cards.Any(c => c.State.Installed != null) ? "모두 최신 · " : "";
     }
 
     private static string Ago(DateTime? at)
@@ -376,6 +386,7 @@ public partial class MainWindow : Window
                 s.Theme = AppThemes.Read(s.Product);
                 s.Running = s.Installed != null && IsRunning(s.Product);
                 card.Render(_feed);
+                UpdateFeedText();
             }
         }
     }
@@ -410,6 +421,7 @@ public partial class MainWindow : Window
             _gate.Release();
             s.Running = false;
             card.Render(_feed);
+            UpdateFeedText();
         }
     }
 

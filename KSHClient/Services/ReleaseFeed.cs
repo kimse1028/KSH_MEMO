@@ -14,14 +14,16 @@ public sealed record Release(Version Version, string Tag, string PageUrl, IReadO
 }
 
 // GitHub 릴리스 목록 (공개 저장소라 로그인 없이 읽음. 한 시간에 60번까지라 켤 때 + 새로 확인 누를 때만)
-// 태그 v3.0.0 같은 정식 릴리스 중 그 앱 설치 파일이 붙은 것 가운데 번호가 가장 큰 것을 고름
+// 정식 릴리스 중 그 앱 설치 파일이 붙은 것 가운데 번호가 가장 큰 것을 고름
+// v3.9: 앱마다 버전·릴리스가 따로 (태그 note-v3.9.1 처럼) -> 새 버전이 나온 앱 카드에만 [업데이트]. v3.9.0 까지의 태그 v3.0.0 (다섯 앱 한 릴리스) 도 읽음
 // (예전 git-v* 릴리스, ci-snapshots 초안, 설치 파일이 아직 안 붙은 릴리스는 건너뜀)
 public static partial class ReleaseFeed
 {
     public const string Repo = "kimse1028/KSH_MEMO";
     public const string ReleasesPage = "https://github.com/" + Repo + "/releases";
 
-    [GeneratedRegex(@"^v(\d+)\.(\d+)\.(\d+)$")]
+    // 원래(v3.8.1 까지): @"^v(\d+)\.(\d+)\.(\d+)$"
+    [GeneratedRegex(@"^(?:(?:note|source|usage|mahjong|client)-)?v(\d+)\.(\d+)\.(\d+)$")]
     private static partial Regex TagPattern();
 
     private static readonly HttpClient Http = CreateHttp();
@@ -34,13 +36,23 @@ public static partial class ReleaseFeed
         return http;
     }
 
+    // 앱마다 따로 릴리스라 한동안 안 바뀐 앱은 목록 뒤로 밀림 -> 100개씩, 꽉 찼으면 다음 쪽도 (원래: 앞의 30개만)
+    private const int PageSize = 100;
+    private const int MaxPages = 5;
+
     public static async Task<IReadOnlyList<Release>> FetchAsync(CancellationToken ct)
     {
-        using var response = await Http.GetAsync($"https://api.github.com/repos/{Repo}/releases?per_page=30", ct);
-        response.EnsureSuccessStatusCode();
-        await using var stream = await response.Content.ReadAsStreamAsync(ct);
-        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
-        return Parse(doc.RootElement);
+        var all = new List<Release>();
+        for (int page = 1; page <= MaxPages; page++)
+        {
+            using var response = await Http.GetAsync($"https://api.github.com/repos/{Repo}/releases?per_page={PageSize}&page={page}", ct);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(ct);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct);
+            all.AddRange(Parse(doc.RootElement));
+            if (doc.RootElement.GetArrayLength() < PageSize) break;
+        }
+        return all.OrderByDescending(r => r.Version).ToList();
     }
 
     public static IReadOnlyList<Release> Parse(JsonElement root)

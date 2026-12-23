@@ -1,22 +1,9 @@
 <Project>
-  <!-- KSH 앱(KSH Note, KSH Source, KSH Client, v3.1 부터 KSH Usage, v3.6 부터 KSH Mahjong)이 같이 쓰는 버전 (v3.0, 사용자 "노트 릴리스랑 버전 관리를 같이").
-       새 버전 낼 때 여기 한 곳만 올림. 태그 v3.0.0 을 올리면 Actions 가 태그 번호로 덮어써서 셋을 한 릴리스로 냄.
-       원래: StickyTodo.csproj <Version>2.10.1</Version>, HinamizawaGit.csproj <Version>0.7.1</Version> (태그 v* / git-v* 따로) -->
+  <!-- 저장소 안 모든 프로젝트가 자동으로 읽는 공용 설정.
+       버전은 앱마다 따로라 versions.props 표에 있고, 앱 csproj 가 <Version>$(KshNoteVersion)</Version> 처럼 자기 것을 가져다 씀.
+       원래(v3.0.0 ~ v3.8.1): 여기 <Version>3.8.1</Version> 하나를 다섯 앱이 같이 씀. 버전마다 바뀐 점은 release-notes/ 로 옮김 -->
+  <Import Project="versions.props" />
   <PropertyGroup>
-    <!-- v3.1.0: KSH Usage 추가 (원래 값 3.0.0) -->
-    <!-- v3.1.1: KSH Usage 알림 영역 % 아이콘, 30초 새로고침, 테마 화면 (원래 값 3.1.0) -->
-    <!-- v3.1.2: KSH Usage 요약을 claude.ai 계산대로, 머리에 버전·업데이트 시각 (원래 값 3.1.1) -->
-    <!-- v3.2.0: 네 앱 캐릭터 말투 (Shared/Voice, 원래 값 3.1.2) -->
-    <!-- v3.3.0: 안내 글 전체 캐릭터 말투 (확인 창, git 오류 풀이, 로그인·설치 안내 ..., 원래 값 3.2.0) -->
-    <!-- v3.3.1: Source 빈 화면·안내 한 줄 말투 (바뀐 파일 없음, Commit 없음, PR 목록, 충돌 카드 ..., 원래 값 3.3.0) -->
-    <!--         + 마지막 훑기: PR 토큰 안내, 입력 오류, Merge 상태·방식 카드, 충돌 종류, 알림 본문, Source 설정 설명, Usage 추가 사용량 줄 -->
-    <!-- v3.4.0: KSH Note Mac 판 (KSHNote/, Avalonia) + 릴리스에 .dmg (원래 값 3.3.1) -->
-    <!-- v3.5.0: KSH Source · Usage · Client Mac 판 (KSHSource/, KSHUsage/KSHUsage.Avalonia/, KSHClient.Avalonia/) + 릴리스에 .dmg 셋 더 (원래 값 3.4.0) -->
-    <!-- v3.6.0: KSH Mahjong 추가 (작혼 실력 훈련, KSHMahjong/), KSH Client 카드 네 장 (원래 값 3.5.0) -->
-    <!-- v3.7.0: KSH Mahjong 컴퓨터 셋과 두는 대국 + 실시간 훈수 (원래 값 3.6.0) -->
-    <!-- v3.8.0: KSH Mahjong 작혼 같이 보기 (디스코드로 공유한 작혼 AI 방 화면을 읽어서 훈수, 원래 값 3.7.0) -->
-    <!-- v3.8.1: 작혼 같이 보기가 모니터가 아니라 디스코드 창만 읽게 (훈수 창에 가려져도 됨), 내려감·닫힘·가려짐 안내 (원래 값 3.8.0) -->
-    <Version>3.8.1</Version>
     <Company>kimse1028</Company>
   </PropertyGroup>
 </Project>

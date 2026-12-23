@@ -1,0 +1,14 @@
+<Project>
+  <!-- 앱별 버전 표 (v3.9.0 부터 앱마다 따로. 2026-12-23 사용자 "이제부터 업데이트 전부 개별관리 시작하자")
+       릴리스 내는 법: 고친 앱의 줄만 올리고 release-notes/<앱>.md 맨 위에 "## <버전>" 으로 바뀐 점을 적음
+         -> PR 을 main 에 병합하면 그 앱만 릴리스됨 (태그 mahjong-v3.9.1 처럼). 번호를 안 올린 앱은 그대로
+       Windows 판과 Mac 판은 같은 앱이라 번호도 같이 씀 (각 csproj 의 <Version> 이 이 값을 가져다 씀)
+       원래(v3.0.0 ~ v3.8.1): Directory.Build.props 의 <Version>3.8.1</Version> 하나를 다섯 앱이 같이 쓰고 태그 v3.8.1 한 릴리스로 냄 -->
+  <PropertyGroup>
+    <KshNoteVersion>3.9.0</KshNoteVersion>         <!-- KSH Note:    StickyTodo/ (Windows), KSHNote/ (Mac) -->
+    <KshSourceVersion>3.9.0</KshSourceVersion>     <!-- KSH Source:  HinamizawaGit/ (Windows), KSHSource/ (Mac) -->
+    <KshUsageVersion>3.9.0</KshUsageVersion>       <!-- KSH Usage:   KSHUsage/ -->
+    <KshMahjongVersion>3.9.0</KshMahjongVersion>   <!-- KSH Mahjong: KSHMahjong/ (Windows 전용) -->
+    <KshClientVersion>3.9.0</KshClientVersion>     <!-- KSH Client:  KSHClient/ (Windows), KSHClient.Avalonia/ (Mac) -->
+  </PropertyGroup>
+</Project>
