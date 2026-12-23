@@ -15,7 +15,8 @@
     <ApplicationIcon>..\..\Shared\Themes\rena\icon.ico</ApplicationIcon>
     <Product>KSH Usage</Product>
     <AssemblyTitle>KSH Usage</AssemblyTitle>
-    <!-- 버전은 KSH 앱 공용 (저장소 맨 위 Directory.Build.props) -->
+    <!-- 버전은 저장소 맨 위 versions.props 표에서 올림 (원래 v3.8.1 까지: 모든 앱 공용 번호) -->
+    <Version>$(KshUsageVersion)</Version>
   </PropertyGroup>
 
   <ItemGroup>

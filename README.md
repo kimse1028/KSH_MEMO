@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kimse1028/KSH_MEMO/releases/latest"><img src="https://img.shields.io/github/v/release/kimse1028/KSH_MEMO?label=%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C&color=E8B04B&labelColor=1C1B19" alt="최신 버전"></a>
+  <a href="https://github.com/kimse1028/KSH_MEMO/releases/latest"><img src="https://img.shields.io/github/v/release/kimse1028/KSH_MEMO?display_name=release&label=%EB%8B%A4%EC%9A%B4%EB%A1%9C%EB%93%9C&color=E8B04B&labelColor=1C1B19" alt="최신 버전"></a>
   <a href="https://github.com/kimse1028/KSH_MEMO/actions/workflows/ksh.yml"><img src="https://github.com/kimse1028/KSH_MEMO/actions/workflows/ksh.yml/badge.svg" alt="빌드"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-1C1B19?labelColor=1C1B19" alt="Windows">
   <img src="https://img.shields.io/badge/macOS-13%2B-1C1B19?labelColor=1C1B19" alt="macOS">
@@ -30,15 +30,15 @@
 | **KSH Mahjong** | 작혼 순간판단 훈련. 버릴 패를 고르면 정답과 이유를 알려 줌 (v3.6). 컴퓨터 셋과 대국하면서 선택마다 확률과 이유 보기 (v3.7). 디스코드로 공유한 작혼 AI 방 화면을 읽어서 같은 훈수 보기 (v3.8). Windows 전용 · [자세히](KSHMahjong/README.md) | 사토코 |
 | **KSH Client** | 위 앱을 골라 설치·업데이트·실행·제거하고, 앱마다 테마를 바꾸는 관리 앱 | 니나 |
 
-앱들은 버전 번호가 하나 (v3.0.0 부터, KSH Usage 는 v3.1.0, KSH Mahjong 은 v3.6.0 부터) 이고 한 릴리스로 같이 나감.
+앱마다 버전과 업데이트가 따로 (v3.9.0 다음부터). 바뀐 앱만 새 버전이 나오고, KSH Client 에서 필요한 것만 업데이트하면 됨. 앱별 바뀐 점은 [release-notes](release-notes)
 
 ## 설치
 [Releases](https://github.com/kimse1028/KSH_MEMO/releases/latest)에서 **`KSHClient-Setup-x.y.z.exe`** 하나만 받아서 실행
 - 관리자 권한 필요 없음. 묻는 화면 없이 바로 설치되고 KSH Client 가 뜸
 - Client 카드에서 필요한 앱만 [설치]: 그 앱 설치 파일만 릴리스에서 받아 창 없이 설치함. 바로가기·자동 실행·탐색기 우클릭 같은 옵션과 처음 테마도 거기서 고름
 - 새 버전이 나오면 카드에 [업데이트]. 켜져 있던 앱은 저장하고 닫은 뒤 바꾸고 다시 켬. Client 자기 업데이트도 위에 띠로 알려줌
-- Client 는 설치할 때만 켜면 됨 (계속 켜 둘 필요 없음). KSH Note / KSH Source / KSH Usage / KSH Mahjong 이 켤 때 스스로 새 버전을 확인해서 위쪽에 `3.0.1 업데이트` 알약을 띄움. 누르면 Client 가 열리고 그 앱을 바로 업데이트함 (Client 가 없으면 릴리스 페이지)
-- 앱 하나만 쓰려면 `KSHNote-Setup-x.y.z.exe` / `KSHSource-Setup-x.y.z.exe` / `KSHUsage-Setup-x.y.z.exe` / `KSHMahjong-Setup-x.y.z.exe` 를 바로 실행해도 됨. 설치 없이 쓰려면 `...-portable.zip`
+- Client 는 설치할 때만 켜면 됨 (계속 켜 둘 필요 없음). KSH Note / KSH Source / KSH Usage / KSH Mahjong 이 켤 때 스스로 새 버전을 확인해서 위쪽에 `3.0.1 업데이트` 알약을 띄움. 누르면 Client 가 열리고 그 앱을 바로 업데이트함 (Client 가 없으면 그 앱 릴리스 페이지)
+- 앱 하나만 쓰려면 [Releases](https://github.com/kimse1028/KSH_MEMO/releases) 에서 그 앱의 가장 새 릴리스를 열어 `KSHNote-Setup-x.y.z.exe` / `KSHSource-Setup-x.y.z.exe` / `KSHUsage-Setup-x.y.z.exe` / `KSHMahjong-Setup-x.y.z.exe` 를 바로 실행해도 됨. 설치 없이 쓰려면 `...-portable.zip`
 - 서명 안 된 프로그램이라 SmartScreen 경고가 뜨면 `추가 정보` > `실행`
 - 예전 Hinamizawa Note / Hinamizawa Git (그 전 StickyTodo, Mion's Note) 이 깔려 있으면 Client 에 "업데이트"로 보임. 할 일 데이터, 설정, 위치, 작업표시줄 고정은 그대로 이어지고 예전 이름 바로가기는 새 이름으로 바뀜. 실행 파일(`StickyTodo.exe`, `HinamizawaGit.exe`)과 저장 폴더는 일부러 예전 이름 그대로 둠
 
@@ -52,9 +52,9 @@
 
 ### KSH Client
 - 카드 네 장 (KSH Note, KSH Source, KSH Usage, KSH Mahjong. v3.0 은 두 장, v3.1 은 세 장): 설치 여부와 버전, 켜져 있는지, 지금 테마. 버튼 하나가 상황에 맞게 [설치] / [업데이트] / [열기]. Mac 에서는 KSH Mahjong 카드에 "Windows 에서만 지원" 으로 나옴
-- `⋯` 메뉴: 열기, 설치 폴더, 다시 설치, 제거, 릴리스 페이지. 제거해도 할 일 데이터·설정은 남음
+- `⋯` 메뉴: 바뀐 점 보기(업데이트가 있을 때), 열기, 설치 폴더, 다시 설치, 제거, 릴리스 페이지. 제거해도 할 일 데이터·설정은 남음
 - **앱별 테마**: 카드의 테마 줄을 누르면 그 앱의 캐릭터와 다크 모드를 고름. 켜져 있는 앱은 바로 바뀌고, 꺼져 있으면 다음에 켤 때 그 테마로 뜸 (각 앱 설정에서 바꿔도 됨)
-- 새 버전 확인: Client 를 켤 때, 켜 둔 채로 한 시간마다, 30분 넘게 다른 창에 있다가 돌아올 때 GitHub 릴리스를 봄. 바로 보려면 아래 [새로 확인] 또는 `F5`. 마지막 확인 시각은 아래 줄에 ("최신 릴리스 v3.0.0 · 방금 확인")
+- 새 버전 확인: Client 를 켤 때, 켜 둔 채로 한 시간마다, 30분 넘게 다른 창에 있다가 돌아올 때 GitHub 릴리스를 봄. 바로 보려면 아래 [새로 확인] 또는 `F5`. 아래 줄에 업데이트가 있는 앱 수와 마지막 확인 시각 ("업데이트 2개 · 방금 확인", "모두 최신 · 3분 전 확인")
 - Client 자기 테마는 오른쪽 위 톱니바퀴 (`Ctrl + ,`). `Esc` 시트 닫기
 - 인터넷이 없는 PC: 설치 파일들을 `packages` 폴더에 넣고 `KSHClient.exe` 옆에 두거나 `KSHClient.exe --packages <폴더>`
 - Client 를 지워도 KSH Note / KSH Source / KSH Usage / KSH Mahjong 은 남음 (Windows 설정 > 앱에서 따로 지움)
@@ -215,20 +215,25 @@
 3. 새 코드가 맞게 떴는지는 왼쪽 위 이름/버전에 마우스를 올려 커밋 번호로 확인 (`git log -1 --oneline` 앞 7자리와 같아야 함)
 
 ### 배포 (새 버전 올리기)
-- **버전을 올린 PR 을 `main` 에 병합하면 끝** (v3.5.0 부터). `Directory.Build.props` 의 `<Version>` 태그(`v<버전>`)가 아직 없으면 GitHub Actions(`ksh.yml`)가 다섯 앱 설치 파일과 Mac dmg (Mahjong 빼고 넷) 를 만들어 한 릴리스로 내고, 그 병합 커밋에 태그도 직접 닮 (화면 점검은 PR 때 이미 했으니 다시 안 함)
-  - 버전을 안 올린 병합은 태그가 이미 있으니 평소처럼 점검만 함
-  - 자동 릴리스가 실패하면 태그도 안 생김. 그땐 다음 병합 때 다시 하거나, 예전처럼 직접 태그를 올려도 됨:
+- **앱마다 버전과 릴리스가 따로** (v3.9.0 다음부터). 고친 앱만 새 버전이 나가고, 안 고친 앱에는 업데이트가 안 뜸
+  1. 저장소 맨 위 `versions.props` 표에서 고친 앱 줄만 번호를 올림 (예: `<KshMahjongVersion>3.9.1</KshMahjongVersion>`)
+  2. `release-notes/mahjong.md` 맨 위에 `## 3.9.1` 로 바뀐 점을 적음 (릴리스 설명에 그대로 나감. 빠뜨리면 PR 점검이 막음)
+  3. PR 을 `main` 에 병합하면 끝. GitHub Actions(`ksh.yml`)가 그 앱 설치 파일(과 Mac dmg)만 만들어 `KSH Mahjong 3.9.1` 릴리스로 내고 그 커밋에 태그 `mahjong-v3.9.1` 도 직접 닮
+- 태그 이름은 `note-v` / `source-v` / `usage-v` / `mahjong-v` / `client-v` + 번호. 여러 앱 번호를 같이 올리면 릴리스도 앱 수만큼 따로 나감
+- PR 점검의 "병합하면 릴리스" 안내에 무엇이 나갈지 미리 보임. 번호를 안 올린 병합은 점검만 함
+- `releases/latest` 는 늘 KSH Client 를 가리킴 (처음 온 사람은 Client 하나만 받으면 되니까)
+- 자동 릴리스가 실패하면 태그도 안 생김. Actions 에서 그 실행의 [Re-run failed jobs] 를 누르거나 다음 병합 때 저절로 다시 함. 직접 태그를 올려도 됨 (번호는 `versions.props` 와 같아야 함):
   ```
   git pull
-  git tag v3.5.0
-  git push origin v3.5.0
+  git tag mahjong-v3.9.1
+  git push origin mahjong-v3.9.1
   ```
-  - 원래(v3.4 까지): 릴리스는 늘 위 명령으로 태그를 직접 올렸음
-- 태그 번호가 모든 앱의 버전이 됨. 로컬 빌드 버전은 저장소 맨 위 `Directory.Build.props` 의 `<Version>` 한 곳 (새 버전 낼 때 같이 올림. v2.10.1 까지는 앱마다 csproj, Git 앱은 `git-v*` 태그 따로)
+- v3.9.0 은 다섯 앱을 한 릴리스(태그 `v3.9.0`)로 내는 마지막 버전: v3.8.1 까지의 앱은 `v` 로 시작하는 태그만 볼 줄 알아서, 앱별 태그를 볼 줄 아는 버전을 한 번은 예전 방식으로 줘야 함
+- 원래: v2.10.1 까지는 앱마다 csproj 버전 (Git 앱은 태그 `git-v*`), v3.0.0 ~ v3.8.1 은 `Directory.Build.props` 의 `<Version>` 하나를 모든 앱이 같이 쓰고 태그 `v*` 한 릴리스
 - PR 과 `main` push 는 **바뀐 앱만** 테스트 + 빌드 + 점검 모드 실행(화면 캡처 + 동작). 앱 하나만 고치면 그 앱만 돌아서 몇 분이면 끝남
-  - `Shared/`, `Directory.Build.props`, `tools/ci/`, `ksh.yml` 이 바뀌면 전부. 설치 스크립트(`.iss`)를 고친 앱은 설치 파일도 만들어 봄
+  - `Shared/`, `Directory.Build.props`, `tools/ci/`, `ksh.yml` 이 바뀌면 전부. `versions.props` 는 번호가 바뀐 앱만. 설치 스크립트(`.iss`)를 고친 앱은 설치 파일도 만들어 봄
   - 어느 앱을 돌릴지는 `tools/ci/plan.py` 한 곳에서 정함
-- 진짜 설치 점검(integration)은 손으로만: Actions > ksh > Run workflow (`selftest` 켜짐). 설치 파일로 `KSHClient.exe --selftest` (옛 Hinamizawa 설치 위 업데이트, 옵션, 테마 편지, 종료 후 업데이트, 제거). 설치 쪽을 고쳤을 때 태그 전에 한 번 돌리면 됨
+- 진짜 설치 점검(integration)은 손으로만: Actions > ksh > Run workflow (`selftest` 켜짐). 설치 파일로 `KSHClient.exe --selftest` (옛 Hinamizawa 설치 위 업데이트, 옵션, 테마 편지, 종료 후 업데이트, 제거). 설치 쪽을 고쳤을 때 병합 전에 한 번 돌리면 됨
 - 설치 프로그램 스크립트: `installer/StickyTodo.iss` (Note), `HinamizawaGit/installer/HinamizawaGit.iss` (Source), `KSHUsage/installer/KSHUsage.iss` (Usage), `KSHMahjong/installer/KSHMahjong.iss` (Mahjong), `KSHClient/installer/KSHClient.iss` (Client). Inno Setup 6
 
 ## 아이콘이 옛날 것(체크 아이콘, 하루)으로 보이면

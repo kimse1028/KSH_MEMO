@@ -12,6 +12,7 @@
     <AssemblyName>KSHMahjong</AssemblyName>
     <Product>KSH Mahjong</Product>
     <AssemblyTitle>KSH Mahjong</AssemblyTitle>
+    <Version>$(KshMahjongVersion)</Version>   <!-- 저장소 맨 위 versions.props 표에서 올림 -->
     <ApplicationIcon>..\..\Shared\Themes\satoko\icon.ico</ApplicationIcon>
     <DefineConstants>$(DefineConstants);KSH_AVALONIA</DefineConstants>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>

@@ -98,6 +98,17 @@ public static class Snapshot
     ]
     """;
 
+    // v3.9 앱마다 따로 릴리스 (태그 note-v3.10.0) + 다섯 앱을 한 릴리스로 낸 마지막 v3.9.0. 옛 git-v 태그는 계속 건너뜀
+    private const string PerAppJson = """
+    [
+      { "tag_name": "mahjong-v3.9.2", "draft": false, "prerelease": false, "html_url": "https://github.com/mahjong-v3.9.2", "assets": [ { "name": "KSHMahjong-Setup-3.9.2.exe", "browser_download_url": "x", "size": 1 } ] },
+      { "tag_name": "git-v9.9.9", "draft": false, "prerelease": false, "html_url": "https://github.com/git-v9.9.9", "assets": [ { "name": "KSHSource-Setup-9.9.9.exe", "browser_download_url": "x", "size": 1 } ] },
+      { "tag_name": "mahjong-v3.9.1", "draft": false, "prerelease": false, "html_url": "https://github.com/mahjong-v3.9.1", "assets": [ { "name": "KSHMahjong-Setup-3.9.1.exe", "browser_download_url": "x", "size": 1 } ] },
+      { "tag_name": "note-v3.10.0", "draft": false, "prerelease": false, "html_url": "https://github.com/note-v3.10.0", "assets": [ { "name": "KSHNote-Setup-3.10.0.exe", "browser_download_url": "x", "size": 1 } ] },
+      { "tag_name": "v3.9.0", "draft": false, "prerelease": false, "html_url": "https://github.com/v3.9.0", "assets": [ { "name": "KSHNote-Setup-3.9.0.exe", "browser_download_url": "x", "size": 1 }, { "name": "KSHSource-Setup-3.9.0.exe", "browser_download_url": "x", "size": 1 }, { "name": "KSHUsage-Setup-3.9.0.exe", "browser_download_url": "x", "size": 1 }, { "name": "KSHMahjong-Setup-3.9.0.exe", "browser_download_url": "x", "size": 1 }, { "name": "KSHClient-Setup-3.9.0.exe", "browser_download_url": "x", "size": 1 } ] }
+    ]
+    """;
+
     // 화면용 가짜 릴리스: 이번 버전(AppInfo.Version)에 Note, Source 설치 파일
     private static IReadOnlyList<Release> Releases(bool includeClientUpdate)
     {
@@ -201,7 +212,32 @@ public static class Snapshot
             if (!note.StatusTextForTest.Contains("실행 중")) throw new InvalidOperationException($"실행 중 표시가 없음: {note.StatusTextForTest}");
             if (usage.PrimaryTextForTest != "열기" || !usage.ThemeNameForTest.StartsWith("레나")) throw new InvalidOperationException($"Usage 카드가 다름: {usage.PrimaryTextForTest} / {usage.ThemeNameForTest}");
             if (mahjong.PrimaryTextForTest != "열기" || !mahjong.ThemeNameForTest.StartsWith("사토코")) throw new InvalidOperationException($"Mahjong 카드가 다름: {mahjong.PrimaryTextForTest} / {mahjong.ThemeNameForTest}");
+            if (!w.FeedTextForTest.StartsWith("업데이트 1개 · ")) throw new InvalidOperationException("업데이트 하나인데 아래 줄이 다름: " + w.FeedTextForTest);
             Save(w, dir, "04-installed.png");
+
+            // ---------- v3.9 앱마다 따로 릴리스: 새 버전이 나온 Note 카드만 [업데이트], 나머지는 [열기] 그대로 ----------
+            var now = ReleaseFeed.ParseVersion(AppInfo.Version);
+            var noteNext = new Version(now.Major, now.Minor, now.Build + 1);
+            FakeInstalled["source"] = Fake(Products.Source, current);
+            w.SetReleasesForTest(Releases(false).Prepend(new Release(noteNext, "note-v" + Text(noteNext), ReleaseFeed.ReleasesPage, new[]
+            {
+                new ReleaseAsset($"KSHNote-Setup-{Text(noteNext)}.exe", "https://example/note2", 64_300_000, null),
+            })).ToList(), ProductCard.FeedState.Ready);
+            w.RefreshLocal();
+            await Settle();
+            if (note.PrimaryTextForTest != "업데이트" || !note.StatusTextForTest.Contains($"새 버전 {Text(noteNext)} · 지금 {current}")
+                || new[] { source, usage, mahjong }.Any(c => c.PrimaryTextForTest != "열기" || !c.StatusTextForTest.StartsWith($"최신 · {current}")))
+                throw new InvalidOperationException("Note 만 새 버전인데 카드가 다름: " + string.Join(" / ", w.CardsForTest.Select(c => c.PrimaryTextForTest + " " + c.StatusTextForTest)));
+            Save(w, dir, "04b-only-note.png");
+            SetupRuns.Clear();
+            await w.InstallAsync(note, null, null, false);
+            await Settle();
+            if (SetupRuns.Count != 1 || !SetupRuns[0].Setup.EndsWith($"KSHNote-Setup-{Text(noteNext)}.exe") || !w.FeedTextForTest.StartsWith("모두 최신 · "))
+                throw new InvalidOperationException($"Note 하나만 업데이트되지 않음 ({SetupRuns.Count}, {w.FeedTextForTest})");
+            FakeInstalled["note"] = Fake(Products.Note, current);
+            FakeInstalled["source"] = Fake(Products.Source, "0.7.1");
+            w.SetReleasesForTest(Releases(false), ProductCard.FeedState.Ready);
+            w.RefreshLocal();
             FakeInstalled.Remove("usage");
             FakeInstalled.Remove("mahjong");
 
@@ -349,6 +385,12 @@ public static class Snapshot
         if (ReleaseFeed.Latest(releases, "KSHSource") is not { } s || s.Release.VersionText != "3.0.1" || s.Asset.Sha256 != "ABCDEF" || s.Asset.Size != 70000000)
             throw new InvalidOperationException("Source 는 3.0.1 (sha256, 크기 포함)이어야 함");
         if (ReleaseFeed.Latest(releases, "KSHClient")?.Release.VersionText != "3.0.1") throw new InvalidOperationException("Client 는 3.0.1 이어야 함");
+        // v3.9: 앱마다 태그가 따로. 번호는 숫자로 비교 (3.10.0 > 3.9.2), 따로 낸 적 없는 앱은 다섯을 같이 낸 v3.9.0
+        using var perApp = JsonDocument.Parse(PerAppJson);
+        var separate = ReleaseFeed.Parse(perApp.RootElement);
+        string Of(string prefix) => ReleaseFeed.Latest(separate, prefix) is { } x ? $"{x.Release.Tag}" : "없음";
+        if (Of("KSHMahjong") != "mahjong-v3.9.2" || Of("KSHNote") != "note-v3.10.0" || Of("KSHSource") != "v3.9.0" || Of("KSHUsage") != "v3.9.0" || Of("KSHClient") != "v3.9.0")
+            throw new InvalidOperationException($"앱별 릴리스를 잘못 고름: {Of("KSHNote")}, {Of("KSHSource")}, {Of("KSHUsage")}, {Of("KSHMahjong")}, {Of("KSHClient")}");
         if (InstallRegistry.UninstallerPath("\"C:\\Apps\\KSH Note\\unins000.exe\"") != @"C:\Apps\KSH Note\unins000.exe"
             || InstallRegistry.UninstallerPath(@"C:\Apps\unins000.exe /SILENT") != @"C:\Apps\unins000.exe")
             throw new InvalidOperationException("제거 명령에서 실행 파일 경로를 못 읽음");

@@ -15,7 +15,8 @@
     <ApplicationIcon>..\Shared\Themes\nina\icon.ico</ApplicationIcon>
     <Product>KSH Client</Product>
     <AssemblyTitle>KSH Client</AssemblyTitle>
-    <!-- 버전은 세 앱 공용 (저장소 맨 위 Directory.Build.props) -->
+    <!-- 버전은 저장소 맨 위 versions.props 표에서 올림 (원래 v3.8.1 까지: 모든 앱 공용 번호) -->
+    <Version>$(KshClientVersion)</Version>
   </PropertyGroup>
 
   <ItemGroup>

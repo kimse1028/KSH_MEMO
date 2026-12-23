@@ -14,6 +14,7 @@
     <AssemblyName>StickyTodo</AssemblyName>
     <Product>KSH Note</Product>
     <AssemblyTitle>KSH Note</AssemblyTitle>
+    <Version>$(KshNoteVersion)</Version>   <!-- 저장소 맨 위 versions.props 표에서 올림 -->
     <ApplicationIcon>..\Shared\Themes\mion\icon.ico</ApplicationIcon>
     <!-- 공용 코드(Shared/*.cs)에서 WPF 대신 Avalonia 쪽을 고르는 표시 -->
     <DefineConstants>$(DefineConstants);KSH_AVALONIA</DefineConstants>

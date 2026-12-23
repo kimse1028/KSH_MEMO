@@ -45,7 +45,7 @@ public sealed class ProductCard : Border
 
     public event Action<ProductCard>? PrimaryClicked;
     public event Action<ProductCard>? ThemeClicked;
-    public event Action<ProductCard, string>? MenuClicked;   // "open" / "folder" / "reinstall" / "uninstall"
+    public event Action<ProductCard, string>? MenuClicked;   // "open" / "folder" / "reinstall" / "uninstall" / "page"
 
     private readonly Image _watermark;
     private readonly Border _themeRow;
@@ -295,6 +295,7 @@ public sealed class ProductCard : Border
         }
         if (s.Installed != null)
         {
+            if (s.HasUpdate) Add("바뀐 점 보기", "page");   // v3.9: 필요한 업데이트인지 먼저 보게 (그 앱 릴리스 페이지)
             if (s.HasUpdate) Add("열기", "open");
             Add("설치 폴더 열기", "folder");
             if (s.Latest != null) Add("다시 설치", "reinstall");
