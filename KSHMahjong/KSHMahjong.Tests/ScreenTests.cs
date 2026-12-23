@@ -81,7 +81,7 @@ public class ScreenTests
     // 그림으로 그려서 진짜로 읽기: 칸 자리(Camera), 자르기(Frame), 신경망(tiles.bin), 몸통 나누기까지
     [Theory]
     [InlineData(0)]
-    [InlineData(1)]                 // 아이패드 (v3.8.2)
+    [InlineData(1)]                 // 아이패드 (v3.9.1)
     [InlineData(0.5)]
     public void ReadsPaintedBoards(double tall)
     {
@@ -111,7 +111,7 @@ public class ScreenTests
         Assert.True(right == boards, $"{boards}판 중 {right}판 맞음\n" + string.Join("\n", notes.Take(6)));
     }
 
-    // 재 놓은 자리와 진짜 자리가 조금 달라도 (기기마다 카메라가 조금씩 다름) 버림패와 운 패를 스스로 맞춰서 같게 읽음 (v3.8.2)
+    // 재 놓은 자리와 진짜 자리가 조금 달라도 (기기마다 카메라가 조금씩 다름) 버림패와 운 패를 스스로 맞춰서 같게 읽음 (v3.9.1)
     [Theory]
     [InlineData(0.006, 0, 0)]
     [InlineData(-0.004, 0.006, 0)]
@@ -133,12 +133,41 @@ public class ScreenTests
         Assert.Equal(Seen(truth), Seen(new Reader(new Eyes()).Read(frame, fit)));
     }
 
+    // 한 국을 이어서 읽어도 (맞춘 자리를 계속 씀) 한 장면도 안 틀림. 자리는 일부러 조금 틀리게 알려 줌.
+    // 이 국에는 줄의 첫 패가 누운 패(리치)인 곳이 있음: 바로 선 다른 패로 잘못 맞추기 쉬움
+    [Theory]
+    [InlineData(11, 0)]
+    [InlineData(5, 1)]
+    public void StaysAlignedThroughARound(int seed, double tall)
+    {
+        var fit = new Fit(760, 830, 424 + 80 * tall, tall);
+        var guess = fit with { X = fit.X + 3, Y = fit.Y - 4 };
+        var r = new Match(seed, false).Current;
+        var bot = new Bot();
+        var reader = new Reader(new Eyes());
+        int frames = 0;
+        var notes = new List<string>();
+        foreach (var step in r.Play())
+        {
+            if (step is not Ask ask) continue;
+            if (frames == 45) break;
+            var truth = ShotOf(r, tall);
+            var frame = Painter.Draw(truth, Dora(tall), 1600, (int)(900 + 130 * tall), fit);
+            for (int i = 0; i < 3; i++) reader.Read(frame, guess);           // 첫 패를 찾기까지 두 장쯤 쉬기도 함
+            var got = reader.Read(frame, guess);
+            frames++;
+            if (!got.Ok || Seen(got) != Seen(truth)) notes.Add($"{got.Problem}\n 진짜 {Seen(truth)}\n 읽음 {Seen(got)}");
+            ask.Answer = bot.Choose(r.View(ask.Seat), ask);
+        }
+        Assert.True(frames > 30 && notes.Count == 0, $"{frames}장 중 {notes.Count}장 다름\n" + string.Join("\n", notes.Take(3)));
+    }
+
     // 창 안 어디에 얼마만 하게 있어도 찾기. 게임이 아닌 화면은 못 찾아야 함
     [Theory]
     [InlineData(1320, 744, 700, 660, 372, 0)]
     [InlineData(1600, 900, 610, 790, 430, 0)]
     [InlineData(1920, 1080, 756, 1080, 531, 0)]
-    [InlineData(1852, 1036, 671, 925, 528, 1)]                      // 아이패드를 공유한 디스코드 창 (v3.8.2)
+    [InlineData(1852, 1036, 671, 925, 528, 1)]                      // 아이패드를 공유한 디스코드 창 (v3.9.1)
     [InlineData(1600, 900, 700, 800, 450, 0.4)]                     // 16:10 에 가까운 태블릿
     [InlineData(1852, 1036, 671, 925, 528, 1, true)]
     [InlineData(1600, 900, 700, 800, 450, 0.4, true)]

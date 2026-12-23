@@ -45,10 +45,11 @@ public sealed class Reader
         DoraAt = null;
         Array.Clear(_river);
         Array.Clear(_meld);
+        _board = new();
         _eyes.Reset();
     }
 
-    // ================= 칸 맞추기 (v3.8.2) =================
+    // ================= 칸 맞추기 (v3.9.1) =================
     // 칸이 패 크기의 10% 만 어긋나도 못 읽는 패가 생김. 기기마다 카메라가 조금씩 달라서 (태블릿은 재 놓은 값도 대략임)
     // 버림패 줄마다, 운 패마다 진짜 패가 어디 있는지 둘레를 훑어서 맞춤. 한 번 맞추면 자리를 다시 찾을 때까지 그대로 씀
     private sealed class Aim
@@ -60,10 +61,12 @@ public sealed class Reader
     }
     private readonly Aim?[,] _river = new Aim?[4, 4];
     private readonly Aim?[] _meld = new Aim?[4];
+    private Aim _board = new();                 // 가운데 점수판
 
-    // 이 칸들이 가장 또렷하게 읽히는 곳들의 한가운데. 어디에도 패가 없으면 null
-    private Pt? Settle(Frame f, Fit fit, IReadOnlyList<Quad> cells, Pt from, int reach = 2)
+    // 이 칸들이 가장 또렷하게 읽히는 곳들의 한가운데와, 얼마나 넓게 또렷한지. 어디에도 패가 없으면 null
+    private (Pt At, double Wide)? Settle(Frame f, Fit fit, IReadOnlyList<Quad> cells, Pt from, int reach = 2)
     {
+        double wide = 0;
         foreach (double step in new[] { 0.0045, 0.002 })
         {
             double x = 0, y = 0, all = 0;
@@ -82,28 +85,35 @@ public sealed class Reader
                 var best = looks.Values.MaxBy(v => v.Sum);
                 if (best.Sum < 1.8) continue;                                 // 한두 군데서만 패로 보인 건 우연
                 (x, y, all) = (x + best.X / best.Sum, y + best.Y / best.Sum, all + 1);
+                wide += best.Sum;
             }
             if (all == 0) return null;
             from = new(from.X + x / all, from.Y + y / all);
             reach = 2;
         }
-        return from;
+        return (from, wide);
     }
 
-    // 아직 못 맞춘 자리의 첫 칸. 패가 있으면 맞춤
+    // 아직 못 맞춘 자리의 첫 칸. 패가 있는데 흐릿하면 둘레에서 찾아 맞춤
     private void Probe(Frame f, Fit fit, Aim spot, Quad up, Quad side, int reach = 2)
     {
         if (spot.Used >= 3) return;
-        if (spot.Used > 0 && Either(f, fit, s => (s ? side : up).Move(spot.Shift.X, spot.Shift.Y)) != null) return;       // 맞춘 대로 잘 읽힘
+        if (Either(f, fit, s => (s ? side : up).Move(spot.Shift.X, spot.Shift.Y)) is { Sure: > 0.9 })
+        {
+            spot.Used = Math.Max(1, spot.Used);                             // 지금 자리로도 잘 읽힘
+            return;
+        }
         if (spot.Wait-- > 0) return;
         var patch = Eyes.Patch(f, fit, up);
         if (spot.Empty is { } old && Eyes.Near(old, patch)) return;
-        if ((Settle(f, fit, new[] { up }, spot.Shift, reach) ?? Settle(f, fit, new[] { side }, spot.Shift, reach)) is not { } at)
+        // 누운 패(리치)의 한쪽이 바로 선 다른 패로 보이기도 함 -> 둘 다 대보고 더 넓게 또렷한 쪽
+        var found = new[] { up, side }.Select(q => Settle(f, fit, new[] { q }, spot.Shift, reach)).Where(x => x != null).OrderByDescending(x => x!.Value.Wide).FirstOrDefault();
+        if (found is not { } at)
         {
             (spot.Empty, spot.Wait) = (patch, 2);
             return;
         }
-        (spot.Shift, spot.Used, spot.Empty) = (at, 1, null);
+        (spot.Shift, spot.Used, spot.Empty) = (at.At, 1, null);
     }
 
     public Shot Read(Frame f, Fit fit)
@@ -150,7 +160,7 @@ public sealed class Reader
                 // 백은 무늬가 없어서 어긋나도 백으로 보임 -> 자리를 재는 데는 안 씀
                 var clear = line.Where(t => t.Tile != Tiles.White).ToArray();
                 var cells = clear.Length == 0 ? clear : new[] { clear[0], clear[clear.Length / 2], clear[^1] };
-                (spot.Shift, spot.Used) = (Settle(f, fit, cells.Select(t => t.At.Move(-spot.Shift.X, -spot.Shift.Y)).ToArray(), spot.Shift) ?? spot.Shift, line.Count);
+                (spot.Shift, spot.Used) = (Settle(f, fit, cells.Select(t => t.At.Move(-spot.Shift.X, -spot.Shift.Y)).ToArray(), spot.Shift)?.At ?? spot.Shift, line.Count);
                 line = Row(spot.Shift, out hole);
             }
             to.AddRange(line);
@@ -348,25 +358,45 @@ public sealed class Reader
     // ================= 점수판 =================
     private void Board(Frame f, Fit fit, Shot shot)
     {
-        for (int s = 0; s < 4; s++) shot.Scores[s] = Number(Eyes.Glyphs(f, fit, fit.View.Score(s), 3.87, 0.45));
+        // 점수 넷이 다 안 읽히면 점수판이 조금 어긋난 것일 수 있음 -> 제일 많이 읽히는 자리들의 한가운데로
+        // 원래: 재 놓은 자리에서 한 번만 읽음
+        int?[] Scores(Pt shift) => Enumerable.Range(0, 4).Select(s => Number(Eyes.Glyphs(f, fit, fit.View.Score(s).Move(shift.X, shift.Y), 3.87, 0.45))).ToArray();
+        var scores = Scores(_board.Shift);
+        if (scores.All(v => v != null)) _board.Used = 1;
+        else if (_board.Used == 0 && _board.Wait-- <= 0)
+        {
+            _board.Wait = 5;
+            var spots = (from i in Enumerable.Range(-3, 7) from j in Enumerable.Range(-3, 7) select new Pt(i * 0.003, j * 0.003)).ToArray();
+            var read = new int[spots.Length];
+            Parallel.For(0, spots.Length, i => read[i] = Scores(spots[i]).Count(v => v != null));
+            int most = read.Max();
+            if (most > scores.Count(v => v != null))
+            {
+                var best = spots.Where((_, i) => read[i] == most).ToArray();
+                _board.Shift = new(best.Average(p => p.X), best.Average(p => p.Y));
+                scores = Scores(_board.Shift);
+            }
+        }
+        scores.CopyTo(shot.Scores, 0);
+        Quad At(Quad q) => q.Move(_board.Shift.X, _board.Shift.Y);
 
         // 오야(동) 칸은 빨간색. 안 뚜렷하면 네 칸 글자가 동남서북으로 도는 자리로 앎
         var reds = Enumerable.Range(0, 4).Select(s =>
         {
             var c = new float[6 * 6 * 3];
-            f.Cut(fit.View.Wind(s), fit, 6, 6, c);
+            f.Cut(At(fit.View.Wind(s)), fit, 6, 6, c);
             return Enumerable.Range(0, 36).Average(i => c[i * 3 + 2] - Math.Max(c[i * 3], c[i * 3 + 1]));
         }).ToArray();
         int red = Array.IndexOf(reds, reds.Max());
         if (reds[red] > 25 && reds.Where((_, s) => s != red).All(v => v < reds[red] * 0.4)) shot.Dealer = red;
         else
         {
-            var winds = Enumerable.Range(0, 4).Select(s => Eyes.Glyphs(f, fit, fit.View.Wind(s), 1).Where(g => g.Glyph is >= Eyes.East and < Eyes.Other).OrderByDescending(g => g.Sure).FirstOrDefault((-1, 0))).ToArray();
+            var winds = Enumerable.Range(0, 4).Select(s => Eyes.Glyphs(f, fit, At(fit.View.Wind(s)), 1).Where(g => g.Glyph is >= Eyes.East and < Eyes.Other).OrderByDescending(g => g.Sure).FirstOrDefault((-1, 0))).ToArray();
             var fits = Enumerable.Range(0, 4).Select(d => (Dealer: d, Count: Enumerable.Range(0, 4).Count(s => winds[s].Item1 == Eyes.East + (s - d + 4) % 4))).OrderByDescending(x => x.Count).ToArray();
             if (fits[0].Count >= 2 && fits[0].Count > fits[1].Count) shot.Dealer = fits[0].Dealer;
         }
 
-        var name = Eyes.Glyphs(f, fit, fit.View.RoundName, 2.19);
+        var name = Eyes.Glyphs(f, fit, At(fit.View.RoundName), 2.19);
         // "東1局", "동1국" 은 세 글자: 바람, 숫자. 다르게 갈렸으면 제일 뚜렷한 글자로
         bool three = name.Count == 3 && name[0].Glyph is >= Eyes.East and < Eyes.Other;
         var wind = three ? name[0] : name.Where(g => g.Glyph is >= Eyes.East and < Eyes.Other).OrderByDescending(g => g.Sure).FirstOrDefault((-1, 0));
@@ -378,7 +408,7 @@ public sealed class Reader
         for (int s = 0; s < 4; s++)
         {
             var c = new float[8 * 2 * 3];
-            f.Cut(fit.View.TurnLight(s), fit, 8, 2, c);
+            f.Cut(At(fit.View.TurnLight(s)), fit, 8, 2, c);
             double yellow = Enumerable.Range(0, 16).Average(i => Math.Min(c[i * 3 + 1], c[i * 3 + 2]) - c[i * 3]);
             if (yellow > 45 && yellow > top) { top = yellow; shot.Turn = s; }
         }

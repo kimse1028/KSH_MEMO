@@ -8,7 +8,7 @@
     <KshNoteVersion>3.9.0</KshNoteVersion>         <!-- KSH Note:    StickyTodo/ (Windows), KSHNote/ (Mac) -->
     <KshSourceVersion>3.9.0</KshSourceVersion>     <!-- KSH Source:  HinamizawaGit/ (Windows), KSHSource/ (Mac) -->
     <KshUsageVersion>3.9.0</KshUsageVersion>       <!-- KSH Usage:   KSHUsage/ -->
-    <KshMahjongVersion>3.9.0</KshMahjongVersion>   <!-- KSH Mahjong: KSHMahjong/ (Windows 전용) -->
+    <KshMahjongVersion>3.9.1</KshMahjongVersion>   <!-- KSH Mahjong: KSHMahjong/ (Windows 전용) -->
     <KshClientVersion>3.9.0</KshClientVersion>     <!-- KSH Client:  KSHClient/ (Windows), KSHClient.Avalonia/ (Mac) -->
   </PropertyGroup>
 </Project>
