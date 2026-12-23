@@ -13,6 +13,7 @@ public sealed class HomeView : Grid
     private readonly MainWindow _window;
     private readonly TextBlock _hello = Ui.Text("", 15, "SecondaryBrush", margin: new Thickness(1, 10, 0, 0));
     private readonly Button _match = new() { Height = 44, FontSize = 14, Margin = new Thickness(10, 0, 0, 0) };
+    private readonly Button _watch = new() { Content = "작혼 같이 보기", Height = 44, FontSize = 14, Margin = new Thickness(10, 0, 0, 0) };
     private readonly Button _review = new() { Height = 44, FontSize = 14, Margin = new Thickness(10, 0, 0, 0) };
     private readonly TextBlock _facts = Ui.Text("", 13, "MutedBrush");
     private readonly Dictionary<Mode, (TextBlock Level, TextBlock Rate, StackPanel Dots)> _cards = new();
@@ -34,9 +35,12 @@ public sealed class HomeView : Grid
         start.Click += (_, _) => _window.StartSet(null);
         _match.Themed("SecondaryButton");
         _match.Click += (_, _) => { if (Game.HasSaved) _window.ResumeMatch(); else _window.StartMatch(); };
+        _watch.Themed("SecondaryButton");
+        ToolTip.SetTip(_watch, "디스코드로 공유한 작혼 AI 방 화면을 읽어서, 내 차례마다 선택별 확률과 이유를 보여줌");
+        _watch.Click += (_, _) => _window.StartWatch();
         _review.Themed("SecondaryButton");
         _review.Click += (_, _) => _window.StartReview();
-        var buttons = Ui.Row(0, start, _match, _review);
+        var buttons = Ui.Row(0, start, _match, _watch, _review);
         buttons.Margin = new Thickness(0, 28, 0, 0);
         text.Children.Add(buttons);
         head.Children.Add(text);

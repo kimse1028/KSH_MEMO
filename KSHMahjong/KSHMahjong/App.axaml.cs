@@ -11,6 +11,7 @@ public partial class App : Application
 {
     // "--snapshot <폴더>": 점검 모드 (임시 폴더에 기록, 늘 같은 문제, 화면 없이 그림). CI 용
     public static string? SnapshotDir { get; set; }
+    public static bool PaintOnly { get; set; }              // --paint-window: 그린 대국 화면만 띄움 (CaptureCheck)
     public static MainWindow? Window { get; private set; }
 
     private IDisposable? _letters;
@@ -19,6 +20,12 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        if (PaintOnly)
+        {
+            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime only) only.MainWindow = CaptureCheck.PaintWindow();
+            base.OnFrameworkInitializationCompleted();
+            return;
+        }
         KshUi.Fonts(this);
         Settings.Load();
         Records.Load();
