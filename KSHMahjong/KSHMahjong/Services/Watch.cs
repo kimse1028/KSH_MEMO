@@ -7,7 +7,7 @@ namespace KshMahjong.Services;
 
 // 작혼 같이 보기: 디스코드 창을 1초에 두세 번 찍어서 읽고, 바뀐 것을 화면(WatchView)에 알림
 //  - 읽기는 뒤에서 돌고 알림은 화면 쪽 순서로 옴
-//  - 고쳐 준 패 모양과 이름표는 screen.json 에 저장 (이 PC 에만)
+//  - 고쳐 준 패 모양은 screen.json 에 저장 (이 PC 에만. v3.9.1 까지는 확인한 상대 이름표도 있었음)
 public sealed class Watch
 {
     public static IWindows Windows { get; set; } = new DesktopWindows();
@@ -38,7 +38,6 @@ public sealed class Watch
             if (File.Exists(FilePath) && JsonSerializer.Deserialize<Saved>(File.ReadAllText(FilePath)) is { } saved)
             {
                 foreach (var t in saved.Tiles.Where(t => t.Patch.Length == Eyes.W * Eyes.H * 3 && t.Tile is >= -1 and < Tiles.Ids)) eyes.Teach(new(t.Tile, t.Patch));
-                _watcher.Known.AddRange(saved.Names.Where(n => n.Pixels.Length == n.Width * n.Height && n.Width > 0));
             }
         }
         catch
@@ -206,22 +205,16 @@ public sealed class Watch
         Save();
     }
 
-    public void TrustName(Names.Tag tag)
-    {
-        lock (_reading) _watcher.Trust(tag);
-        Save();
-    }
-
-    // 지금까지 기억한 것 (설정 화면). 지우면 screen.json 을 .bak 으로 밀어 둠
-    public static (int Tiles, int Names) Remembered()
+    // 지금까지 기억한 패 모양 수 (설정 화면). 지우면 screen.json 을 .bak 으로 밀어 둠
+    public static int Remembered()
     {
         try
         {
-            return File.Exists(FilePath) && JsonSerializer.Deserialize<Saved>(File.ReadAllText(FilePath)) is { } saved ? (saved.Tiles.Count, saved.Names.Count) : (0, 0);
+            return File.Exists(FilePath) && JsonSerializer.Deserialize<Saved>(File.ReadAllText(FilePath)) is { } saved ? saved.Tiles.Count : 0;
         }
         catch
         {
-            return (0, 0);
+            return 0;
         }
     }
 
@@ -261,7 +254,6 @@ public sealed class Watch
     private sealed class Saved
     {
         public List<Lesson> Tiles { get; set; } = new();
-        public List<Names.Tag> Names { get; set; } = new();
     }
     private sealed record Lesson(int Tile, byte[] Patch);
     private static string FilePath => Path.Combine(Settings.FolderPath, "screen.json");
@@ -270,7 +262,7 @@ public sealed class Watch
     {
         Saved saved;
         lock (_reading)
-            saved = new Saved { Tiles = _watcher.Eyes.Lessons.Select(t => new Lesson(t.Tile, t.Patch)).ToList(), Names = _watcher.Known.ToList() };
+            saved = new Saved { Tiles = _watcher.Eyes.Lessons.Select(t => new Lesson(t.Tile, t.Patch)).ToList() };
         Settings.WriteFile(FilePath, JsonSerializer.Serialize(saved));
     }
 }

@@ -249,39 +249,47 @@ public class ScreenTests
         Assert.Equal(first.Tile, new Reader(again).Read(frame, fit).Hand[0].Tile);
     }
 
-    // 그림만 넣어서 처음부터 끝까지: 찾기 -> 두 번 확인 -> 상대 확인 -> 내가 고를 자리
+    // 그림만 넣어서 처음부터 끝까지: 찾기 -> 두 번 확인 -> 내가 고를 자리
+    // 이름표가 무엇이든, 아예 안 보이든 훈수가 나와야 함 (v3.9.2. 원래: 셋이 "AI(Easy)" 꼴로 똑같을 때만 나왔음)
     [Theory]
-    [InlineData("AI(Easy)", "AI(Easy)", "AI(Easy)", WatchState.Reading)]
-    [InlineData("KIM", "LEO", "MAKO", WatchState.People)]
-    [InlineData("AI(Easy)", "KIM", "AI(Easy)", WatchState.People)]
-    [InlineData("KAI", "KAI", "KAI", WatchState.AskName)]
-    [InlineData("AI(Easy)", "AI(Easy)", "AI(Easy)", WatchState.Reading, 1)]
-    [InlineData("AI(Easy)", "KIM", "AI(Easy)", WatchState.People, 1)]
-    public void HelpsOnlyAgainstComputers(string right, string top, string left, WatchState want, double tall = 0)
+    [InlineData(0, "AI(Easy)", "AI(Easy)", "AI(Easy)")]
+    [InlineData(0, "KIM", "LEO", "MAKO")]
+    [InlineData(1, "AI(Easy)", "KIM", "AI(Easy)")]
+    [InlineData(1)]
+    public void HelpsWhateverTheNamesAre(double tall, params string[] names)
     {
         var r = Middle();
         var fit = new Fit(756, 1080, 531, tall);
-        var frame = Painter.Draw(ShotOf(r, tall), Dora(tall), 1920, 1080, fit, right, top, left);
+        var frame = Painter.Draw(ShotOf(r, tall), Dora(tall), 1920, 1080, fit, names);
         var watcher = new Watcher(new Eyes());
         Assert.Equal(WatchState.Moving, watcher.Look(frame).State);          // 처음 본 장면은 한 번 더 봄
-        Watched seen = null!;
-        for (int i = 0; i < 5; i++)
-        {
-            seen = watcher.Look(frame);
-            if (want != WatchState.Reading) { Assert.Null(seen.Spot); Assert.Null(seen.View); }
-        }
-        Assert.Equal(want, seen.State);
-        if (want == WatchState.AskName)
-        {
-            watcher.Trust(seen.Names!.Tag);
-            seen = watcher.Look(frame);
-            want = WatchState.Reading;
-        }
-        Assert.Equal(want, seen.State);
-        if (want != WatchState.Reading) return;
+        var seen = watcher.Look(frame);
+        for (int i = 0; i < 4 && seen.State != WatchState.Reading; i++) seen = watcher.Look(frame);
+        Assert.Equal(WatchState.Reading, seen.State);
         Assert.Equal(r.View(0).Hand.Order(), seen.Spot!.View.Hand.Order());
         Assert.True(seen.Spot.Ask.MyTurn);
         // 게임이 아닌 화면으로 바뀌면 훈수도 멈춤
         Assert.Null(watcher.Look(new Frame(1920, 1080)).Spot);
+    }
+
+    // 오야를 못 읽으면 판을 못 만듦 -> 까닭을 말하고 기다림 (읽히면 이어짐)
+    [Fact]
+    public void WaitsForTheDealer()
+    {
+        var r = Middle();
+        var fit = new Fit(756, 1080, 531);
+        var truth = ShotOf(r);
+        int dealer = truth.Dealer;
+        truth.Dealer = -1;
+        var hidden = Painter.Draw(truth, DoraAt, 1920, 1080, fit);
+        var watcher = new Watcher(new Eyes());
+        Watched seen = null!;
+        for (int i = 0; i < 4; i++) seen = watcher.Look(hidden);
+        Assert.Equal((WatchState.Moving, "오야를 못 읽음"), (seen.State, seen.Shot!.Problem));
+        truth.Dealer = dealer;
+        var clear = Painter.Draw(truth, DoraAt, 1920, 1080, fit);
+        for (int i = 0; i < 3; i++) seen = watcher.Look(clear);
+        Assert.Equal(WatchState.Reading, seen.State);
+        Assert.NotNull(seen.Spot);
     }
 }

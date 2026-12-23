@@ -201,9 +201,6 @@ public sealed class WatchView : Grid
                 }
                 ShowWait(look.Why switch { Watch.Trouble.Minimized => "minimized", Watch.Trouble.Closed => "closed", Watch.Trouble.Covered => "covered", _ => look.Frame != null ? "small" : "seek" });
                 break;
-            default:
-                ShowWait(state switch { WatchState.People => "people", WatchState.AskName => "name", _ => "check" });
-                break;
         }
     }
 
@@ -219,7 +216,6 @@ public sealed class WatchView : Grid
             _ when stuck => ($"{Short(look.Window!.Name)} 화면이 멈춤. {Covering(look.By)}에 다 가려져 있음", "HoldBrush"),
             WatchState.Lost when !_board.IsVisible => ("", "TransparentBrush"),
             WatchState.Lost or WatchState.Moving when DateTime.Now - _movingSince > TimeSpan.FromSeconds(2) && _movingSince != DateTime.MaxValue => ("기다리는 중", "WaitingBrush"),
-            WatchState.People => ("훈수 없음", "HoldBrush"),
             _ => ($"{look.Window?.Name}에서 읽는 중", "DoneBrush"),
         };
         _status.Text = text;
@@ -561,9 +557,6 @@ public sealed class WatchView : Grid
             "covered" => ("디스코드가 다 가려져 있음", $"{Covering(_look?.By ?? "")}에 다 가려져서 디스코드가 그리기를 멈춤. 이 창은 가려도 괜찮음"),
             "small" => ("작혼 화면을 찾는 중", "디스코드 창은 찾았음. 공유 화면을 눌러서 크게 띄우면 이어짐"),
             "found" => ("작혼 화면을 찾았음", "패를 읽는 중"),
-            "check" => ("상대를 확인하는 중", "상대 셋이 컴퓨터인지 이름표로 확인함. 작혼 메뉴가 열려 있으면 닫아 둠"),
-            "people" => ("사람이 있는 판임", "훈수는 상대 셋이 모두 컴퓨터일 때만 나옴. 작혼 친선전에서 방을 만들고 AI 를 셋 넣으면 이어짐"),
-            "name" => ("이 이름이 작혼 컴퓨터가 맞음?", "상대 셋의 이름이 모두 이 이름임. 한 번만 확인하면 다음부터 안 물음"),
             _ => ("작혼 화면을 찾는 중", "켜 두면 저절로 이어짐"),
         };
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Width = 560, Margin = new Thickness(0, 0, 0, 40) };
@@ -595,18 +588,6 @@ public sealed class WatchView : Grid
             Preview(frame.Shrink(Watch.PreviewWidth));
             Middle(new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, Margin = new Thickness(0, 30, 0, 0), Child = _preview });
             Middle(Ui.Text("지금 이렇게 보임", 12, "MutedBrush", margin: new Thickness(0, 8, 0, 0)));
-        }
-        if (what == "name" && _look?.Seen.Names is { Tag: { Width: > 0 } tag })
-        {
-            var gray = Bitmap(tag.Pixels.SelectMany(p => new[] { p, p, p }).ToArray(), tag.Width, tag.Height);
-            Middle(new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, Margin = new Thickness(0, 30, 0, 0), Child = new Image { Source = gray, Height = 44, Stretch = Stretch.Uniform } });
-            var yes = new Button { Content = "컴퓨터 맞음", Height = 42, FontSize = 14.5, Padding = new Thickness(22, 0) }.Themed("PrimaryButton");
-            yes.Click += (_, _) => { _watch?.TrustName(tag); ShowWait("check"); };
-            var no = new Button { Content = "사람임", Height = 42, FontSize = 14.5, Padding = new Thickness(22, 0) }.Themed("SecondaryButton");
-            no.Click += (_, _) => _window.LeaveWatch();
-            var buttons = Ui.Row(10, yes, no);
-            buttons.Margin = new Thickness(0, 26, 0, 0);
-            Middle(buttons);
         }
         if (what is "seek" or "small" or "minimized" or "closed" or "covered")
         {

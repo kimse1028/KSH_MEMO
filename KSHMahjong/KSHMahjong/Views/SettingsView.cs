@@ -89,10 +89,10 @@ public sealed class SettingsView : Grid
         _timeNote.Text = KshVoice.Say("mahjong.set.time");
         _lengthNote.Text = KshVoice.Say("mahjong.set.length");
         _coachNote.Text = KshVoice.Say("mahjong.set.coach");
-        var (tiles, names) = Watch.Remembered();
-        _screenLine.IsVisible = tiles + names > 0;
-        _dataNote.Margin = new Thickness(0, tiles + names > 0 ? 6 : 26, 0, 0);
-        _screenNote.Text = string.Join(", ", new[] { tiles > 0 ? $"고쳐 준 패 {tiles}개" : "", names > 0 ? $"확인한 상대 이름 {names}개" : "" }.Where(t => t != ""));
+        int tiles = Watch.Remembered();
+        _screenLine.IsVisible = tiles > 0;
+        _dataNote.Margin = new Thickness(0, tiles > 0 ? 6 : 26, 0, 0);
+        _screenNote.Text = $"고쳐 준 패 {tiles}개";
         _darkNote.Text = KshVoice.Say("mahjong.set.dark");
         _voiceNote.Text = s.Voice ? $"“{KshVoice.Sample(ThemeManager.Current.Key)}”" : "정답, 결과, 안내 글을 캐릭터 말투로";
         _dataNote.Text = Platform.MacWords(KshVoice.Say("mahjong.set.data"));
