@@ -2,9 +2,10 @@ name: ksh
 
 # KSH Note / Source / Usage / Mahjong / Client 빌드·점검·릴리스 (2026-12-17 간소화, 사용자 "액션이 너무 오래 걸림, 간소화")
 #  - PR · main: 바뀐 앱만 빌드 + 테스트 + 점검 모드(화면 캡처 + 동작). 설치 파일은 .iss 를 고친 앱만 만들어 봄. 보통 2~4분
-#  - 태그 v*: 앱 다섯 단일 exe + 설치 파일 + portable zip -> 한 릴리스 (화면 캡처·설치 점검 없이, PR 에서 이미 봤으니)
-#  - main 병합: Directory.Build.props 버전의 태그 v<버전> 이 아직 없으면 태그와 똑같이 릴리스하고 그 커밋에 태그도 만듦 (자동 릴리스)
-#          버전을 안 올린 병합은 태그가 이미 있으니 평소처럼 점검만. (2026-12-18 부터. 원래: 사용자가 PC 에서 git tag + git push)
+#  - main 병합: versions.props 에서 번호를 올린 앱만 단일 exe + 설치 파일 + portable zip 을 만들어 앱마다 따로 릴리스하고
+#          그 커밋에 태그(mahjong-v3.9.1 처럼)도 만듦 (화면 캡처·설치 점검 없이, PR 에서 이미 봤으니). 번호를 안 올린 병합은 평소처럼 점검만
+#          (v3.9.0 부터 앱마다 따로. 원래: 버전 하나, 태그 v* 하나로 다섯 앱을 늘 한 릴리스로)
+#  - 앱 태그(note-v3.9.1 처럼)를 직접 올려도 그 앱만 릴리스 (자동이 안 될 때)
 #  - 수동 실행(Actions > ksh > Run workflow): 앱 다섯 전부 점검 + 설치 파일, "selftest" 를 켜면 진짜 설치 점검(integration)까지
 #  - Mac 판 (3.4 KSH Note, 3.5 부터 Source · Usage · Client, Avalonia. Mahjong 은 Windows 전용): 고친 앱만 macOS 에서 빌드 + 점검 모드,
 #          태그·수동이면 .dmg (Apple Silicon, Intel) 도 같은 릴리스에 + KSH Client 로 진짜 dmg 설치 점검 (mac-selftest)
@@ -13,7 +14,7 @@ name: ksh
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['note-v*', 'source-v*', 'usage-v*', 'mahjong-v*', 'client-v*']   # 원래: ['v*']
     paths-ignore: ['**.md', 'docs/**']
   pull_request:
     paths-ignore: ['**.md', 'docs/**']
@@ -40,13 +41,12 @@ env:
   CAN_WRITE: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
-  # 버전 + 무엇을 돌릴지 (바뀐 파일로 앱 고르기). 앱 목록은 tools/ci/plan.py 한 곳
+  # 앱별 버전 + 무엇을 돌릴지 (바뀐 파일로 앱 고르기). 앱 목록은 tools/ci/plan.py 한 곳, 버전은 versions.props
   plan:
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.plan.outputs.version }}
       release: ${{ steps.plan.outputs.release }}
-      tag: ${{ steps.plan.outputs.tag }}
+      release_matrix: ${{ steps.plan.outputs.release_matrix }}
       check: ${{ steps.plan.outputs.check }}
       check_matrix: ${{ steps.plan.outputs.check_matrix }}
       package: ${{ steps.plan.outputs.package }}
@@ -127,9 +127,9 @@ jobs:
       - name: Installer (iss 바뀐 때만)
         if: matrix.pack
         shell: pwsh
-        run: ./tools/ci/package.ps1 -Key ${{ matrix.key }} -Project ${{ matrix.project }} -Iss ${{ matrix.iss }} -IssPublish '${{ matrix.iss_publish }}' -Version ${{ needs.plan.outputs.version }}
+        run: ./tools/ci/package.ps1 -Key ${{ matrix.key }} -Project ${{ matrix.project }} -Iss ${{ matrix.iss }} -IssPublish '${{ matrix.iss_publish }}' -Version ${{ matrix.version }}
 
-  # 태그 · 수동: 앱 다섯 단일 exe + 설치 파일 (+ zip)
+  # 릴리스하는 앱만 (수동은 앱 다섯): 단일 exe + 설치 파일 (+ zip)
   package:
     needs: plan
     if: needs.plan.outputs.package == 'true'
@@ -146,7 +146,7 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Publish + installer
         shell: pwsh
-        run: ./tools/ci/package.ps1 -Key ${{ matrix.key }} -Project ${{ matrix.project }} -Iss ${{ matrix.iss }} -IssPublish '${{ matrix.iss_publish }}' -Version ${{ needs.plan.outputs.version }} -Zip:$${{ matrix.zip }} -Prefix ${{ matrix.prefix }}
+        run: ./tools/ci/package.ps1 -Key ${{ matrix.key }} -Project ${{ matrix.project }} -Iss ${{ matrix.iss }} -IssPublish '${{ matrix.iss_publish }}' -Version ${{ matrix.version }} -Zip:$${{ matrix.zip }} -Prefix ${{ matrix.prefix }}
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.key }}
@@ -169,7 +169,7 @@ jobs:
       matrix: ${{ fromJson(needs.plan.outputs.mac_matrix) }}
     name: mac (${{ matrix.name }})
     env:
-      VERSION: ${{ needs.plan.outputs.version }}
+      VERSION: ${{ matrix.version }}
       AVALONIA_TELEMETRY_OPTOUT: '1'
     steps:
       - uses: actions/checkout@v5
@@ -338,74 +338,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./tools/ci/upload-draft.ps1 -Folder selftest -Name ci-selftest -Notes 'KSH Client 실제 설치 점검 결과'
 
-  # 태그 v* 를 올리거나, 버전을 올린 PR 을 main 에 병합하면 GitHub Releases 에 다섯을 한 릴리스로 (KSH Client 설치 파일이 기본)
-  # 자동 릴리스면 여기서 그 커밋에 태그 v<버전> 을 만듦 (GITHUB_TOKEN 으로 만든 태그라 워크플로가 또 돌지는 않음)
-  # Mac .dmg 가 실패해도 Windows 릴리스는 냄 (그땐 dmg 만 빠짐)
-  # 원래: if: always() && startsWith(github.ref, 'refs/tags/v') && needs.package.result == 'success'
+  # 번호를 올린 PR 을 main 에 병합하면 그 앱만 GitHub Releases 에 (앱마다 한 릴리스, 행렬은 plan.py 의 release_rows)
+  # 여기서 그 커밋에 태그 <앱>-v<버전> 을 만듦 (GITHUB_TOKEN 으로 만든 태그라 워크플로가 또 돌지는 않음)
+  # Mac .dmg 가 실패해도 Windows 릴리스는 냄 (그땐 dmg 만 빠짐. Actions 에서 그 실행의 Re-run failed jobs 를 누르면 dmg 가 뒤에 붙음)
+  # 설명은 release-notes/<앱>.md 의 바뀐 점 + 받는 법 (tools/ci/release_notes.py). GitHub 의 Latest 는 늘 KSH Client
+  # 원래(v3.8.1 까지): 태그 v<버전> 한 릴리스에 다섯 앱 파일을 모두 붙이고 설명은 여기 body 에 (지금 release-notes/install.md)
   release:
     if: always() && needs.plan.outputs.release == 'true' && needs.package.result == 'success'
     needs: [plan, package, mac]
     runs-on: ubuntu-latest
-    env:
-      VERSION: ${{ needs.plan.outputs.version }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.release_matrix) }}
+    name: release (${{ matrix.name }} ${{ matrix.version }})
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
 
+      - name: Release notes
+        run: |
+          python3 tools/ci/release_notes.py ${{ matrix.key }} ${{ matrix.version }} > release-body.md
+          cat release-body.md
+
       - name: Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ needs.plan.outputs.tag }}
+          tag_name: ${{ matrix.tag }}
           target_commitish: ${{ github.sha }}
-          name: KSH ${{ env.VERSION }}
-          files: |
-            dist/installer-out/KSHClient-Setup-${{ env.VERSION }}.exe
-            dist/installer-out/KSHNote-Setup-${{ env.VERSION }}.exe
-            dist/installer-out/KSHSource-Setup-${{ env.VERSION }}.exe
-            dist/installer-out/KSHUsage-Setup-${{ env.VERSION }}.exe
-            dist/installer-out/KSHMahjong-Setup-${{ env.VERSION }}.exe
-            dist/KSHNote-${{ env.VERSION }}-win-x64-portable.zip
-            dist/KSHSource-${{ env.VERSION }}-win-x64-portable.zip
-            dist/KSHUsage-${{ env.VERSION }}-win-x64-portable.zip
-            dist/KSHMahjong-${{ env.VERSION }}-win-x64-portable.zip
-            dist/KSHClient-${{ env.VERSION }}-mac-arm64.dmg
-            dist/KSHClient-${{ env.VERSION }}-mac-x64.dmg
-            dist/KSHNote-${{ env.VERSION }}-mac-arm64.dmg
-            dist/KSHNote-${{ env.VERSION }}-mac-x64.dmg
-            dist/KSHSource-${{ env.VERSION }}-mac-arm64.dmg
-            dist/KSHSource-${{ env.VERSION }}-mac-x64.dmg
-            dist/KSHUsage-${{ env.VERSION }}-mac-arm64.dmg
-            dist/KSHUsage-${{ env.VERSION }}-mac-x64.dmg
-          body: |
-            ## 설치
-            **KSHClient-Setup-${{ env.VERSION }}.exe** 하나만 받아서 실행하면 됨 (관리자 권한 필요 없음, 묻는 화면 없이 바로 설치되고 켜짐).
-            KSH Client 에서 KSH Note, KSH Source, KSH Usage, KSH Mahjong 중 필요한 것만 골라 설치·업데이트·제거하고, 앱마다 캐릭터 테마를 바꿀 수 있음.
-
-            | 앱 | 설명 |
-            | --- | --- |
-            | KSH Note | 달력 위에 붙여 두는 할 일 메모 (예전 Hinamizawa Note) |
-            | KSH Source | SourceTree 처럼 쓰는 Git 클라이언트 (예전 Hinamizawa Git) |
-            | KSH Usage | Claude 사용량(현재 세션 · 이번 주 · 모델별)을 바탕화면 위젯으로 |
-            | KSH Mahjong | 작혼 실력 훈련. 제한 시간 안에 버릴 패를 고르면 정답과 이유를 알려 줌. 컴퓨터 셋과 대국하면서 선택마다 확률과 이유 보기 (Windows 전용) |
-            | KSH Client | 위 앱을 골라 설치·업데이트·테마 관리 |
-
-            - 예전 Hinamizawa Note / Hinamizawa Git 이 깔려 있으면 Client 에 "업데이트"로 보임. 할 일 데이터, 설정, 작업표시줄 고정은 그대로
-            - Client 없이 앱 하나만: KSHNote-Setup / KSHSource-Setup / KSHUsage-Setup / KSHMahjong-Setup 을 바로 실행해도 됨. 설치 없이 쓰려면 portable.zip
-            - KSH Source 는 [Git for Windows](https://git-scm.com/install/windows) 가 있어야 함
-            - KSH Usage 는 claude.ai 에 로그인해서 사용량을 읽음 (claude.ai 내부 주소라 claude.ai 가 바뀌면 잠시 안 될 수 있음). 원본 [claude-usage-widget](https://github.com/SlavomirDurej/claude-usage-widget) (MIT) 방식을 WPF 로 다시 짬
-            - KSH Mahjong 은 혼자 하는 훈련 앱. 작혼에 접속하거나 사람과 두는 대국 화면을 읽지 않음
-            - 서명 안 된 프로그램이라 "Windows의 PC 보호" 창이 뜨면 `추가 정보` > `실행`
-
-            ## Mac
-            **KSHClient-${{ env.VERSION }}-mac-arm64.dmg** (Apple Silicon, M1 이후) / **-mac-x64.dmg** (Intel) 하나만 받아서 KSH Client 를 Applications 로 끌어다 놓고 켜면 됨.
-            KSH Note, KSH Source, KSH Usage 는 Client 에서 골라 설치·업데이트·제거 (Windows 와 같은 화면, 앱마다 캐릭터 테마). KSH Mahjong 은 Windows 에서만 지원함.
-
-            - Apple 개발자 서명이 없는 무료 앱이라 브라우저로 받은 dmg 는 처음 켤 때 "열 수 없음" 창이 뜸: `시스템 설정` > `개인정보 보호 및 보안` > 맨 아래 `그래도 열기` (한 번만). Client 가 받아서 넣은 앱은 이 창 없이 켜짐
-            - Client 없이 앱 하나만: KSHNote / KSHSource / KSHUsage 의 `-mac-arm64.dmg` (Intel 은 `-mac-x64.dmg`) 를 열어 Applications 로 끌어다 놓기
-            - KSH Source 는 git 이 있어야 함. 없으면 첫 화면 [Git 받기] 가 Xcode 명령줄 도구 설치 창을 엶 (Homebrew git 도 찾음)
-            - KSH Note · Usage 의 닫기는 숨기기. Dock 아이콘이나 메뉴 막대 얼굴 아이콘으로 다시 열고, 끝내기는 ⌘Q
-            - 데이터: `~/Library/Application Support/` 아래 StickyTodo (Note) · HinamizawaGit (Source) · KSHUsage (Usage) · KSH (Client). claude.ai 로그인·GitHub 토큰은 키체인
-
-            데이터: `%LocalAppData%\StickyTodo\data.json` (Note), `%LocalAppData%\HinamizawaGit\settings.json` (Source), `%LocalAppData%\KSHUsage` (Usage 설정·로그인), `%LocalAppData%\KSHMahjong` (Mahjong 설정·훈련 기록). 지우거나 업데이트해도 남음.
+          name: ${{ matrix.name }} ${{ matrix.version }}
+          make_latest: ${{ matrix.latest }}
+          body_path: release-body.md
+          files: ${{ matrix.files }}

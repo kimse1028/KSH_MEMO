@@ -13,7 +13,8 @@
          v3.0: 테마 그림이 세 앱 공용 폴더로 옮겨감. 원래 값: Assets\Themes\mion\icon.ico -->
     <ApplicationIcon>..\Shared\Themes\mion\icon.ico</ApplicationIcon>
     <!-- 버전 (v2.3). 상단 바 이름 옆에 보임. 커밋 해시는 SDK가 자동으로 붙임.
-         v3.0: 세 앱 공용 버전이라 저장소 맨 위 Directory.Build.props 에서 올림. 원래 값: <Version>2.10.1</Version> -->
+         v3.9: 앱마다 따로라 저장소 맨 위 versions.props 표에서 올림 (v3.0~3.8.1 은 모든 앱 공용 번호, 그 전 원래 값: <Version>2.10.1</Version>) -->
+    <Version>$(KshNoteVersion)</Version>
     <!-- 앱 이름 (v2.8.1, 그 전 StickyTodo). 작업 관리자/알림에 보이는 이름(파일 설명)과 제품 이름.
          실행 파일 이름(AssemblyName)은 StickyTodo 그대로: 작업표시줄 고정, 자동 실행, 저장 폴더가 그대로 이어지게 -->
     <!-- v2.10.1: Hinamizawa Note (v2.8.1~2.10.0: Mion's Note). v3.0: KSH Note -->

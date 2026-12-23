@@ -31,10 +31,17 @@ public static class SelfTest
 
             var apps = MacApps.Supported.Select(p => (Prefix: p.AssetPrefix, Bundle: MacApps.Of(p).Bundle, Exe: p.ProcessName, Product: (Product?)p))
                 .Append(("KSHClient", MacApps.ClientBundle, "KSHClient", null)).ToList();
+            int tested = 0;
             foreach (var (prefix, bundle, exe, product) in apps)
             {
-                var dmg = Directory.GetFiles(dmgFolder, $"{prefix}-*-mac-{MacApps.Arch}.dmg").OrderBy(f => f).LastOrDefault()
-                          ?? throw new FileNotFoundException($"{prefix} 의 {MacApps.Arch} dmg 가 없음 ({dmgFolder})");
+                // v3.9: 앱마다 따로 릴리스라 이번에 만든 dmg 만 있음 -> 없는 앱은 건너뜀 (원래: 하나라도 없으면 실패)
+                var dmg = Directory.GetFiles(dmgFolder, $"{prefix}-*-mac-{MacApps.Arch}.dmg").OrderBy(f => f).LastOrDefault();
+                if (dmg == null)
+                {
+                    Log($"[{prefix}] 이번엔 dmg 없음 -> 건너뜀");
+                    continue;
+                }
+                tested++;
                 var name = Path.GetFileName(dmg);
                 var version = name[(prefix.Length + 1)..name.IndexOf("-mac-", StringComparison.Ordinal)];
                 Log($"[{prefix}] {name}");
@@ -70,6 +77,7 @@ public static class SelfTest
                     Log("  제거 확인");
                 }
             }
+            Check(tested > 0, $"{MacApps.Arch} dmg 가 하나도 없음 ({dmgFolder})");
             Check(!Directory.GetDirectories("/Volumes").Any(v => v.Contains("KSH-mount")), "dmg 가 열린 채 남음");
             File.WriteAllText(Path.Combine(outFolder, "selftest.txt"), log.ToString());
             File.WriteAllText(Path.Combine(outFolder, "ok.txt"), "ok\n");

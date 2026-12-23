@@ -14,6 +14,7 @@
     <AssemblyName>HinamizawaGit</AssemblyName>
     <Product>KSH Source</Product>
     <AssemblyTitle>KSH Source</AssemblyTitle>
+    <Version>$(KshSourceVersion)</Version>   <!-- 저장소 맨 위 versions.props 표에서 올림 -->
     <ApplicationIcon>..\Shared\Themes\hanyu\icon.ico</ApplicationIcon>
     <DefineConstants>$(DefineConstants);KSH_AVALONIA</DefineConstants>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>

@@ -108,6 +108,17 @@ public static class Snapshot
     ]
     """;
 
+    // v3.9 앱마다 따로 릴리스 (태그 note-v3.10.0) + 다섯 앱을 한 릴리스로 낸 마지막 v3.9.0. 옛 git-v 태그는 계속 건너뜀
+    private const string PerAppJson = """
+    [
+      { "tag_name": "usage-v3.9.2", "draft": false, "prerelease": false, "html_url": "https://github.com/usage-v3.9.2", "assets": [ { "name": "KSHUsage-3.9.2-mac-arm64.dmg", "browser_download_url": "x", "size": 1 } ] },
+      { "tag_name": "git-v9.9.9", "draft": false, "prerelease": false, "html_url": "https://github.com/git-v9.9.9", "assets": [ { "name": "KSHSource-9.9.9-mac-arm64.dmg", "browser_download_url": "x", "size": 1 } ] },
+      { "tag_name": "usage-v3.9.1", "draft": false, "prerelease": false, "html_url": "https://github.com/usage-v3.9.1", "assets": [ { "name": "KSHUsage-3.9.1-mac-arm64.dmg", "browser_download_url": "x", "size": 1 } ] },
+      { "tag_name": "note-v3.10.0", "draft": false, "prerelease": false, "html_url": "https://github.com/note-v3.10.0", "assets": [ { "name": "KSHNote-3.10.0-mac-arm64.dmg", "browser_download_url": "x", "size": 1 } ] },
+      { "tag_name": "v3.9.0", "draft": false, "prerelease": false, "html_url": "https://github.com/v3.9.0", "assets": [ { "name": "KSHNote-3.9.0-mac-arm64.dmg", "browser_download_url": "x", "size": 1 }, { "name": "KSHSource-3.9.0-mac-arm64.dmg", "browser_download_url": "x", "size": 1 }, { "name": "KSHUsage-3.9.0-mac-arm64.dmg", "browser_download_url": "x", "size": 1 }, { "name": "KSHClient-3.9.0-mac-arm64.dmg", "browser_download_url": "x", "size": 1 } ] }
+    ]
+    """;
+
     // 화면용 가짜 릴리스: 이번 버전(AppInfo.Version)에 Windows 설치 파일 + Mac dmg (두 칩)
     private static IReadOnlyList<Release> Releases(bool includeClientUpdate)
     {
@@ -226,7 +237,34 @@ public static class Snapshot
             var menu = ProductCard.MenuItemsFor(note.State).Select(m => m.Header).ToList();
             Check(menu.Contains(Platform.IsMac ? "Finder 에서 보기" : "설치 폴더 열기") && menu.Contains("제거…"), "더 보기 메뉴가 다름: " + string.Join(",", menu));
             Check(mahjong.StatusTextForTest == "Windows 에서만 지원" && !mahjong.ButtonsShownForTest, $"다른 앱을 깐 뒤 Mahjong 카드가 바뀜: {mahjong.StatusTextForTest}");
+            Check(w.FeedTextForTest.StartsWith("업데이트 1개 · "), "업데이트 하나인데 아래 줄이 다름: " + w.FeedTextForTest);
+            var sourceMenu = ProductCard.MenuItemsFor(source.State).Select(m => m.Header).ToList();
+            Check(sourceMenu.Contains("바뀐 점 보기") && !menu.Contains("바뀐 점 보기"), "바뀐 점 보기는 업데이트가 있는 앱에만 있어야 함: " + string.Join(",", sourceMenu));
             Save(w, "04-installed.png");
+
+            // ---------- v3.9 앱마다 따로 릴리스: 새 버전이 나온 Note 카드만 [업데이트], 나머지는 [열기] 그대로 ----------
+            var now = ReleaseFeed.ParseVersion(AppInfo.Version);
+            var noteNext = new Version(now.Major, now.Minor, now.Build + 1);
+            FakeInstalled["source"] = Fake(Products.Source, current);
+            w.SetReleasesForTest(Releases(false).Prepend(new Release(noteNext, "note-v" + Text(noteNext), ReleaseFeed.ReleasesPage, new[]
+            {
+                new ReleaseAsset(ReleaseFeed.MacAssetName("KSHNote", Text(noteNext), "arm64"), "https://example/note2", 56_500_000, null),
+            })).ToList(), ProductCard.FeedState.Ready);
+            w.RefreshLocal();
+            await Settle();
+            Check(note.PrimaryTextForTest == "업데이트" && note.StatusTextForTest.Contains($"새 버전 {Text(noteNext)} · 지금 {current}")
+                  && new[] { source, usage }.All(c => c.PrimaryTextForTest == "열기" && c.StatusTextForTest.StartsWith($"최신 · {current}")),
+                "Note 만 새 버전인데 카드가 다름: " + string.Join(" / ", w.CardsForTest.Select(c => c.PrimaryTextForTest + " " + c.StatusTextForTest)));
+            Save(w, "04b-only-note.png");
+            InstallRuns.Clear();
+            await w.InstallAsync(note, null, null, false);
+            await Settle();
+            Check(InstallRuns.Count == 1 && InstallRuns[0].Dmg.EndsWith($"KSHNote-{Text(noteNext)}-mac-arm64.dmg") && w.FeedTextForTest.StartsWith("모두 최신 · "),
+                $"Note 하나만 업데이트되지 않음 ({InstallRuns.Count}, {w.FeedTextForTest})");
+            FakeInstalled["note"] = Fake(Products.Note, current);
+            FakeInstalled["source"] = Fake(Products.Source, "3.4.0");
+            w.SetReleasesForTest(Releases(false), ProductCard.FeedState.Ready);
+            w.RefreshLocal();
             FakeInstalled.Remove("usage");
 
             // ---------- 앱 테마 시트: Note 를 모모카로 ----------
@@ -400,6 +438,12 @@ public static class Snapshot
         Check(ReleaseFeed.LatestMac(releases, "KSHSource", "x64")?.Asset.Name == "KSHSource-3.5.1-mac-x64.dmg", "Intel Mac 은 x64 dmg 를 골라야 함");
         Check(ReleaseFeed.LatestMac(releases, "KSHUsage", "arm64") == null, "Windows 설치 파일만 있는 릴리스를 Mac 에서 받으려 함");
         Check(ReleaseFeed.LatestMac(releases, "KSHClient", "arm64")?.Release.VersionText == "3.5.0", "Client 는 3.5.0 이어야 함");
+        // v3.9: 앱마다 태그가 따로. 번호는 숫자로 비교 (3.10.0 > 3.9.2), 따로 낸 적 없는 앱은 다 같이 낸 v3.9.0
+        using var perApp = JsonDocument.Parse(PerAppJson);
+        var separate = ReleaseFeed.Parse(perApp.RootElement);
+        string Of(string prefix) => ReleaseFeed.LatestMac(separate, prefix, "arm64")?.Release.Tag ?? "없음";
+        Check(Of("KSHUsage") == "usage-v3.9.2" && Of("KSHNote") == "note-v3.10.0" && Of("KSHSource") == "v3.9.0" && Of("KSHClient") == "v3.9.0",
+            $"앱별 릴리스를 잘못 고름: {Of("KSHNote")}, {Of("KSHSource")}, {Of("KSHUsage")}, {Of("KSHClient")}");
         Check(ReleaseFeed.ParseVersion("2.10.1") < ReleaseFeed.ParseVersion("3.0.0") && ReleaseFeed.ParseVersion("0.7.1+abc") == new Version(0, 7, 1), "버전 비교가 틀림");
 
         // 앱마다 .app 이름·신호 이름이 다르고, 신호 이름은 각 앱이 듣는 이름과 같음

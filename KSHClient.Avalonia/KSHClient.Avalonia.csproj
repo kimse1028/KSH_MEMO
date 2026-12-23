@@ -13,6 +13,7 @@
     <AssemblyName>KSHClient</AssemblyName>
     <Product>KSH Client</Product>
     <AssemblyTitle>KSH Client</AssemblyTitle>
+    <Version>$(KshClientVersion)</Version>   <!-- 저장소 맨 위 versions.props 표에서 올림 -->
     <ApplicationIcon>..\Shared\Themes\nina\icon.ico</ApplicationIcon>
     <DefineConstants>$(DefineConstants);KSH_AVALONIA</DefineConstants>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>

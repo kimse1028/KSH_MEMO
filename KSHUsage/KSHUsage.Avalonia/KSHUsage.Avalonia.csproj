@@ -14,6 +14,7 @@
     <AssemblyName>KSHUsage</AssemblyName>
     <Product>KSH Usage</Product>
     <AssemblyTitle>KSH Usage</AssemblyTitle>
+    <Version>$(KshUsageVersion)</Version>   <!-- 저장소 맨 위 versions.props 표에서 올림 -->
     <ApplicationIcon>..\..\Shared\Themes\rena\icon.ico</ApplicationIcon>
     <DefineConstants>$(DefineConstants);KSH_AVALONIA</DefineConstants>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>

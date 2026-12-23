@@ -310,6 +310,7 @@ public sealed class ProductCard : Panel
     {
         if (s.Installed != null)
         {
+            if (s.HasUpdate) yield return ("바뀐 점 보기", "page");   // v3.9: 필요한 업데이트인지 먼저 보게 (그 앱 릴리스 페이지)
             if (s.HasUpdate) yield return ("열기", "open");
             yield return (Platform.IsMac ? "Finder 에서 보기" : "설치 폴더 열기", "folder");
             if (s.Latest != null) yield return ("다시 설치", "reinstall");

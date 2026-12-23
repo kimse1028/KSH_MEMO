@@ -22,6 +22,8 @@
   <ItemGroup>
     <!-- 네 앱 공용 캐릭터 말투 대사표도 여기서 점검 (WPF 없이 도는 코드라 컨테이너·CI 리눅스에서도 됨) -->
     <Compile Include="..\..\Shared\Voice\*.cs" Link="Shared\Voice\%(Filename)%(Extension)" />
+    <!-- v3.9: 앱별 릴리스에서 새 버전 찾기도 공용이라 같이 검사 (UpdateTests.cs) -->
+    <Compile Include="..\..\Shared\KshUpdate.cs" Link="Shared\KshUpdate.cs" />
   </ItemGroup>
 
 </Project>
