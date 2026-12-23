@@ -13,7 +13,8 @@
     <!-- v3.4.0: KSH Note Mac 판 (KSHNote/, Avalonia) + 릴리스에 .dmg (원래 값 3.3.1) -->
     <!-- v3.5.0: KSH Source · Usage · Client Mac 판 (KSHSource/, KSHUsage/KSHUsage.Avalonia/, KSHClient.Avalonia/) + 릴리스에 .dmg 셋 더 (원래 값 3.4.0) -->
     <!-- v3.6.0: KSH Mahjong 추가 (작혼 실력 훈련, KSHMahjong/), KSH Client 카드 네 장 (원래 값 3.5.0) -->
-    <Version>3.6.0</Version>
+    <!-- v3.7.0: KSH Mahjong 컴퓨터 셋과 두는 대국 + 실시간 훈수 (원래 값 3.6.0) -->
+    <Version>3.7.0</Version>
     <Company>kimse1028</Company>
   </PropertyGroup>
 </Project>

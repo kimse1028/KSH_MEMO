@@ -1,21 +1,27 @@
 namespace KshMahjong.Core;
 
 // 버림패 하나
-public sealed record RiverTile(int Tile, bool Riichi = false, bool Drawn = false);   // Drawn = 쯔모기리 (뽑자마자 버림)
+//  Drawn = 쯔모기리 (뽑자마자 버림), Called = 누가 울어서 가져간 패 (버림패 줄에선 빠지지만 후리텐·현물로는 남음)
+//  Order = 판 전체에서 몇 번째로 버린 패인지 (1부터. 0 = 모름: 훈련 문제처럼 아무도 안 우는 판)
+public sealed record RiverTile(int Tile, bool Riichi = false, bool Drawn = false, bool Called = false, int Order = 0);
 
-// 내 자리에서 보이는 판 (문제 하나의 바탕)
+// 내 자리에서 보이는 판 (문제 하나의 바탕, 대국 훈수의 바탕)
 //  자리 0 = 나, 1 = 하가(오른쪽), 2 = 대면, 3 = 상가(왼쪽)
-public sealed class HandView
+public class HandView
 {
-    public required IReadOnlyList<int> Hand { get; init; }              // 14장 (마지막이 방금 뽑은 패)
+    private static readonly IReadOnlyList<Meld>[] NoMelds = { Array.Empty<Meld>(), Array.Empty<Meld>(), Array.Empty<Meld>(), Array.Empty<Meld>() };
+
+    public required IReadOnlyList<int> Hand { get; init; }              // 14장 (마지막이 방금 뽑은 패). 몸통을 내놓았으면 그만큼 적음
     public required IReadOnlyList<IReadOnlyList<RiverTile>> Rivers { get; init; }
     public required IReadOnlyList<int> DoraIndicators { get; init; }     // 도라 표시패 (id)
+    public IReadOnlyList<IReadOnlyList<Meld>> Melds { get; init; } = NoMelds;
     public int RoundWind { get; init; } = Tiles.East;
     public int SeatWind { get; init; } = Tiles.South;
     public int Turn { get; init; } = 1;                                  // 몇 순째 (내 차례 번호)
 
-    // 보이는 패 전부 (버림패 + 도라 표시패). 내 손은 뺌
-    public IEnumerable<int> Visible => Rivers.SelectMany(r => r).Select(t => t.Tile).Concat(DoraIndicators);
+    // 보이는 패 전부 (버림패 + 내놓은 몸통 + 도라 표시패). 내 손은 뺌
+    public IEnumerable<int> Visible => Rivers.SelectMany(r => r).Where(t => !t.Called).Select(t => t.Tile)
+        .Concat(Melds.SelectMany(m => m).SelectMany(m => m.Tiles)).Concat(DoraIndicators);
 
     public int[] UnseenKinds()
     {

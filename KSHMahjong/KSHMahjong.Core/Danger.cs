@@ -95,12 +95,13 @@ public sealed class DangerMap
         foreach (var t in view.Rivers[seat]) safe.Add(Tiles.Kind(t.Tile));
         int r = view.RiichiIndex(seat);
         if (r < 0) return safe;
-        int order = view.WindOf(seat);
+        int order = view.WindOf(seat), when = view.Rivers[seat][r].Order;
         for (int q = 0; q < 4; q++)
         {
             if (q == seat) continue;
             for (int i = 0; i < view.Rivers[q].Count; i++)
-                if (i > r || i == r && view.WindOf(q) > order) safe.Add(Tiles.Kind(view.Rivers[q][i].Tile));
+                if (when > 0) { if (view.Rivers[q][i].Order > when) safe.Add(Tiles.Kind(view.Rivers[q][i].Tile)); }   // 대국: 울기가 끼면 순 번호가 안 맞아서 버린 차례로 봄
+                else if (i > r || i == r && view.WindOf(q) > order) safe.Add(Tiles.Kind(view.Rivers[q][i].Tile));
         }
         return safe;
     }

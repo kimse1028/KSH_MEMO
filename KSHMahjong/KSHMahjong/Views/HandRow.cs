@@ -34,13 +34,17 @@ public sealed class HandRow : StackPanel
         Spacing = 3;
     }
 
-    public void Set(HandView v)
+    public void Set(HandView v) => Set(v, drawn: true, open: true);
+
+    // drawn: 마지막 패가 방금 뽑은 패인지, open: 지금 버릴 차례인지 (대국에선 남의 차례에도 손패가 보임)
+    public void Set(HandView v, bool drawn, bool open)
     {
         Children.Clear();
         _cells.Clear();
         _cursor = -1;
-        _open = true;
-        var hand = v.Hand.Take(13).OrderBy(Tiles.SortKey).Append(v.Hand[13]).ToList();
+        _open = open;
+        _allowed = null;
+        var hand = drawn ? v.Hand.SkipLast(1).OrderBy(Tiles.SortKey).Append(v.Hand[^1]).ToList() : v.Hand.OrderBy(Tiles.SortKey).ToList();
         for (int i = 0; i < hand.Count; i++)
         {
             int tile = hand[i];
@@ -48,15 +52,15 @@ public sealed class HandRow : StackPanel
             ToolTip.SetTip(view, null);
             var note = new TextBlock { FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Opacity = 0 };
             var dot = new Border { Height = 3, Width = 26, CornerRadius = new CornerRadius(1.5), VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 18), Opacity = 0 };
-            var cell = new Cell { Tile = tile, View = view, Note = note, Dot = dot, Width = TileWidth, Height = view.Height + Lift + 26, Background = Brushes.Transparent, Cursor = KshUi.Hand };
+            var cell = new Cell { Tile = tile, View = view, Note = note, Dot = dot, Width = TileWidth, Height = view.Height + Lift + 26, Background = Brushes.Transparent, Cursor = open ? KshUi.Hand : Cursor.Default };
             view.Margin = new Thickness(0, Lift, 0, 0);
             view.RenderTransform = cell.Up;
             cell.Children.Add(view);
             cell.Children.Add(dot);
             cell.Children.Add(note);
-            if (i == 13) cell.Margin = new Thickness(16, 0, 0, 0);
+            if (drawn && i == hand.Count - 1) cell.Margin = new Thickness(16, 0, 0, 0);
             int at = i;
-            cell.PointerEntered += (_, _) => { if (_open) Point(at); };
+            cell.PointerEntered += (_, _) => { if (_open && Can(at)) Point(at); };
             cell.PointerExited += (_, _) => { if (_open && _cursor == at) Point(-1); };
             cell.PointerPressed += (_, e) =>
             {
@@ -66,6 +70,36 @@ public sealed class HandRow : StackPanel
             };
             _cells.Add(cell);
             Children.Add(cell);
+        }
+    }
+
+    // 버릴 수 있는 패만 (쿠이카에, 리치 선언패 고르기). null = 전부
+    private Func<int, bool>? _allowed;
+
+    public void Allow(Func<int, bool>? allowed)
+    {
+        _allowed = allowed;
+        for (int i = 0; i < _cells.Count; i++)
+        {
+            _cells[i].View.Opacity = Can(i) ? 1 : 0.4;
+            _cells[i].Cursor = _open && Can(i) ? KshUi.Hand : Cursor.Default;
+        }
+        Point(-1);
+    }
+
+    private bool Can(int index) => _allowed == null || _allowed(_cells[index].Tile);
+
+    // 패 밑에 글자와 줄 (대국 훈수). 자리는 안 움직임
+    public void Note(Func<int, (string Text, string Brush, string? Line)> note)
+    {
+        foreach (var c in _cells)
+        {
+            var (text, brush, line) = note(c.Tile);
+            c.Note.Text = text;
+            c.Note.Opacity = 1;
+            c.Note.Res(TextBlock.ForegroundProperty, brush);
+            c.Dot.Opacity = line == null ? 0 : 1;
+            if (line != null) c.Dot.Res(Border.BackgroundProperty, line);
         }
     }
 
@@ -84,7 +118,7 @@ public sealed class HandRow : StackPanel
 
     private void Discard(int index)
     {
-        if (!_open) return;
+        if (!_open || !Can(index)) return;
         _open = false;
         Discarded?.Invoke(_cells[index].Tile);
     }
@@ -94,8 +128,14 @@ public sealed class HandRow : StackPanel
         if (!_open || _cells.Count == 0) return false;
         switch (key)
         {
-            case Key.Left: Point(_cursor <= 0 ? _cells.Count - 1 : _cursor - 1); return true;
-            case Key.Right: Point((_cursor + 1) % _cells.Count); return true;
+            case Key.Left or Key.Right:
+                int at = _cursor;
+                for (int n = 0; n < _cells.Count; n++)
+                {
+                    at = key == Key.Left ? at <= 0 ? _cells.Count - 1 : at - 1 : (at + 1) % _cells.Count;
+                    if (Can(at)) { Point(at); break; }
+                }
+                return true;
             case Key.Enter or Key.Space:
                 if (_cursor >= 0) Discard(_cursor);
                 return true;

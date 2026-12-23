@@ -68,7 +68,7 @@ public static class Products
     // v3.6: KSH Mahjong (작혼 실력 훈련). 닫기(X)가 진짜 종료라 종료 신호 없이 창 닫기로 끔
     public static readonly Product Mahjong = new(
         "mahjong", "KSH Mahjong", "작혼 실력 훈련",
-        "패 효율 · 수비 · 밀기와 접기 · 복습",
+        "패 효율 · 수비 · 밀기와 접기 · 대국",   // v3.7 (원래 끝: 복습)
         "7E0B7C52-93A4-4C0D-8F2B-5D61C9E4A38F", "KSHMahjong", "KSHMahjong.exe",
         "satoko", ThemeRequest.Mahjong, Path.Combine(LocalAppData, "KSHMahjong", "settings.json"),
         "설정과 훈련 기록은 지우지 않음. 다시 설치하면 그대로 이어짐",

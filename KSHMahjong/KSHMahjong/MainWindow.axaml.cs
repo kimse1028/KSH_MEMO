@@ -8,15 +8,16 @@ using KshMahjong.Views;
 
 namespace KshMahjong;
 
-// 창 하나 + 화면 넷 (처음, 훈련, 결과, 설정). 화면 바꾸기와 단축키만 여기서 함
+// 창 하나 + 화면 다섯 (처음, 훈련, 결과, 설정, 대국). 화면 바꾸기와 단축키만 여기서 함
 public partial class MainWindow : Window
 {
-    public enum Screen { Home, Play, Result, Settings }
+    public enum Screen { Home, Play, Result, Settings, Match }
 
     private readonly HomeView _home;
     private readonly PlayView _play;
     private readonly ResultView _result;
     private readonly SettingsView _settings;
+    private readonly MatchView _match;
     private Screen _before = Screen.Home;       // 설정에서 돌아갈 화면
     private Session? _finished;
     private DateTime _lastUpdateCheck = DateTime.MinValue;
@@ -42,6 +43,7 @@ public partial class MainWindow : Window
         Stage.Children.Add(_play = new PlayView(this));
         Stage.Children.Add(_result = new ResultView(this));
         Stage.Children.Add(_settings = new SettingsView(this));
+        Stage.Children.Add(_match = new MatchView(this));
         Go(Screen.Home, animate: false);
 
         UpdatePill.PointerPressed += (_, e) =>
@@ -53,7 +55,7 @@ public partial class MainWindow : Window
         Deactivated += (_, _) => _held = Key.None;
         AddHandler(KeyUpEvent, (_, e) => { if (e.Key == _held) _held = Key.None; }, RoutingStrategies.Tunnel);
         KshVoice.Changed += RenderCurrent;
-        Closed += (_, _) => _play.Stop();
+        Closed += (_, _) => { _play.Stop(); _match.Stop(); };
         Activated += (_, _) =>
         {
             if (App.SnapshotDir != null) return;
@@ -90,7 +92,7 @@ public partial class MainWindow : Window
     private void Go(Screen screen, bool animate = true)
     {
         Showing = screen;
-        Control[] all = { _home, _play, _result, _settings };
+        Control[] all = { _home, _play, _result, _settings, _match };
         for (int i = 0; i < all.Length; i++) all[i].IsVisible = i == (int)screen;
         SettingsButton.IsVisible = screen is Screen.Home or Screen.Result;     // 푸는 동안은 판만
         RenderCurrent();
@@ -104,6 +106,7 @@ public partial class MainWindow : Window
         if (Showing == Screen.Home) _home.Render();
         else if (Showing == Screen.Settings) _settings.Render();
         else if (Showing == Screen.Result && _finished != null) _result.Show(_finished);
+        else if (Showing == Screen.Match) _match.Render();
     }
 
     public void ShowHome() => Go(Screen.Home);
@@ -147,9 +150,37 @@ public partial class MainWindow : Window
         else ShowHome();
     }
 
+    // ----- 컴퓨터와 대국 -----
+    public void StartMatch()
+    {
+        // 상대 셋: 지금 테마가 아닌 캐릭터 중에서
+        int seed = MatchSeed?.Invoke() ?? Random.Shared.Next();
+        var rivals = ThemePalette.All.Where(t => t.Key != ThemeManager.Current.Key).Select(t => t.Key).ToArray();
+        new Random(seed).Shuffle(rivals);
+        Go(Screen.Match);
+        _match.Start(Game.Start(seed, Settings.Current.South, rivals.Take(3)));
+    }
+
+    public void ResumeMatch()
+    {
+        if (Game.Load() is not { } game) { StartMatch(); return; }
+        Go(Screen.Match);
+        _match.Start(game);
+    }
+
+    // 두던 자리는 고를 때마다 저장돼 있음
+    public void LeaveMatch()
+    {
+        _match.Stop();
+        ShowHome();
+    }
+
+    public static Func<int>? MatchSeed { get; set; }         // 점검 모드: 늘 같은 판
+
     public void OpenSettings()
     {
         if (Showing == Screen.Settings) return;
+        if (Showing == Screen.Match) LeaveMatch();
         // 문제를 푸는 중이면 그 묶음은 여기서 끝냄 (시간이 뒤에서 흐르지 않게)
         if (Showing == Screen.Play) LeavePlay();
         _before = Showing;
@@ -181,6 +212,7 @@ public partial class MainWindow : Window
         {
             e.Handled = true;
             if (Showing == Screen.Play) LeavePlay();
+            else if (Showing == Screen.Match) LeaveMatch();
             else if (Showing == Screen.Settings) CloseSettings();
             else if (Showing == Screen.Result) ShowHome();
             return;
@@ -189,6 +221,7 @@ public partial class MainWindow : Window
         {
             Screen.Play => _play.OnKey(e.Key),
             Screen.Result => _result.OnKey(e.Key),
+            Screen.Match => _match.OnKey(e.Key),
             Screen.Home when e.Key == Key.Enter => Start(),
             _ => false,
         };
@@ -244,5 +277,6 @@ public partial class MainWindow : Window
     public HomeView HomeForTest => _home;
     public PlayView PlayForTest => _play;
     public SettingsView SettingsForTest => _settings;
+    public MatchView MatchForTest => _match;
     public Session? FinishedForTest => _finished;
 }

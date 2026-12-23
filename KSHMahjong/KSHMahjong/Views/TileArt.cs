@@ -45,6 +45,21 @@ public static class TileArt
         else dc.DrawImage(Glyph(id), inner);
         if (shaded) dc.DrawRectangle(Shade, null, new RoundedRect(at, r));
     }
+
+    // 엎어 놓은 패 (안깡 양 끝)
+    public static void DrawBack(DrawingContext dc, Rect at)
+    {
+        double r = at.Width * 0.13, depth = Math.Max(1.6, at.Height * 0.052);
+        dc.DrawRectangle(Services.ThemeManager.IsDark ? DarkFace : LightFace, null, new RoundedRect(at, r));
+        dc.DrawRectangle(KshUi.Brush("AccentLineBrush"), Edge, new RoundedRect(at.WithHeight(at.Height - depth), r));
+    }
+
+    // 눕힌 패: 왼쪽으로 90도. at = 눕힌 뒤 자리 (너비가 더 김)
+    public static void DrawTurned(DrawingContext dc, Rect at, int id, bool dora = false, bool shaded = false)
+    {
+        using (dc.PushTransform(Matrix.CreateRotation(-Math.PI / 2) * Matrix.CreateTranslation(at.X, at.Bottom)))
+            Draw(dc, new Rect(0, 0, at.Height, at.Width), id, dora, shaded);
+    }
 }
 
 // 패 한 장 (설명, 정답 비교, 카드 그림)
@@ -76,6 +91,7 @@ public sealed class RiverView : Control
     private IReadOnlyList<RiverTile> _tiles = Array.Empty<RiverTile>();
     private HashSet<int> _marked = new();
     private Func<int, bool> _dora = _ => false;
+    private bool _last;                       // 마지막 패가 지금 막 버린 패인지 (대국)
 
     public RiverView(double tileWidth)
     {
@@ -88,9 +104,19 @@ public sealed class RiverView : Control
         DetachedFromVisualTree += (_, _) => Services.ThemeManager.Changed -= InvalidateVisual;
     }
 
-    public void Set(IReadOnlyList<RiverTile> tiles, Func<int, bool> dora)
+    // 누가 울어 간 패는 뺌. 그게 리치 선언패였으면 그다음 패를 눕힘 (진짜 마작 규칙)
+    public void Set(IReadOnlyList<RiverTile> tiles, Func<int, bool> dora, bool last = false)
     {
-        _tiles = tiles;
+        var shown = new List<RiverTile>(tiles.Count);
+        bool turn = false;
+        foreach (var t in tiles)
+        {
+            if (t.Called) { turn |= t.Riichi; continue; }
+            shown.Add(turn ? t with { Riichi = true } : t);
+            turn = false;
+        }
+        _tiles = shown;
+        _last = last && tiles.Count > 0 && !tiles[^1].Called;
         _dora = dora;
         _marked = new();
         InvalidateVisual();
@@ -117,15 +143,14 @@ public sealed class RiverView : Control
             {
                 // 눕힌 패: 왼쪽으로 90도 돌려서 줄 바닥에 맞춤
                 at = new Rect(x, top + _h - _w, _h, _w);
-                using (dc.PushTransform(Matrix.CreateRotation(-Math.PI / 2) * Matrix.CreateTranslation(at.X, at.Bottom)))
-                    TileArt.Draw(dc, new Rect(0, 0, _w, _h), t.Tile, _dora(t.Tile), t.Drawn);
+                TileArt.DrawTurned(dc, at, t.Tile, _dora(t.Tile), t.Drawn);
             }
             else
             {
                 at = new Rect(x, top, _w, _h);
                 TileArt.Draw(dc, at, t.Tile, _dora(t.Tile), t.Drawn);
             }
-            if (_marked.Contains(Tiles.Kind(t.Tile)))
+            if (_marked.Contains(Tiles.Kind(t.Tile)) || _last && i == _tiles.Count - 1)
                 dc.DrawRectangle(null, new Pen(KshUi.Brush("AccentBrush"), 2.4), new RoundedRect(at.Inflate(-0.4), _w * 0.13));
             x += at.Width + Gap;
         }

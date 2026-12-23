@@ -8,14 +8,15 @@ using KshMahjong.Services;
 
 namespace KshMahjong.Views;
 
-// 설정: 왼쪽 훈련(제한 시간)·보기(다크, 말투), 오른쪽 캐릭터 10명
+// 설정: 왼쪽 훈련(제한 시간)·대국(길이, 훈수 보는 때)·보기(다크, 말투), 오른쪽 캐릭터 10명
 public sealed class SettingsView : Grid
 {
     private readonly MainWindow _window;
     private readonly Dictionary<string, Ellipse> _rings = new();
     private readonly Dictionary<int, RadioButton> _seconds = new();
+    private readonly Dictionary<bool, RadioButton> _south = new(), _after = new();
     private readonly ToggleButton _dark, _voice;
-    private readonly TextBlock _timeNote = Note(), _darkNote = Note(), _voiceNote = Note(), _dataNote = Note();
+    private readonly TextBlock _timeNote = Note(), _lengthNote = Note(), _coachNote = Note(), _darkNote = Note(), _voiceNote = Note(), _dataNote = Note();
     private bool _rendering;
 
     private static TextBlock Note() => Ui.Text("", 12, "MutedBrush", margin: new Thickness(0, 3, 0, 0)).Wrap();
@@ -36,22 +37,11 @@ public sealed class SettingsView : Grid
         var left = new StackPanel();
 
         left.Children.Add(Header("훈련"));
-        var segments = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (int s in Settings.SecondChoices)
-        {
-            var radio = new RadioButton { Content = s == 0 ? "없음" : $"{s}초", GroupName = "seconds" }.Themed("Segment");
-            radio.IsCheckedChanged += (_, _) =>
-            {
-                if (_rendering || radio.IsChecked != true) return;
-                Settings.Current.Seconds = s;
-                Settings.Save();
-            };
-            _seconds[s] = radio;
-            segments.Children.Add(radio);
-        }
-        var box = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = segments };
-        box.Res(Border.BackgroundProperty, "HoverBrush");
-        left.Children.Add(Line("한 문제 제한 시간", _timeNote, box));
+        left.Children.Add(Line("한 문제 제한 시간", _timeNote, Segments("seconds", _seconds, Settings.SecondChoices, v => v == 0 ? "없음" : $"{v}초", v => Settings.Current.Seconds = v)));
+
+        left.Children.Add(Header("대국", top: 20));
+        left.Children.Add(Line("길이", _lengthNote, Segments("length", _south, new[] { false, true }, v => v ? "반장전" : "동풍전", v => Settings.Current.South = v)));
+        left.Children.Add(Line("훈수", _coachNote, Segments("coachWhen", _after, new[] { false, true }, v => v ? "고른 뒤 보기" : "바로 보기", v => Settings.Current.CoachAfter = v)));
 
         left.Children.Add(Header("보기", top: 20));
         _dark = Switch(v => _window.SetTheme(ThemeManager.Current.Key, v));
@@ -85,9 +75,13 @@ public sealed class SettingsView : Grid
         var s = Settings.Current;
         foreach (var (key, ring) in _rings) ring.Res(Shape.StrokeProperty, key == ThemeManager.Current.Key ? "AccentBrush" : "TransparentBrush");
         foreach (var (value, radio) in _seconds) radio.IsChecked = value == s.Seconds;
+        foreach (var (value, radio) in _south) radio.IsChecked = value == s.South;
+        foreach (var (value, radio) in _after) radio.IsChecked = value == s.CoachAfter;
         _dark.IsChecked = ThemeManager.IsDark;
         _voice.IsChecked = s.Voice;
         _timeNote.Text = KshVoice.Say("mahjong.set.time");
+        _lengthNote.Text = KshVoice.Say("mahjong.set.length");
+        _coachNote.Text = KshVoice.Say("mahjong.set.coach");
         _darkNote.Text = KshVoice.Say("mahjong.set.dark");
         _voiceNote.Text = s.Voice ? $"“{KshVoice.Sample(ThemeManager.Current.Key)}”" : "정답, 결과, 안내 글을 캐릭터 말투로";
         _dataNote.Text = Platform.MacWords(KshVoice.Say("mahjong.set.data"));
@@ -119,6 +113,27 @@ public sealed class SettingsView : Grid
         grid.Children.Add(text);
         grid.Children.Add(control.At(0, 1));
         return grid;
+    }
+
+    // 여러 개 중 하나 (고르면 바로 저장)
+    private Control Segments<T>(string group, Dictionary<T, RadioButton> radios, IEnumerable<T> choices, Func<T, string> name, Action<T> set) where T : notnull
+    {
+        var segments = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var choice in choices)
+        {
+            var radio = new RadioButton { Content = name(choice), GroupName = group }.Themed("Segment");
+            radio.IsCheckedChanged += (_, _) =>
+            {
+                if (_rendering || radio.IsChecked != true) return;
+                set(choice);
+                Settings.Save();
+            };
+            radios[choice] = radio;
+            segments.Children.Add(radio);
+        }
+        var box = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = segments };
+        box.Res(Border.BackgroundProperty, "HoverBrush");
+        return box;
     }
 
     private ToggleButton Switch(Action<bool> changed)

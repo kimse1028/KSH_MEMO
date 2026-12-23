@@ -152,6 +152,8 @@ public class VoiceTests
         ("source.set.", 130), ("source.set.noPlink", 60), ("source.set.gitMissing", 60),
         //  v3.6 KSH Mahjong (캡처에서 잼): 인사 15pt ~640px, 정답 한마디 20pt ~420px 한 줄, 결과 16pt 400px (두 줄까지), 설정 설명 12pt
         ("mahjong.hello", 40), ("mahjong.", 20), ("mahjong.preparing", 30), ("mahjong.done.", 32), ("mahjong.level", 36), ("mahjong.set.", 40), ("mahjong.set.time", 24),
+        //  v3.7 대국: 끝 화면 16pt 400px (두 줄까지), 설정 설명 12pt 한 줄 (오른쪽 단추)
+        ("mahjong.match.", 32), ("mahjong.set.length", 26), ("mahjong.set.coach", 26),
     };
 
     [Fact]

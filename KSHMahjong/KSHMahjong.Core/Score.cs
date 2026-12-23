@@ -5,33 +5,38 @@ public sealed record YakuItem(string Name, int Han);
 // 화료 점수. Total = 받는 점수 합 (본장·리치봉 빼고)
 public sealed record WinResult(int Han, int Fu, int Total, bool Yakuman, IReadOnlyList<YakuItem> Yaku)
 {
-    public string Limit => Yakuman ? "역만" : Han >= 13 ? "헤아림 역만" : Han >= 11 ? "삼배만" : Han >= 8 ? "배만" : Han >= 6 ? "하네만"
+    public string Limit => Yakuman ? Han > 13 ? $"{Han / 13}배 역만" : "역만" : Han >= 13 ? "헤아림 역만" : Han >= 11 ? "삼배만" : Han >= 8 ? "배만" : Han >= 6 ? "하네만"
         : Han == 5 || Total >= 8000 ? "만관" : "";
 }
 
-// 멘젠(안 울고 만든) 손패의 역·부·점수. 작혼 4인전 규칙(적5 세 장, 뒷도라, 헤아림 역만, 끊어올림 만관 없음)
+// 손패의 역·부·점수. 작혼 4인전 규칙(적5 세 장, 뒷도라, 헤아림 역만, 끊어올림 만관 없음, 쿠이탕 있음)
 public static class Score
 {
-    public readonly record struct Context(bool Dealer, int RoundWind, int SeatWind, bool Riichi, bool Tsumo);
+    // Ippatsu 일발, DoubleRiichi 더블리치, Last 마지막 패(하이테이·호테이), Rinshan 영상개화, Chankan 창깡, First 첫 순(천화·지화)
+    public readonly record struct Context(bool Dealer, int RoundWind, int SeatWind, bool Riichi, bool Tsumo,
+        bool Ippatsu = false, bool DoubleRiichi = false, bool Last = false, bool Rinshan = false, bool Chankan = false, bool First = false);
 
-    // counts: 화료패까지 넣은 14장. dora: 이미 센 도라 장수(도라·적도라·뒷도라). 역이 없으면 null
-    public static WinResult? Evaluate(ReadOnlySpan<int> counts, int winKind, in Context ctx, int dora)
+    // counts: 화료패까지 넣은 14장 (몸통을 내놓았으면 손에 든 것만). dora: 이미 센 도라 장수(도라·적도라·뒷도라). 역이 없으면 null
+    public static WinResult? Evaluate(ReadOnlySpan<int> counts, int winKind, in Context ctx, int dora) => Evaluate(counts, winKind, ctx, dora, default);
+
+    public static WinResult? Evaluate(ReadOnlySpan<int> counts, int winKind, in Context ctx, int dora, ReadOnlySpan<MeldShape> melds)
     {
-        if (Yakuman(counts, winKind, ctx) is { } big) return big;
+        if (Yakuman(counts, winKind, ctx, melds) is { } big) return big;
 
         WinResult? best = null;
         var groups = new List<Group>(5);
         var c = counts.ToArray();
+        var hand = new Hand(4 - melds.Length, melds.ToArray());
         for (int head = 0; head < 34; head++)
         {
             if (c[head] < 2) continue;
             c[head] -= 2;
             groups.Clear();
-            Split(c, 0, groups, head, winKind, ctx, dora, ref best);
+            Split(c, 0, groups, head, winKind, ctx, dora, hand, ref best);
             c[head] += 2;
         }
 
-        if (best == null && Shanten.SevenPairs(counts) == -1 || best is { Han: < 4 } && Shanten.SevenPairs(counts) == -1)
+        if (melds.Length == 0 && best is null or { Han: < 4 } && Shanten.SevenPairs(counts) == -1)
         {
             var pairs = SevenPairs(counts, ctx, dora);
             if (best == null || pairs.Total > best.Total) best = pairs;
@@ -39,21 +44,27 @@ public static class Score
         return best;
     }
 
-    private readonly record struct Group(int Kind, bool Run);   // Run 이면 Kind 부터 순쯔, 아니면 커쯔
+    // Run 이면 Kind 부터 순쯔, 아니면 커쯔. Open = 울어서 내놓은 것, Kan = 깡
+    private readonly record struct Group(int Kind, bool Run, bool Open = false, bool Kan = false);
+    // 손 안에서 만들 몸통 수 + 이미 내놓은 몸통
+    private sealed record Hand(int Need, MeldShape[] Melds)
+    {
+        public bool Closed { get; } = Melds.All(m => !m.Open);
+    }
 
-    private static void Split(int[] c, int from, List<Group> groups, int head, int win, in Context ctx, int dora, ref WinResult? best)
+    private static void Split(int[] c, int from, List<Group> groups, int head, int win, in Context ctx, int dora, Hand hand, ref WinResult? best)
     {
         while (from < 34 && c[from] == 0) from++;
         if (from == 34)
         {
-            if (groups.Count == 4) Judge(groups, head, win, ctx, dora, ref best);
+            if (groups.Count == hand.Need) Judge(groups, head, win, ctx, dora, hand, ref best);
             return;
         }
         if (c[from] >= 3)
         {
             c[from] -= 3;
             groups.Add(new Group(from, false));
-            Split(c, from, groups, head, win, ctx, dora, ref best);
+            Split(c, from, groups, head, win, ctx, dora, hand, ref best);
             groups.RemoveAt(groups.Count - 1);
             c[from] += 3;
         }
@@ -61,27 +72,33 @@ public static class Score
         {
             c[from]--; c[from + 1]--; c[from + 2]--;
             groups.Add(new Group(from, true));
-            Split(c, from, groups, head, win, ctx, dora, ref best);
+            Split(c, from, groups, head, win, ctx, dora, hand, ref best);
             groups.RemoveAt(groups.Count - 1);
             c[from]++; c[from + 1]++; c[from + 2]++;
         }
     }
 
     // 몸통 4 + 머리로 나눈 모양 하나: 화료패가 어느 자리에 들어갔는지도 바꿔 가며 제일 비싼 것
-    private static void Judge(List<Group> g, int head, int win, in Context ctx, int dora, ref WinResult? best)
+    private static void Judge(List<Group> closed, int head, int win, in Context ctx, int dora, Hand hand, ref WinResult? best)
     {
-        // -1 = 머리(단기), 0~3 = 그 몸통
-        for (int at = -1; at < 4; at++)
+        var g = closed;
+        if (hand.Melds.Length > 0)
+        {
+            g = new List<Group>(closed);
+            foreach (var m in hand.Melds) g.Add(new Group(m.Kind, m.Run, m.Open, m.Kan));
+        }
+        // -1 = 머리(단기), 0~3 = 그 몸통 (내놓은 몸통에는 화료패가 들어갈 수 없음)
+        for (int at = -1; at < closed.Count; at++)
         {
             if (at == -1) { if (head != win) continue; }
             else if (g[at].Run ? win < g[at].Kind || win > g[at].Kind + 2 : win != g[at].Kind) continue;
 
-            var result = JudgeAt(g, head, win, at, ctx, dora);
+            var result = JudgeAt(g, head, win, at, ctx, dora, hand.Closed);
             if (result != null && (best == null || result.Total > best.Total || result.Total == best.Total && result.Han > best.Han)) best = result;
         }
     }
 
-    private static WinResult? JudgeAt(List<Group> g, int head, int win, int at, in Context ctx, int dora)
+    private static WinResult? JudgeAt(List<Group> g, int head, int win, int at, in Context ctx, int dora, bool closed)
     {
         var yaku = new List<YakuItem>(6);
         int runs = 0;
@@ -99,10 +116,10 @@ public static class Score
         }
 
         bool valueHead = Tiles.IsDragon(head) || head == ctx.RoundWind || head == ctx.SeatWind;
-        bool pinfu = runs == 4 && openWait && !valueHead;
+        bool pinfu = closed && runs == 4 && openWait && !valueHead;
+        int less = closed ? 0 : 1;      // 울면 한 판 깎이는 역
 
-        if (ctx.Riichi) yaku.Add(new("리치", 1));
-        if (ctx.Tsumo) yaku.Add(new("멘젠쯔모", 1));
+        AddSituation(yaku, ctx, closed);
         if (pinfu) yaku.Add(new("핑후", 1));
 
         bool allSimple = !Tiles.IsYaochu(head), hasYaochuEach = Tiles.IsYaochu(head), anyHonor = Tiles.IsHonor(head), allYaochu = Tiles.IsYaochu(head);
@@ -117,20 +134,22 @@ public static class Score
         if (allSimple) yaku.Add(new("탕야오", 1));
 
         // 같은 순쯔
-        int same = 0;
+        int same = 0;      // 이페코·량페코는 멘젠만
         Span<int> runCount = stackalloc int[27];
         foreach (var x in g) if (x.Run) runCount[x.Kind]++;
-        for (int i = 0; i < 27; i++) same += runCount[i] / 2;
+        if (closed) for (int i = 0; i < 27; i++) same += runCount[i] / 2;
         if (same == 2) yaku.Add(new("량페코", 3));
         else if (same == 1) yaku.Add(new("이페코", 1));
 
         // 역패
-        int triplets = 0, closedTriplets = 0, dragons = 0;
-        foreach (var x in g)
+        int triplets = 0, closedTriplets = 0, dragons = 0, kans = 0;
+        for (int i = 0; i < 4; i++)
         {
+            var x = g[i];
             if (x.Run) continue;
             triplets++;
-            if (ctx.Tsumo || g.IndexOf(x) != at) closedTriplets++;
+            if (x.Kan) kans++;
+            if (!x.Open && (ctx.Tsumo || i != at)) closedTriplets++;
             if (Tiles.IsDragon(x.Kind)) { dragons++; yaku.Add(new("역패 " + Tiles.Name(x.Kind), 1)); }
             if (x.Kind == ctx.RoundWind) yaku.Add(new("장풍 " + Tiles.Name(x.Kind), 1));
             if (x.Kind == ctx.SeatWind) yaku.Add(new("자풍 " + Tiles.Name(x.Kind), 1));
@@ -138,19 +157,20 @@ public static class Score
         if (dragons == 2 && Tiles.IsDragon(head)) yaku.Add(new("소삼원", 2));
 
         for (int n = 0; n < 7; n++)
-            if (runCount[n] > 0 && runCount[9 + n] > 0 && runCount[18 + n] > 0) { yaku.Add(new("삼색동순", 2)); break; }
+            if (runCount[n] > 0 && runCount[9 + n] > 0 && runCount[18 + n] > 0) { yaku.Add(new("삼색동순", 2 - less)); break; }
         for (int s = 0; s < 27; s += 9)
-            if (runCount[s] > 0 && runCount[s + 3] > 0 && runCount[s + 6] > 0) { yaku.Add(new("일기통관", 2)); break; }
+            if (runCount[s] > 0 && runCount[s + 3] > 0 && runCount[s + 6] > 0) { yaku.Add(new("일기통관", 2 - less)); break; }
         for (int n = 0; n < 9; n++)
             if (HasTriplet(g, n) && HasTriplet(g, 9 + n) && HasTriplet(g, 18 + n)) { yaku.Add(new("삼색동각", 2)); break; }
 
         if (triplets == 4) yaku.Add(new("또이또이", 2));
         if (closedTriplets == 3) yaku.Add(new("산안커", 2));
+        if (kans == 3) yaku.Add(new("산깡쯔", 2));
 
         if (allYaochu && anyHonor) yaku.Add(new("혼노두", 2));
-        else if (hasYaochuEach && runs > 0) yaku.Add(anyHonor ? new("찬타", 2) : new("준찬타", 3));
+        else if (hasYaochuEach && runs > 0) yaku.Add(anyHonor ? new("찬타", 2 - less) : new("준찬타", 3 - less));
 
-        if ((suits & (suits - 1)) == 0) yaku.Add(anyHonor ? new("혼일색", 3) : new("청일색", 6));
+        if ((suits & (suits - 1)) == 0) yaku.Add(anyHonor ? new("혼일색", 3 - less) : new("청일색", 6 - less));
 
         int han = 0;
         foreach (var y in yaku) han += y.Han;
@@ -161,20 +181,33 @@ public static class Score
         if (pinfu) fu = ctx.Tsumo ? 20 : 30;
         else
         {
-            fu = 20 + waitFu + (ctx.Tsumo ? 2 : 10);
+            fu = 20 + waitFu + (ctx.Tsumo ? 2 : closed ? 10 : 0);
             for (int i = 0; i < 4; i++)
             {
                 if (g[i].Run) continue;
                 int f = Tiles.IsYaochu(g[i].Kind) ? 4 : 2;
-                if (ctx.Tsumo || i != at) f *= 2;   // 안커
+                if (!g[i].Open && (ctx.Tsumo || i != at)) f *= 2;   // 안커
+                if (g[i].Kan) f *= 4;
                 fu += f;
             }
             if (Tiles.IsDragon(head)) fu += 2;
             if (head == ctx.RoundWind) fu += 2;
             if (head == ctx.SeatWind) fu += 2;
-            fu = (fu + 9) / 10 * 10;
+            fu = Math.Max(30, (fu + 9) / 10 * 10);      // 울어서 부가 하나도 없는 모양도 30부 (핑후쯔모만 20부)
         }
         return new WinResult(han, fu, Points(han, fu, ctx.Dealer, ctx.Tsumo), false, yaku);
+    }
+
+    // 손 모양과 상관없는 역
+    private static void AddSituation(List<YakuItem> yaku, in Context ctx, bool closed)
+    {
+        if (ctx.DoubleRiichi) yaku.Add(new("더블리치", 2));
+        else if (ctx.Riichi) yaku.Add(new("리치", 1));
+        if (ctx.Ippatsu) yaku.Add(new("일발", 1));
+        if (ctx.Tsumo && closed) yaku.Add(new("멘젠쯔모", 1));
+        if (ctx.Rinshan) yaku.Add(new("영상개화", 1));
+        else if (ctx.Last) yaku.Add(ctx.Tsumo ? new("하이테이", 1) : new("호테이", 1));
+        if (ctx.Chankan) yaku.Add(new("창깡", 1));
     }
 
     private static bool HasTriplet(List<Group> g, int kind)
@@ -185,9 +218,9 @@ public static class Score
 
     private static WinResult SevenPairs(ReadOnlySpan<int> c, in Context ctx, int dora)
     {
-        var yaku = new List<YakuItem> { new("치또이쯔", 2) };
-        if (ctx.Riichi) yaku.Insert(0, new("리치", 1));
-        if (ctx.Tsumo) yaku.Add(new("멘젠쯔모", 1));
+        var yaku = new List<YakuItem>(6);
+        AddSituation(yaku, ctx, true);
+        yaku.Add(new("치또이쯔", 2));
         bool simple = true, yaochu = true, honor = false;
         int suits = 0;
         for (int k = 0; k < 34; k++)
@@ -204,15 +237,24 @@ public static class Score
         return new WinResult(han, 25, Points(han, 25, ctx.Dealer, ctx.Tsumo), false, yaku);
     }
 
-    // 멘젠에서 나오는 역만만 (배수 역만은 한 배로 셈)
-    private static WinResult? Yakuman(ReadOnlySpan<int> c, int win, in Context ctx)
+    // 역만. 작혼처럼 겹치면 더하고, 스안커 단기·국사 13면·순정구련·대사희는 두 배
+    private static WinResult? Yakuman(ReadOnlySpan<int> closed, int win, in Context ctx, ReadOnlySpan<MeldShape> melds)
     {
-        string? name = null;
-        int triplets = 0, dragons = 0, winds = 0, windPairs = 0, honors = 0, terminals = 0, green = 0, tiles = 0;
+        Span<int> c = stackalloc int[34];
+        closed.CopyTo(c);
+        int kans = 0;
+        bool open = false;
+        foreach (var m in melds)
+        {
+            if (m.Kan) kans++;
+            if (m.Open) open = true;
+            if (m.Run) { c[m.Kind]++; c[m.Kind + 1]++; c[m.Kind + 2]++; }
+            else c[m.Kind] += 3;                 // 깡도 몸통 하나로 셈
+        }
+        int triplets = 0, dragons = 0, winds = 0, windPairs = 0, honors = 0, terminals = 0, green = 0;
         for (int k = 0; k < 34; k++)
         {
             if (c[k] == 0) continue;
-            tiles += c[k];
             if (c[k] >= 3)
             {
                 triplets++;
@@ -224,22 +266,38 @@ public static class Score
             if (Tiles.IsTerminal(k)) terminals += c[k];
             if (k is 19 or 20 or 21 or 23 or 25 or Tiles.Green) green += c[k];   // 2 3 4 6 8 삭 + 발
         }
-        bool standard = Shanten.Normal(c) == -1;
-        if (Shanten.ThirteenOrphans(c) == -1) name = "국사무쌍";
-        else if (honors == 14) name = "자일색";
-        else if (standard)
+        List<YakuItem>? big = null;
+        void Add(string name, int times = 1) => (big ??= new()).Add(new YakuItem(name, 13 * times));
+
+        if (melds.Length == 0 && Shanten.ThirteenOrphans(c) == -1) Add(c[win] == 2 ? "국사무쌍 13면" : "국사무쌍", c[win] == 2 ? 2 : 1);
+        else
         {
-            if (dragons == 3) name = "대삼원";
-            else if (winds == 4) name = "대사희";
-            else if (winds == 3 && windPairs == 1) name = "소사희";
-            else if (terminals == 14) name = "청노두";
-            else if (green == 14) name = "녹일색";
-            else if (triplets == 4 && AllTriplets(c) && (ctx.Tsumo || c[win] == 2)) name = "스안커";
-            else if (NineGates(c)) name = "구련보등";
+            bool standard = Shanten.Normal(c) == -1;
+            if (honors == 14) Add("자일색");         // 칠대성(자패 치또이쯔)도 자일색
+            if (standard)
+            {
+                if (dragons == 3) Add("대삼원");
+                if (winds == 4) Add("대사희", 2);
+                else if (winds == 3 && windPairs == 1) Add("소사희");
+                if (terminals == 14) Add("청노두");
+                if (green == 14) Add("녹일색");
+                if (kans == 4) Add("스깡쯔");
+                if (!open && triplets == 4 && AllTriplets(c))
+                {
+                    if (c[win] == 2) Add("스안커 단기", 2);
+                    else if (ctx.Tsumo) Add("스안커");
+                }
+                if (melds.Length == 0 && NineGates(c, out int suit))
+                {
+                    int n = win - suit, extra = c[win] - (n is 0 or 8 ? 3 : 1);
+                    Add(extra == 1 ? "순정구련보등" : "구련보등", extra == 1 ? 2 : 1);
+                }
+            }
         }
-        if (name == null) return null;
-        int basic = 8000, total = ctx.Dealer ? basic * 6 : basic * 4;
-        return new WinResult(13, 0, total, true, new[] { new YakuItem(name, 13) });
+        if (ctx.First && ctx.Tsumo) Add(ctx.Dealer ? "천화" : "지화");
+        if (big == null) return null;
+        int han = big.Sum(y => y.Han), basic = 8000 * (han / 13);
+        return new WinResult(han, 0, basic * (ctx.Dealer ? 6 : 4), true, big);
     }
 
     private static bool AllTriplets(ReadOnlySpan<int> c)
@@ -253,14 +311,15 @@ public static class Score
         return pairs == 1;
     }
 
-    private static bool NineGates(ReadOnlySpan<int> c)
+    private static bool NineGates(ReadOnlySpan<int> c, out int suit)
     {
+        suit = 0;
         for (int s = 0; s < 27; s += 9)
         {
             int sum = 0;
             bool ok = c[s] >= 3 && c[s + 8] >= 3;
             for (int i = 0; i < 9; i++) { sum += c[s + i]; if (c[s + i] == 0) ok = false; }
-            if (ok && sum == 14) return true;
+            if (ok && sum == 14) { suit = s; return true; }
         }
         return false;
     }
@@ -275,8 +334,9 @@ public static class Score
     }
 
     // 쯔모 때 한 사람이 내는 점수 (payerIsDealer: 내는 사람이 오야)
+    // 오야 몫은 전체에서 나머지 둘을 뺀 것 (3.6 까지는 Up(total / 2): 300/500 같은 싼 손에서 오야가 100점 더 냈음)
     public static int TsumoShare(int total, bool winnerDealer, bool payerIsDealer)
-        => winnerDealer ? total / 3 : payerIsDealer ? Up(total / 2) : Up(total / 4);
+        => winnerDealer ? total / 3 : payerIsDealer ? total - 2 * Up(total / 4) : Up(total / 4);
 
     private static int Up(int x) => (x + 99) / 100 * 100;
 }

@@ -27,7 +27,7 @@
 | **KSH Note** | 바탕화면에 붙여 두는 달력형 할 일 위젯 (예전 Hinamizawa Note) | 미온 |
 | **KSH Source** | SourceTree 처럼 쓰는 Git 클라이언트 (예전 Hinamizawa Git) · [자세히](HinamizawaGit/README.md) | 하뉴 |
 | **KSH Usage** | Claude 사용량(현재 세션 · 이번 주 · 모델별)을 바탕화면 위젯으로 (v3.1) · [자세히](KSHUsage/README.md) | 레나 |
-| **KSH Mahjong** | 작혼 순간판단 훈련. 버릴 패를 고르면 정답과 이유를 알려 줌 (v3.6, Windows 전용) · [자세히](KSHMahjong/README.md) | 사토코 |
+| **KSH Mahjong** | 작혼 순간판단 훈련. 버릴 패를 고르면 정답과 이유를 알려 줌 (v3.6). 컴퓨터 셋과 대국하면서 선택마다 확률과 이유 보기 (v3.7). Windows 전용 · [자세히](KSHMahjong/README.md) | 사토코 |
 | **KSH Client** | 위 앱을 골라 설치·업데이트·실행·제거하고, 앱마다 테마를 바꾸는 관리 앱 | 니나 |
 
 앱들은 버전 번호가 하나 (v3.0.0 부터, KSH Usage 는 v3.1.0, KSH Mahjong 은 v3.6.0 부터) 이고 한 릴리스로 같이 나감.

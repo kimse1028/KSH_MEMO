@@ -27,7 +27,7 @@ APPS = [
          paths=["KSHUsage/"]),
     # 3.6: Windows 전용 (2026-12-23 사용자 "맥은 안해도 될듯"). 화면은 Avalonia 라 나중에 Mac 판을 낼 수는 있음 -> 그땐 MAC_APPS 에 추가
     dict(key="mahjong", name="KSH Mahjong", project="KSHMahjong/KSHMahjong/KSHMahjong.csproj", exe="KSHMahjong.exe",
-         tests="KSHMahjong/KSHMahjong.Tests", timeout=240, draft="ci-snapshots-mahjong", prefix="KSHMahjong", zip=True,
+         tests="KSHMahjong/KSHMahjong.Tests", timeout=420, draft="ci-snapshots-mahjong", prefix="KSHMahjong", zip=True,
          iss="KSHMahjong/installer/KSHMahjong.iss", iss_publish="..\\..\\publish\\mahjong",
          paths=["KSHMahjong/"]),
     dict(key="client", name="KSH Client", project="KSHClient/KSHClient.csproj", exe="KSHClient.exe", tests="",
