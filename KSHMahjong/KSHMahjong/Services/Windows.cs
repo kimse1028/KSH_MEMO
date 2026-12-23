@@ -301,7 +301,16 @@ public sealed class DesktopWindows : IWindows
         var way = new Way();
         try { return Capture(h, r, way); } finally { way.Close(); }
     }
-    internal static void ShowForTest(nint h, int how) => ShowWindowAsync(h, how);       // 0 숨김, 6 내림, 8 보임
+    internal static void ShowForTest(nint h, int how) => ShowWindowAsync(h, how);       // 0 숨김, 6 내림
+    internal static void ClickForTest(nint h)                                           // 창 가운데를 진짜 마우스로 누름
+    {
+        if (!Bounds(h, out var r)) return;
+        SetCursorPos((r.Left + r.Right) / 2, (r.Top + r.Bottom) / 2);
+        mouse_event(2, 0, 0, 0, 0);
+        mouse_event(4, 0, 0, 0, 0);
+    }
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint what, int x, int y, uint data, nint extra);
 
     private static Frame? Draw(int width, int height, Func<nint, nint, bool> draw)
     {

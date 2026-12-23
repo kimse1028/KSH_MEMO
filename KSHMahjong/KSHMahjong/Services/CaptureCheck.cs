@@ -44,16 +44,19 @@ internal static class CaptureCheck
         Content = new Image { Source = new Bitmap(new MemoryStream(Picture(7))), Stretch = Stretch.None },
     };
 
-    // 다른 창을 덮는 창. 인자: 제목, thin(훈수 창처럼) 또는 solid
+    // 다른 창을 덮는 창. 인자: 제목, thin(훈수 창처럼. 누르면 [이 창 뒤에 띄우기] 와 같은 일을 함) 또는 solid
     public static Window CoverWindow(string[] args)
     {
         var window = new Window
         {
-            Title = args[0], Position = new(0, 0), WindowStartupLocation = WindowStartupLocation.Manual, WindowState = WindowState.Maximized, Topmost = args[1] == "thin",
+            Title = args[0], Position = new(0, 0), WindowStartupLocation = WindowStartupLocation.Manual, WindowState = WindowState.Maximized,
             Background = args[1] == "thin" ? Brushes.SeaGreen : Brushes.SlateBlue,
             Content = new TextBlock { Text = args[0], FontSize = 60, Foreground = Brushes.White, Margin = new Thickness(80) },
         };
-        if (args[1] == "thin") window.Opened += (_, _) => new DesktopWindows().Thin(window.TryGetPlatformHandle()!.Handle, true);
+        if (args[1] != "thin") return window;
+        nint Handle() => window.TryGetPlatformHandle()!.Handle;
+        window.Opened += (_, _) => Desktop.Thin(Handle(), true);
+        window.PointerPressed += (_, _) => { if (Desktop.All().FirstOrDefault(w => w.Title.StartsWith(Web)) is { } web) Desktop.Bring(web, Handle()); };
         return window;
     }
 
@@ -187,7 +190,7 @@ internal static class CaptureCheck
         Must(Moving(web) > 1 && !Desktop.Over(web).Any, "안 가렸는데 그림이 안 바뀜: " + Desktop.Over(web));
 
         // 훈수 창이 앞에 있음: 다 덮어도 계속 새 그림이 와야 함
-        Launch(Environment.ProcessPath!, "--cover-window", Ours, "thin");
+        var front = Launch(Environment.ProcessPath!, "--cover-window", Ours, "thin");
         var ours = Find(Ours);
         Thread.Sleep(3000);
         Keep("cover-screen", DesktopWindows.AllForTest(ours.Handle).Copied);
@@ -201,15 +204,21 @@ internal static class CaptureCheck
         Lines.Add("덮은 채로 " + Read("훈수 창으로 덮음", frame, 5, 7));
 
         // 다른 창이 다 덮음: 멈추는 것이 맞고, 무엇이 덮었는지 알아야 함
-        Launch(Environment.ProcessPath!, "--cover-window", Other, "solid");
-        var other = Find(Other);
+        var blocker = Launch(Environment.ProcessPath!, "--cover-window", Other, "solid");
+        Find(Other);
         Thread.Sleep(4000);
         cover = Desktop.Over(web);
         Lines.Add($"다른 창으로 덮음: 새 그림 {Moving(web)}장, {cover}");
         Must(cover.All && cover.By == Other, "다른 창이 다 덮은 것을 모름: " + cover);
 
-        // [이 창 뒤에 띄우기]: 훈수 창 바로 뒤로 오고 다시 움직임
-        Desktop.Bring(web, ours.Handle);
+        // 훈수 창을 다시 앞으로 불러도 다른 창이 사이에 있으면 그대로 멈춰 있음 -> [이 창 뒤에 띄우기] 를 누르면 다시 움직임
+        End(front);
+        Launch(Environment.ProcessPath!, "--cover-window", Ours, "thin");
+        ours = Find(Ours);
+        Thread.Sleep(3000);
+        cover = Desktop.Over(web);
+        Must(cover.All && cover.By == Other, "사이에 낀 창을 모름: " + cover);
+        DesktopWindows.ClickForTest(ours.Handle);
         Thread.Sleep(3000);
         cover = Desktop.Over(web);
         int back = Moving(web);
@@ -220,7 +229,7 @@ internal static class CaptureCheck
         DesktopWindows.ShowForTest(web.Handle, 6);
         Thread.Sleep(2000);
         Must(Desktop.Minimized(web) && Desktop.Grab(web) == null, "내려간 것을 모름");
-        Desktop.Bring(web, ours.Handle);
+        DesktopWindows.ClickForTest(ours.Handle);
         Thread.Sleep(3000);
         back = Moving(web);
         Lines.Add($"내렸다 띄운 뒤: 새 그림 {back}장");
@@ -232,7 +241,7 @@ internal static class CaptureCheck
         Thread.Sleep(1000);
         Must(Desktop.Grab(web) == null && Desktop.All().All(w => w.Handle != web.Handle), "숨은 창을 찍음");
         Desktop.Rest();
-        _ = other;
+        End(blocker);
     }
 
     // 3초 동안 서로 다른 그림이 몇 장 왔는지
