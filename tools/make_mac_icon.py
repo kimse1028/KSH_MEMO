@@ -5,6 +5,7 @@
 #   KSH Note   = mion  (Calendar-Themes-5-GitHub.zip 의 mion/mion-icon.png)    -> KSHNote/macos
 #   KSH Source = hanyu (Calendar-Themes-5-GitHub.zip 의 hanyu/hanyu-icon.png)  -> KSHSource/macos
 #   KSH Usage  = rena  (Calendar-Themes-5-GitHub.zip 의 rena/rena-icon.png)    -> KSHUsage/KSHUsage.Avalonia/macos
+#   KSH Mahjong = satoko (Calendar-Themes-5-GitHub.zip 의 satoko/satoko-icon.png) -> KSHMahjong/KSHMahjong/macos (3.6)
 #   KSH Client = nina  (Girls-Band-Cry-Themes.zip 의 nina/nina-icon.png)       -> KSHClient.Avalonia/macos
 #   색 = Shared/KshThemes.cs 의 그 캐릭터 Surface -> AccentSoft (위 -> 아래), 테두리 AccentLine
 import sys
@@ -21,6 +22,7 @@ COLORS = {
     "mion": ("#FBFDFC", "#DAE8DB", "#86B49A"),
     "rena": ("#FEFCFA", "#F5E1D1", "#D89E80"),
     "hanyu": ("#FDFCFE", "#E9DEEF", "#B396C2"),
+    "satoko": ("#FFFDF9", "#F1E3CB", "#C39E77"),
     "nina": ("#FEFCFC", "#F1DCDF", "#CC8F9E"),
 }
 

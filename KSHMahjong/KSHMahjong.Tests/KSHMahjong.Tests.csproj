@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 샹텐·점수·기대값·방총 위험·문제 만들기를 정석과 공개 통계로 점검. dotnet test KSHMahjong/KSHMahjong.Tests -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="KshMahjong.Core" />
+    <ProjectReference Include="..\KSHMahjong.Core\KSHMahjong.Core.csproj" />
+    <!-- 앱끼리 신호 (Avalonia 판 공용). 화면 없이 되는 파일이라 여기서 점검 -->
+    <Compile Include="..\..\Shared\Avalonia\AppPipe.cs" Link="Shared\AppPipe.cs" />
+  </ItemGroup>
+
+</Project>

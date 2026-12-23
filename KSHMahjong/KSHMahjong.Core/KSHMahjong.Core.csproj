@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- KSH Mahjong 계산 부분 (화면 없음): 패·샹텐·점수·기대값·방총 위험·문제 만들기·이유 글.
+       순수 C# 이라 Windows/Mac/Linux 어디서나 테스트할 수 있음 -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>KshMahjong.Core</RootNamespace>
+    <!-- 문제 하나 만드는 데 패 조합을 수십만 번 세서, 처음부터 최적화된 코드로 돌게 -->
+    <TieredPGO>true</TieredPGO>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="KSHMahjong.Tests" />
+  </ItemGroup>
+
+</Project>

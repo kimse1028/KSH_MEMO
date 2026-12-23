@@ -1,0 +1,66 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- KSH Mahjong (v3.6, 다섯 번째 KSH 앱): 작혼 순간판단 훈련.
+       처음부터 Avalonia 한 벌로 만듦 -> Windows 설치본과 Mac dmg 가 같은 코드 (다른 앱은 Windows = WPF, Mac = Avalonia 두 벌).
+       계산(샹텐, 기대 점수, 방총 확률, 문제 만들기)은 KSHMahjong.Core, 테마·말투·컨트롤 모양은 Shared 것을 같이 씀 -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>KshMahjong</RootNamespace>
+    <AssemblyName>KSHMahjong</AssemblyName>
+    <Product>KSH Mahjong</Product>
+    <AssemblyTitle>KSH Mahjong</AssemblyTitle>
+    <ApplicationIcon>..\..\Shared\Themes\satoko\icon.ico</ApplicationIcon>
+    <DefineConstants>$(DefineConstants);KSH_AVALONIA</DefineConstants>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <RuntimeIdentifiers>osx-arm64;osx-x64;win-x64;linux-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <!-- 배포 폴더에 디버그 기호(.pdb)를 안 넣음: Skia·HarfBuzz 것만 100MB 라 설치 파일이 쓸데없이 커짐 -->
+  <Target Name="DropPdb" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildTime</_Parameter1>
+      <_Parameter2>$([System.DateTime]::UtcNow.ToString("yyyy-MM-dd HH:mm:ss"))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Headless" Version="12.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\KSHMahjong.Core\KSHMahjong.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Shared\KshThemes.cs" Link="Shared\KshThemes.cs" />
+    <Compile Include="..\..\Shared\ThemeRequest.cs" Link="Shared\ThemeRequest.cs" />
+    <Compile Include="..\..\Shared\KshUpdate.cs" Link="Shared\KshUpdate.cs" />
+    <Compile Include="..\..\Shared\Voice\*.cs" Link="Shared\Voice\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Shared\Avalonia\*.cs" Link="Shared\Avalonia\%(Filename)%(Extension)" />
+    <AvaloniaXaml Include="..\..\Shared\Avalonia\KshControls.axaml" Link="Shared\KshControls.axaml" />
+    <Using Include="Ksh.Themes" />
+    <Using Include="Ksh.Ui" />
+    <Using Include="KshMahjong.Core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="..\..\Shared\Themes\**\*.png" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\Shared\Themes\**\*.ico" Link="Assets\Themes\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\Shared\Avalonia\KshIcons.ttf" Link="Assets\Fonts\KshIcons.ttf" />
+    <!-- 패 무늬 (CC0, tools/make_tiles.py). 번호는 KSHMahjong.Core/Tiles.cs 의 id -->
+    <AvaloniaResource Include="Assets\Tiles\*.png" />
+  </ItemGroup>
+
+</Project>

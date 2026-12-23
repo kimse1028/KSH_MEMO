@@ -98,6 +98,9 @@ public class VoiceTests
         ["client.theme.later"] = new object[] { "KSH Source" },
         ["client.theme.applied"] = new object[] { "KSH Source" },
         ["client.opt.desktop"] = new object[] { "KSH Source" },
+        // v3.6
+        ["mahjong.levelUp"] = new object[] { "밀기·접기", 4 },
+        ["mahjong.levelDown"] = new object[] { "밀기·접기", 1 },
     };
 
     // 위에 없는 자리는 이 값으로 채움 (긴 문장이 들어가는 곳: 확인 창 본문, 알림 설명 ...)
@@ -134,7 +137,7 @@ public class VoiceTests
         ("note.hidden.body", 120), ("note.search.placeholder", 20), ("note.set.", 40), ("note.set.sub", 20),
         //  Usage 카드 폭 372: 로그인 안내 12pt 한 줄 ~26, 아래 11pt ~28, 설정 설명 11pt 한 줄 (오른쪽 스위치) ~23, 막대 아래 11pt
         ("usage.login.intro", 25), ("usage.login.privacy", 27), ("usage.loginWindow.", 40), ("usage.row.", 24), ("usage.set.", 22), ("usage.update.", 60),
-        //  Client 카드 상태 줄 12pt 한 줄 233px ~19.9 (CI 캡처 12-error 에서 잼), 시트 설명은 감싸서 여러 줄
+        //  Client 카드 상태 줄 12pt 한 줄 ~19.9 (CI 캡처 12-error 에서 잼. v3.6 카드 네 장부터 폭 213px 이라 넘치면 둘째 줄로 감쌈), 시트 설명은 감싸서 여러 줄
         ("client.card.", 19.9), ("client.err.", 13), ("client.install.", 60), ("client.theme.", 40), ("client.settings.", 70), ("client.dark", 40),
         ("client.remove.note", 60), ("client.data.", 60), ("client.opt.", 40), ("client.self.", 60), ("client.busy.detail", 40),
         //  v3.3.1 마지막 훑기 (캡처 10b·10f·14·09a4·12b 에서 잼). 감싸는 글은 여러 줄이라 넉넉히, 한 줄 글은 원래 자리만큼
@@ -147,6 +150,8 @@ public class VoiceTests
         ("source.check.", 90), ("source.guide.", 120), ("source.mergeKind.", 80), ("source.hint.prStale", 60), ("source.hint.prLoginTalk", 50),
         ("source.kind.", 60), ("source.hint.tooLong", 80), ("source.hint.timelineMore", 60),
         ("source.set.", 130), ("source.set.noPlink", 60), ("source.set.gitMissing", 60),
+        //  v3.6 KSH Mahjong (캡처에서 잼): 인사 15pt ~640px, 정답 한마디 20pt ~420px 한 줄, 결과 16pt 400px (두 줄까지), 설정 설명 12pt
+        ("mahjong.hello", 40), ("mahjong.", 20), ("mahjong.preparing", 30), ("mahjong.done.", 32), ("mahjong.level", 36), ("mahjong.set.", 40), ("mahjong.set.time", 24),
     };
 
     [Fact]
@@ -323,9 +328,9 @@ public class VoiceTests
     public void AppsAskOnlyForKnownLines()
     {
         var root = RepoRoot();
-        var folders = new[] { "StickyTodo", "HinamizawaGit", "KSHUsage", "KSHClient", "KSHNote", "KSHSource", "KSHClient.Avalonia" };   // KSHNote = Mac 판 KSH Note (3.4), KSHSource·KSHClient.Avalonia = Mac 판 (3.5). 원래: 앞의 다섯
+        var folders = new[] { "StickyTodo", "HinamizawaGit", "KSHUsage", "KSHClient", "KSHNote", "KSHSource", "KSHClient.Avalonia", "KSHMahjong" };   // KSHMahjong = 3.6. KSHNote = Mac 판 KSH Note (3.4), KSHSource·KSHClient.Avalonia = Mac 판 (3.5). 원래: 앞의 다섯
         var call = new Regex(@"KshVoice\.(?:Say|SayOrNull|Plain|Line)\(([^;]*)");
-        var key = new Regex(@"""((?:usage|note|source|client)\.[A-Za-z.]+|oops|update\.title)""");
+        var key = new Regex(@"""((?:usage|note|source|client|mahjong)\.[A-Za-z.]+|oops|update\.title)""");
         var used = new HashSet<string>();
         foreach (var folder in folders)
         foreach (var file in Directory.EnumerateFiles(Path.Combine(root, folder), "*.cs", SearchOption.AllDirectories))

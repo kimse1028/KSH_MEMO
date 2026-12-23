@@ -1,0 +1,18 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="KshMahjong.App"
+             Name="KSH Mahjong">
+    <!-- KSH Mahjong (v3.6). 컨트롤 모양은 KSH 앱 공용 Shared/Avalonia/KshControls.axaml, 색은 Services/ThemeManager 가 넣음 -->
+
+    <!-- macOS 메뉴 막대의 "KSH Mahjong" 메뉴 (Windows 에선 안 보임) -->
+    <NativeMenu.Menu>
+        <NativeMenu>
+            <NativeMenuItem Header="설정…" Gesture="Meta+OemComma" Click="SettingsMenu_Click"/>
+        </NativeMenu>
+    </NativeMenu.Menu>
+
+    <Application.Styles>
+        <FluentTheme/>
+        <StyleInclude Source="avares://KSHMahjong/Shared/KshControls.axaml"/>
+    </Application.Styles>
+</Application>

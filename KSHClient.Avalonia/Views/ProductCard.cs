@@ -86,7 +86,8 @@ public sealed class ProductCard : Panel
         RenderOptions.SetBitmapInterpolationMode(_watermark, BitmapInterpolationMode.HighQuality);
         root.Children.Add(_watermark);
 
-        var body = new Grid { Margin = new Thickness(28, 26, 28, 24), RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto,Auto") };
+        // v3.6 카드 네 장: 폭이 좁아져서 옆 여백을 줄임 (원래 28, 26, 28, 24)
+        var body = new Grid { Margin = new Thickness(22, 26, 22, 24), RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto,Auto") };
         root.Children.Add(body);
 
         // ----- 0: 아이콘 + 이름 -----
@@ -94,7 +95,7 @@ public sealed class ProductCard : Panel
         var icon = new Image { Width = 60, Height = 60, Source = AppIcon(product.DefaultTheme), VerticalAlignment = VerticalAlignment.Center };
         RenderOptions.SetBitmapInterpolationMode(icon, BitmapInterpolationMode.HighQuality);
         head.Children.Add(icon);
-        var names = new StackPanel { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var names = new StackPanel { Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };   // 원래 16
         Grid.SetColumn(names, 1);
         names.Children.Add(new TextBlock { Text = product.Name, FontSize = 20, FontWeight = FontWeight.Bold }.Res(TextBlock.ForegroundProperty, "TextBrush"));
         names.Children.Add(new TextBlock { Text = product.Tagline, FontSize = 12, Margin = new Thickness(1, 4, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis }
@@ -136,8 +137,9 @@ public sealed class ProductCard : Panel
         body.Children.Add(_themeRow);
 
         // ----- 4: 상태 + 진행 막대 -----
-        _statusDot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 0, 8, 0) };
-        _statusText = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        // v3.6: 카드가 좁아져서 긴 오류는 두 줄까지 (원래: 한 줄, 넘치면 끝의 오류 코드가 잘림). 점은 첫 줄 가운데
+        _statusDot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(1, 5, 8, 0) };
+        _statusText = new TextBlock { FontSize = 12, LineHeight = 17, MaxLines = 2, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis };
         var statusLine = new DockPanel { LastChildFill = true };
         statusLine.Children.Add(_statusDot);
         statusLine.Children.Add(_statusText);
@@ -244,7 +246,7 @@ public sealed class ProductCard : Panel
         if (s.Busy && s.Progress is double p)
         {
             StopIndeterminate();
-            _progressFill.Width = Math.Max(4, (Bounds.Width > 0 ? Bounds.Width - 56 : 360) * Math.Clamp(p, 0, 1));
+            _progressFill.Width = Math.Max(4, (Bounds.Width > 0 ? Bounds.Width - 44 : 228) * Math.Clamp(p, 0, 1));   // 44 = 옆 여백 22 x 2 (원래 56, 360)
         }
         else if (s.Busy) StartIndeterminate();
         else StopIndeterminate();
@@ -259,7 +261,7 @@ public sealed class ProductCard : Panel
         _sweep = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) =>
         {
             // 1.3초에 한 번 왼쪽 밖 -> 오른쪽 끝, 천천히 시작해서 천천히 멈춤 (WPF 판 SineEase EaseInOut)
-            double travel = Math.Max(200, Bounds.Width - 56);
+            double travel = Math.Max(200, Bounds.Width - 44);   // 원래 56
             double t = (DateTime.UtcNow - started).TotalSeconds % 1.3 / 1.3;
             double eased = -(Math.Cos(Math.PI * t) - 1) / 2;
             _indeterminate.X = -90 + (travel + 90) * eased;

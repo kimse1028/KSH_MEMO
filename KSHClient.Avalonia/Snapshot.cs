@@ -114,7 +114,7 @@ public static class Snapshot
         var v = ReleaseFeed.ParseVersion(AppInfo.Version);
         string t = Text(v);
         var assets = new List<ReleaseAsset>();
-        foreach (var (prefix, size) in new[] { ("KSHNote", 56_400_000L), ("KSHSource", 57_800_000L), ("KSHUsage", 58_900_000L), ("KSHClient", 55_100_000L) })
+        foreach (var (prefix, size) in new[] { ("KSHNote", 56_400_000L), ("KSHSource", 57_800_000L), ("KSHUsage", 58_900_000L), ("KSHMahjong", 45_200_000L), ("KSHClient", 55_100_000L) })
         {
             assets.Add(new ReleaseAsset($"{prefix}-Setup-{t}.exe", "https://example/win", size + 8_000_000, null));
             assets.Add(new ReleaseAsset(ReleaseFeed.MacAssetName(prefix, t, "x64"), "https://example/x64", size + 1_000_000, null));
@@ -142,6 +142,7 @@ public static class Snapshot
             var note = w.Card(Products.Note);
             var source = w.Card(Products.Source);
             var usage = w.Card(Products.Usage);
+            var mahjong = w.Card(Products.Mahjong);
             string current = Text(ReleaseFeed.ParseVersion(AppInfo.Version));
 
             // ---------- 처음: 아무것도 안 깔림, 릴리스 확인 중 -> 받음 ----------
@@ -163,8 +164,8 @@ public static class Snapshot
                 Check(card.State.Latest?.Asset.Name == ReleaseFeed.MacAssetName(card.State.Product.AssetPrefix, current, "arm64"),
                     $"{card.State.Product.Name}: Mac(Apple 칩) dmg 를 안 고름 ({card.State.Latest?.Asset.Name})");
             }
-            Check(Shows(note.WatermarkForTest, "mion") && Shows(source.WatermarkForTest, "hanyu") && Shows(usage.WatermarkForTest, "rena"),
-                "안 깔린 카드 뒤 그림이 기본 캐릭터(미온/하뉴/레나)가 아님");
+            Check(Shows(note.WatermarkForTest, "mion") && Shows(source.WatermarkForTest, "hanyu") && Shows(usage.WatermarkForTest, "rena") && Shows(mahjong.WatermarkForTest, "satoko"),
+                "안 깔린 카드 뒤 그림이 기본 캐릭터(미온/하뉴/레나/사토코)가 아님");
             Save(w, "01-fresh.png");
 
             // ---------- 설치 시트: Note = 로그인할 때 실행 + 테마 고르기, Source = 옵션 없이 테마만 ----------
@@ -210,6 +211,7 @@ public static class Snapshot
             // ---------- 깔린 상태: Note 최신 + 실행 중, Source 는 예전 3.4.0 -> 업데이트 ----------
             FakeInstalled["source"] = Fake(Products.Source, "3.4.0");
             FakeInstalled["usage"] = Fake(Products.Usage, current);
+            FakeInstalled["mahjong"] = Fake(Products.Mahjong, current);   // v3.6: 네 번째 카드
             FakeRunning.Add("note");
             w.RefreshLocal();
             await Settle();
@@ -219,8 +221,10 @@ public static class Snapshot
             Check(usage.PrimaryTextForTest == "열기" && usage.ThemeNameForTest.StartsWith("레나"), $"Usage 카드가 다름: {usage.PrimaryTextForTest} / {usage.ThemeNameForTest}");
             var menu = ProductCard.MenuItemsFor(note.State).Select(m => m.Header).ToList();
             Check(menu.Contains(Platform.IsMac ? "Finder 에서 보기" : "설치 폴더 열기") && menu.Contains("제거…"), "더 보기 메뉴가 다름: " + string.Join(",", menu));
+            Check(mahjong.PrimaryTextForTest == "열기" && mahjong.ThemeNameForTest.StartsWith("사토코"), $"Mahjong 카드가 다름: {mahjong.PrimaryTextForTest} / {mahjong.ThemeNameForTest}");
             Save(w, "04-installed.png");
             FakeInstalled.Remove("usage");
+            FakeInstalled.Remove("mahjong");
 
             // ---------- 앱 테마 시트: Note 를 모모카로 ----------
             FakeRunning.Remove("note");
@@ -398,7 +402,8 @@ public static class Snapshot
         // 앱마다 .app 이름·신호 이름이 다르고, 신호 이름은 각 앱이 듣는 이름과 같음
         Check(Products.All.Select(p => MacApps.Of(p).Bundle).Distinct().Count() == Products.All.Count, ".app 이름이 겹침");
         Check(MacApps.Of(Products.Note).Pipe == "KSHNote.Instance" && MacApps.Of(Products.Source).Pipe == "KSHSource.Instance"
-              && MacApps.Of(Products.Usage).Pipe == "KSHUsage.Instance", "앱 신호 이름이 앱 쪽과 다름");
+              && MacApps.Of(Products.Usage).Pipe == "KSHUsage.Instance"
+              && MacApps.Of(Products.Mahjong).Pipe == "KSHMahjong.Instance", "앱 신호 이름이 앱 쪽과 다름");
 
         // Info.plist 버전 읽기 (tools/ci/package-mac.sh 가 넣는 모양 그대로) + 응용 프로그램 폴더에서 찾기
         var plist = """

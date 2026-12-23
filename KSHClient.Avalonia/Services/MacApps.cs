@@ -7,7 +7,7 @@ namespace KshClient.Services;
 // Mac 에서 앱 하나 (WPF 판 Product 에 없는 Mac 쪽 값)
 //  - Bundle: 응용 프로그램 폴더에 들어가는 이름 ("KSH Note.app"). tools/ci/package-mac.sh 가 dmg 에 넣는 이름과 같아야 함
 //  - Pipe: 앱이 듣고 있는 신호 이름 (Shared/Avalonia/AppPipe). 업데이트·제거 전에 "quit" 을 보내 저장하고 꺼지게 함
-//    KSHNote/Services/SingleInstance.cs, KSHSource/Program.cs, KSHUsage.Avalonia/Program.cs 의 이름과 같아야 함
+//    KSHNote/Services/SingleInstance.cs, KSHSource/Program.cs, KSHUsage.Avalonia/Program.cs, KSHMahjong/KSHMahjong/Program.cs 의 이름과 같아야 함
 //  - Options: 설치 시트에서 고르는 것 (Windows 의 바탕화면 바로가기·탐색기 우클릭 메뉴는 Mac 에 없음)
 public sealed record MacApp(string Bundle, string Pipe, IReadOnlyList<InstallOption> Options);
 
@@ -29,6 +29,7 @@ public static class MacApps
         "note" => new MacApp("KSH Note.app", "KSHNote.Instance", new[] { Startup }),
         "source" => new MacApp("KSH Source.app", "KSHSource.Instance", Array.Empty<InstallOption>()),
         "usage" => new MacApp("KSH Usage.app", "KSHUsage.Instance", new[] { Startup }),
+        "mahjong" => new MacApp("KSH Mahjong.app", "KSHMahjong.Instance", Array.Empty<InstallOption>()),
         _ => throw new ArgumentException("모르는 앱: " + p.Key),
     };
 
@@ -86,7 +87,7 @@ public static class MacApps
         return null;
     }
 
-    // 실행 중인지: 실행 파일 이름(StickyTodo, HinamizawaGit, KSHUsage)으로
+    // 실행 중인지: 실행 파일 이름(StickyTodo, HinamizawaGit, KSHUsage, KSHMahjong)으로
     public static bool IsRunning(Product p)
     {
         try

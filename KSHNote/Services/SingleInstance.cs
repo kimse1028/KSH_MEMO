@@ -123,8 +123,11 @@ public sealed class SingleInstance : IDisposable
         {
             using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
             client.Connect(timeoutMs);
-            using var writer = new StreamWriter(client) { AutoFlush = true };
-            using var reader = new StreamReader(client);
+            // leaveOpen: 안 그러면 reader 가 파이프를 먼저 닫아서 writer 가 닫힐 때 예외 -> "ok" 를 받고도 늘 false 였음
+            // (떠 있던 앱이 저장하고 꺼질 때까지 안 기다렸음. 3.6 에서 고침, Shared/Avalonia/AppPipe.cs 와 같은 버그)
+            // 원래: new StreamWriter(client) { AutoFlush = true } / new StreamReader(client)
+            using var writer = new StreamWriter(client, leaveOpen: true) { AutoFlush = true };
+            using var reader = new StreamReader(client, leaveOpen: true);
             writer.WriteLine(message);
             return reader.ReadLine() == "ok";
         }

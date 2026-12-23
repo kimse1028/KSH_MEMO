@@ -18,6 +18,7 @@ public static class ThemeRequest
     public const string Note = "note";
     public const string Source = "source";
     public const string Usage = "usage";   // v3.1 KSH Usage
+    public const string Mahjong = "mahjong";   // v3.6 KSH Mahjong
 
     public sealed record Letter(string? Theme, bool DarkMode);
 

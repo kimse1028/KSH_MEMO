@@ -111,6 +111,7 @@ public static class Snapshot
                 new ReleaseAsset($"KSHSource-Setup-{Text(v)}.exe", "https://example/source", 69_800_000, null),
                 new ReleaseAsset($"KSHClient-Setup-{Text(v)}.exe", "https://example/client", 61_500_000, null),
                 new ReleaseAsset($"KSHUsage-Setup-{Text(v)}.exe", "https://example/usage", 63_900_000, null),
+                new ReleaseAsset($"KSHMahjong-Setup-{Text(v)}.exe", "https://example/mahjong", 47_300_000, null),
             }),
         };
         if (includeClientUpdate)
@@ -133,6 +134,7 @@ public static class Snapshot
             var note = w.Card(Products.Note);
             var source = w.Card(Products.Source);
             var usage = w.Card(Products.Usage);
+            var mahjong = w.Card(Products.Mahjong);
             string current = Text(ReleaseFeed.ParseVersion(AppInfo.Version));
 
             // ---------- 처음: 아무것도 안 깔림, 릴리스 확인 중 -> 받음 ----------
@@ -153,8 +155,8 @@ public static class Snapshot
                 if (card.ThemeRowShownForTest) throw new InvalidOperationException($"{card.State.Product.Name}: 안 깔렸는데 테마 줄이 보임");
                 if (!card.StatusTextForTest.StartsWith($"설치 안 됨 · {current}")) throw new InvalidOperationException($"{card.State.Product.Name}: 상태 글자가 다름 ({card.StatusTextForTest})");
             }
-            if (!Shows(note.WatermarkForTest, "mion") || !Shows(source.WatermarkForTest, "hanyu") || !Shows(usage.WatermarkForTest, "rena"))
-                throw new InvalidOperationException("안 깔린 카드 뒤 그림이 기본 캐릭터(미온/하뉴/레나)가 아님");
+            if (!Shows(note.WatermarkForTest, "mion") || !Shows(source.WatermarkForTest, "hanyu") || !Shows(usage.WatermarkForTest, "rena") || !Shows(mahjong.WatermarkForTest, "satoko"))
+                throw new InvalidOperationException("안 깔린 카드 뒤 그림이 기본 캐릭터(미온/하뉴/레나/사토코)가 아님");
             Save(w, dir, "01-fresh.png");
 
             // ---------- 설치 시트: 옵션 2개 + 테마 고르기 ----------
@@ -190,6 +192,7 @@ public static class Snapshot
             // ---------- 깔린 상태: Note 최신 + 실행 중, Source 는 예전 Hinamizawa Git 0.7.1 -> 업데이트 ----------
             FakeInstalled["source"] = Fake(Products.Source, "0.7.1");
             FakeInstalled["usage"] = Fake(Products.Usage, current);   // v3.1: 세 번째 카드도 깔린 모양
+            FakeInstalled["mahjong"] = Fake(Products.Mahjong, current);   // v3.6: 네 번째 카드
             FakeRunning.Add("note");
             w.RefreshLocal();
             await Settle();
@@ -197,8 +200,10 @@ public static class Snapshot
                 throw new InvalidOperationException($"옛 버전인데 [업데이트]가 아님: {source.PrimaryTextForTest} / {source.StatusTextForTest}");
             if (!note.StatusTextForTest.Contains("실행 중")) throw new InvalidOperationException($"실행 중 표시가 없음: {note.StatusTextForTest}");
             if (usage.PrimaryTextForTest != "열기" || !usage.ThemeNameForTest.StartsWith("레나")) throw new InvalidOperationException($"Usage 카드가 다름: {usage.PrimaryTextForTest} / {usage.ThemeNameForTest}");
+            if (mahjong.PrimaryTextForTest != "열기" || !mahjong.ThemeNameForTest.StartsWith("사토코")) throw new InvalidOperationException($"Mahjong 카드가 다름: {mahjong.PrimaryTextForTest} / {mahjong.ThemeNameForTest}");
             Save(w, dir, "04-installed.png");
             FakeInstalled.Remove("usage");
+            FakeInstalled.Remove("mahjong");
 
             // ---------- 앱 테마 시트: Note 를 모모카 + 다크로 ----------
             FakeRunning.Remove("note");
@@ -356,7 +361,7 @@ public static class Snapshot
         // 원래: Distinct().Count() != 2 (v3.1 KSH Usage 추가로 셋)
         if (Products.All.Select(p => p.AppId).Distinct().Count() != Products.All.Count || Products.All.Any(p => p.AppId == Products.ClientAppId)
             || Products.All.Select(p => p.QuitSignal).Where(q => q != null).Distinct().Count() != Products.All.Count(p => p.QuitSignal != null)
-            || Products.FolderName(Products.Usage) != "Usage")
+            || Products.FolderName(Products.Usage) != "Usage" || Products.FolderName(Products.Mahjong) != "Mahjong")
             throw new InvalidOperationException("앱 AppId 가 겹침");
     }
 

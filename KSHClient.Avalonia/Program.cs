@@ -7,7 +7,7 @@ namespace KshClient;
 internal static class Program
 {
     // 실행 인자
-    //  --update <note|source|usage>  Note·Source·Usage 의 [업데이트] 알약이 켤 때 (Shared/KshUpdate.OpenUpdater: open -n -a "KSH Client.app" --args --update note)
+    //  --update <note|source|usage|mahjong>  Note·Source·Usage·Mahjong 의 [업데이트] 알약이 켤 때 (Shared/KshUpdate.OpenUpdater: open -n -a "KSH Client.app" --args --update note)
     //                                이미 떠 있는 Client 가 있으면 그쪽에 넘기고 바로 끝남
     //  --snapshot <폴더>             점검 모드 (가짜 설치 상태, 화면 없이 그려서 PNG + ok.txt / error.txt). CI 용
     //  --mac                         점검 모드에서 Mac 화면으로 그림 (신호등 자리, ⌘ 단축키 글자, Finder)

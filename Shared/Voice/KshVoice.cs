@@ -183,7 +183,7 @@ public static partial class KshVoice
     // 필드 초기화(위 v3.2 표)가 다 끝난 뒤에 v3.3 표를 합침. 같은 키가 두 번 있으면 Add 가 바로 터짐 (테스트에서 걸림)
     static KshVoice()
     {
-        foreach (var e in SourceEntries().Concat(AppEntries()))
+        foreach (var e in SourceEntries().Concat(AppEntries()).Concat(MahjongEntries()))   // v3.6: MahjongEntries 추가 (원래: Source + App)
         {
             PlainLines.Add(e.Key, e.Plain);
             for (int i = 0; i < Characters.Count; i++) Lines[Characters[i]].Add(e.Key, e.Voices[i]);

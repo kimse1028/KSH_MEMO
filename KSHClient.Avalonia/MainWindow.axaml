@@ -2,7 +2,7 @@
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="KSH Client"
-        Width="1120" Height="640" CanResize="False"
+        Width="1240" Height="640" CanResize="False"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource BgBrush}"
         FontFamily="{DynamicResource UiFont}" FontSize="13"
@@ -10,7 +10,7 @@
         UseLayoutRounding="True"
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="44">
-    <!-- KSH Client Mac 판 (v3.5). WPF 판 MainWindow.xaml 과 같은 배치: 카드 세 장(Note, Source, Usage) + 시트.
+    <!-- KSH Client Mac 판 (v3.5). WPF 판 MainWindow.xaml 과 같은 배치: 카드 네 장(Note, Source, Usage, Mahjong) + 시트. v3.5 는 세 장 (창 폭 1120, Columns 3).
          Mac: 창 안까지 제목 줄을 넓혀서 왼쪽 위 신호등 단추(닫기·최소화)는 운영체제 것 그대로 (TrafficSpace 78 비움).
          Windows·Linux: 운영체제 테두리 없이 오른쪽 위 [-][x] 를 직접 그림 (WPF 판과 같은 모양) -->
     <Grid x:Name="Root" RowDefinitions="44,Auto,*,Auto">
@@ -63,8 +63,8 @@
             </Border>
         </Grid>
 
-        <!-- ===== 카드 세 장 (Views/ProductCard.cs) ===== -->
-        <UniformGrid x:Name="Cards" Grid.Row="2" Columns="3" Margin="34,0,34,0"/>
+        <!-- ===== 카드 네 장 (Views/ProductCard.cs). 원래: 세 장 Columns="3" ===== -->
+        <UniformGrid x:Name="Cards" Grid.Row="2" Columns="4" Margin="34,0,34,0"/>
 
         <!-- ===== 아래: 릴리스 확인 상태 ===== -->
         <Grid Grid.Row="3" Margin="44,14,36,14">
