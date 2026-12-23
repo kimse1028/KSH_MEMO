@@ -27,7 +27,7 @@ internal sealed unsafe class WindowCapture : IDisposable
             capture.Start();
             return capture;
         }
-        catch (Exception e) when (e is COMException or DllNotFoundException or EntryPointNotFoundException or InvalidCastException or NotSupportedException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception e) when (e is COMException or DllNotFoundException or EntryPointNotFoundException)
         {
             capture.Dispose();
             return null;
@@ -163,7 +163,7 @@ internal sealed unsafe class WindowCapture : IDisposable
 
     private static nint Slot(nint o, int i) => (*(nint**)o)[i];
 
-    private static void Check(int result) { if (result < 0) Marshal.ThrowExceptionForHR(result); }
+    private static void Check(int result) { if (result < 0) throw new COMException($"창을 못 찍음 (0x{result:X8})", result); }
 
     private static nint As(nint o, in Guid id)
     {

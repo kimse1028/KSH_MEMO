@@ -68,6 +68,8 @@ internal static class CaptureCheck
         Directory.CreateDirectory(_folder);
         try
         {
+            App.Only = PaintWindow;                         // 창은 안 띄우고 패 그림만 쓸 수 있게
+            Program.BuildAvaloniaApp().SetupWithoutStarting();
             Painted();
             Browser();
             File.WriteAllText(Path.Combine(_folder, "capture-ok.txt"), string.Join(" | ", Lines));

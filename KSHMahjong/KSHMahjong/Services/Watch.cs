@@ -105,7 +105,7 @@ public sealed class Watch
                 if (Windows.Minimized(w)) return new(w, new(WatchState.Lost), null, Trouble.Minimized);
                 var frame = Windows.Grab(w);
                 var seen = frame == null ? new Watched(WatchState.Lost) : _watcher.Look(frame);
-                if (frame != null && seen.State == WatchState.Lost) Windows.Missed(w, frame);
+                if (frame != null) Windows.Tell(w, frame, seen.State != WatchState.Lost);
                 // 저절로 고른 창에서 게임이 사라졌으면 (공유를 껐다 켬) 다른 창도 찾아봄
                 lost = seen.State == WatchState.Lost ? lost + 1 : 0;
                 if (!_picked && (frame == null || lost >= 3)) _window = null;
@@ -118,13 +118,13 @@ public sealed class Watch
                 if (Windows.Minimized(one)) { best ??= new(one, new(WatchState.Lost), null, Trouble.Minimized); continue; }
                 if (Windows.Grab(one) is not { } frame) continue;
                 var seen = _watcher.Look(frame);
+                Windows.Tell(one, frame, seen.State != WatchState.Lost);
                 if (seen.State != WatchState.Lost)
                 {
                     _window = one;
                     lost = 0;
                     return new(one, seen, frame);
                 }
-                Windows.Missed(one, frame);
                 if (best?.Frame == null) best = new(one, seen, frame, Frozen(one, frame) ? Trouble.Covered : Trouble.None, _by);
             }
             return best ?? new(null, new(WatchState.Lost), null, Windows.DiscordHidden ? Trouble.Closed : Trouble.None);

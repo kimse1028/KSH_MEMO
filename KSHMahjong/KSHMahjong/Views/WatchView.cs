@@ -139,7 +139,7 @@ public sealed class WatchView : Grid
     private nint Ours => TopLevel.GetTopLevel(_window)?.TryGetPlatformHandle()?.Handle ?? 0;
 
     // 디스코드를 이 창 바로 뒤에. 내려가 있거나 닫혀 있으면 도로 띄움
-    private void Bring() => Watch.Bring(_look?.Window, Ours);
+    private void Bring() => Watch.Bring(_look?.Why == Watch.Trouble.Closed ? null : _look?.Window, Ours);
 
     public void Stop()
     {

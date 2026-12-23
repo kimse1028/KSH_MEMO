@@ -28,7 +28,7 @@ public interface IWindows
     IReadOnlyList<ScreenWindow> All();
     bool Minimized(ScreenWindow w);
     Frame? Grab(ScreenWindow w);                // 창이 닫혔거나 못 찍으면 null
-    void Missed(ScreenWindow w, Frame frame);   // 방금 그림에 게임이 없었음
+    void Tell(ScreenWindow w, Frame frame, bool game);      // 방금 그림에 게임이 있었는지
     Cover Over(ScreenWindow w);
     bool DiscordHidden { get; }                 // 디스코드가 켜져 있는데 창이 하나도 없음 (X 로 닫아서 알림 영역에만 있음)
     void Bring(ScreenWindow? w, nint front);    // 그 창을 front 창 바로 뒤에 띄움 (null = 숨은 디스코드를 엶). 사람이 누를 때만
@@ -76,42 +76,87 @@ public sealed class DesktopWindows : IWindows
     public bool Minimized(ScreenWindow w) => OperatingSystem.IsWindows() && IsIconic(w.Handle);
 
     private readonly object _lock = new();      // 나갔다가 바로 다시 들어오면 앞 읽기의 Rest 와 새 읽기의 Grab 이 겹칠 수 있음
-    private nint _last;
-    private bool _useCapture;                   // 이 창은 PrintWindow 로 안 찍힘 (원래: _copyScreen, 까맣게 나왔으면 계속 화면 복사)
-    private bool _noCapture;                    // 이 PC 에서 화면 캡처 기능이 안 됨
-    private WindowCapture? _capture;
+    private readonly Dictionary<nint, Way> _ways = new();
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+
+    // 창마다 어떤 방법으로 찍는지 (원래: 앞 창 하나의 _copyScreen. 한 번 까맣게 나왔으면 계속 화면 복사)
+    private sealed class Way
+    {
+        public bool Use;                        // 다음엔 화면 캡처 기능으로
+        public bool Need;                       // 화면 캡처 기능으로만 보이는 창임 (PrintWindow 가 까맣거나, 이걸로 게임을 찾았음)
+        public DateTime After;                  // 화면 캡처 기능으로도 헛일이었으면 이때까지는 다시 안 해 봄
+        public WindowCapture? Capture;
+
+        public void Close()
+        {
+            Capture?.Dispose();
+            Capture = null;
+        }
+    }
 
     public Frame? Grab(ScreenWindow w)
     {
-        lock (_lock) return GrabCore(w);
+        lock (_lock)
+        {
+            // 원래: IsWindowVisible 을 안 봤음 (X 로 닫아 숨은 창에서도 옛 그림이 나옴)
+            if (OperatingSystem.IsWindows() && IsWindow(w.Handle) && IsWindowVisible(w.Handle) && !IsIconic(w.Handle) && GetClientRect(w.Handle, out var r) && r.Right >= 200 && r.Bottom >= 150)
+            {
+                if (!_ways.TryGetValue(w.Handle, out var way)) _ways[w.Handle] = way = new();
+                return Grab(w, r, way);
+            }
+            if (_ways.Remove(w.Handle, out var gone)) gone.Close();
+            return null;
+        }
     }
 
-    private Frame? GrabCore(ScreenWindow w)
+    private Frame? Grab(ScreenWindow w, Rect r, Way way)
     {
-        // 원래: IsWindowVisible 을 안 봤음 (X 로 닫아 숨은 창에서도 옛 그림이 나옴)
-        if (!OperatingSystem.IsWindows() || !IsWindow(w.Handle) || !IsWindowVisible(w.Handle) || IsIconic(w.Handle)) return null;
-        if (!GetClientRect(w.Handle, out var r) || r.Right < 200 || r.Bottom < 150) return null;
-        if (_last != w.Handle) { Rest(); _last = w.Handle; }
-
         Frame? printed = null;
-        if (!_useCapture)
+        if (!way.Use)
         {
             printed = Print(w.Handle, r.Right, r.Bottom);
-            if (printed != null && !Blank(printed)) return printed;
+            if (printed != null && !Empty(printed))
+            {
+                way.Close();
+                return printed;
+            }
         }
-        if (Capture(w.Handle, r) is { } captured && !Blank(captured))
+        if (DateTime.Now >= way.After)
         {
-            _useCapture = true;
-            return captured;
+            if (Capture(w.Handle, r, way) is { } captured && !Empty(captured))
+            {
+                way.Need |= !way.Use;
+                way.Use = true;
+                return captured;
+            }
+            way.Close();                        // 다음엔 처음부터 다시
+            way.Use = false;
+            way.After = DateTime.Now + Wait;
         }
-        _useCapture = false;                    // 다음엔 처음부터 다시
-        if (!Over(w).Any && Copy(w.Handle, r.Right, r.Bottom) is { } copied && !Blank(copied)) return copied;
-        return printed;                         // 정말로 한 가지 색인 창 (공유를 켜는 중 같은 때)
+        if (!Over(w).Any && Copy(w.Handle, r.Right, r.Bottom) is { } copied && !Empty(copied)) return copied;
+        return printed;                         // 정말로 까만 창 (공유를 켜는 중 같은 때)
     }
 
-    // 게임이 안 보이는 그림이 나왔음: 새까만 데가 넓으면 그 자리의 동영상만 안 찍힌 것일 수 있어서 다음엔 화면 캡처 기능으로.
+    // 게임이 안 보이는 그림: 새까만 데가 넓으면 그 자리의 동영상만 안 찍힌 것일 수 있어서 다음엔 화면 캡처 기능으로.
     // 거기서도 안 보였으면 도로 PrintWindow (화면 캡처 기능은 Windows 10 에서 노란 테두리가 보여서 꼭 필요할 때만)
-    public void Missed(ScreenWindow w, Frame f)
+    public void Tell(ScreenWindow w, Frame f, bool game)
+    {
+        lock (_lock)
+        {
+            if (!_ways.TryGetValue(w.Handle, out var way)) return;
+            if (game) way.Need |= way.Use;
+            else if (!way.Use) way.Use = DateTime.Now >= way.After && Black(f) > 0.2;
+            else
+            {
+                // 국 결과 화면처럼 잠깐 안 보이는 것일 수도 있으니, 이걸로 읽던 창이면 쉬지 않고 번갈아 봄
+                way.Use = false;
+                if (!way.Need) way.After = DateTime.Now + Wait;
+            }
+        }
+    }
+
+    // 새까만 점의 비율
+    private static double Black(Frame f)
     {
         int black = 0, all = 0;
         for (int y = 3; y < f.Height; y += 11)
@@ -121,38 +166,24 @@ public sealed class DesktopWindows : IWindows
                 all++;
                 if ((f.Data[p] | f.Data[p + 1] | f.Data[p + 2]) == 0) black++;
             }
-        lock (_lock)
-        {
-            if (_last != w.Handle) return;
-            bool next = !_useCapture && !_noCapture && black * 5 > all;
-            if (_useCapture && !next) Rest();
-            (_last, _useCapture) = (w.Handle, next);
-        }
+        return (double)black / Math.Max(1, all);
     }
 
     public void Rest()
     {
         lock (_lock)
         {
-            _capture?.Dispose();
-            _capture = null;
-            _useCapture = false;
-            _last = 0;
+            foreach (var way in _ways.Values) way.Close();
+            _ways.Clear();
         }
     }
 
     // 화면 캡처 기능은 제목 줄까지 창 전체를 줌 -> 안쪽만 잘라냄
-    private Frame? Capture(nint h, Rect client)
+    private static Frame? Capture(nint h, Rect client, Way way)
     {
-        if (_noCapture) return null;
         try
         {
-            if (_capture == null)
-            {
-                _capture = WindowCapture.Open(h);
-                if (_capture == null) { _noCapture = true; return null; }
-            }
-            if (_capture.Take() is not { } f) return null;
+            if ((way.Capture ??= WindowCapture.Open(h))?.Take() is not { } f) return null;
             var at = new Point();
             if (!ClientToScreen(h, ref at) || DwmGetWindowAttribute(h, ExtendedFrame, out Rect frame, 16) != 0) return f;
             int left = Math.Clamp(at.X - frame.Left, 0, f.Width), top = Math.Clamp(at.Y - frame.Top, 0, f.Height);
@@ -162,11 +193,10 @@ public sealed class DesktopWindows : IWindows
             for (int y = 0; y < t; y++) Buffer.BlockCopy(f.Data, ((top + y) * f.Width + left) * 4, data, y * w * 4, w * 4);
             return new Frame(w, t, data);
         }
-        catch (Exception e) when (e is COMException or InvalidCastException or ArgumentException or UnauthorizedAccessException)
+        catch (COMException)
         {
             // 그래픽 드라이버가 다시 시작됐거나 창이 막 닫힘 -> 다음에 새로 엶
-            _capture?.Dispose();
-            _capture = null;
+            way.Close();
             return null;
         }
     }
@@ -225,7 +255,7 @@ public sealed class DesktopWindows : IWindows
         foreach (var p in Process.GetProcesses())
             using (p)
             {
-                if (found != null || !p.ProcessName.StartsWith("Discord", StringComparison.OrdinalIgnoreCase)) continue;
+                if (found != null || p.ProcessName is not ("Discord" or "DiscordPTB" or "DiscordCanary")) continue;
                 try { found = p.MainModule?.FileName; } catch { }
             }
         return found;
@@ -268,8 +298,8 @@ public sealed class DesktopWindows : IWindows
         => GetClientRect(h, out var r) ? (Print(h, r.Right, r.Bottom), Copy(h, r.Right, r.Bottom), CaptureOnce(h, r)) : default;
     private static Frame? CaptureOnce(nint h, Rect r)
     {
-        var one = new DesktopWindows();
-        try { return one.Capture(h, r); } finally { one.Rest(); }
+        var way = new Way();
+        try { return Capture(h, r, way); } finally { way.Close(); }
     }
     internal static void ShowForTest(nint h, int how) => ShowWindowAsync(h, how);       // 0 숨김, 6 내림, 8 보임
 
@@ -297,8 +327,9 @@ public sealed class DesktopWindows : IWindows
         }
     }
 
-    // 가운데 절반이 한 가지 색뿐이면 못 찍은 것
-    private static bool Blank(Frame f)
+    // 가운데 절반이 새까맣거나 새하얗기만 하면 못 찍은 것. 원래(Blank): 아무 색이나 한 가지면 못 찍은 것으로 봤음
+    // (공유를 안 켠 디스코드의 짙은 회색 바탕도 걸려서 멀쩡히 찍히는 창을 다른 방법으로 찍었음)
+    private static bool Empty(Frame f)
     {
         int first = -1;
         for (int y = f.Height / 4; y < f.Height * 3 / 4; y += 7)
@@ -306,7 +337,7 @@ public sealed class DesktopWindows : IWindows
             {
                 int p = (y * f.Width + x) * 4, c = f.Data[p] | f.Data[p + 1] << 8 | f.Data[p + 2] << 16;
                 if (first < 0) first = c;
-                else if (c != first) return false;
+                if (c != first || c is not (0 or 0xFFFFFF)) return false;
             }
         return true;
     }

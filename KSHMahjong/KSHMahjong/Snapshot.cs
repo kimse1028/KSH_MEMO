@@ -323,7 +323,7 @@ public static class Snapshot
         public IReadOnlyList<ScreenWindow> All() => Open ? new ScreenWindow[] { new(1, "#마작 | Discord", "Discord"), new(2, "제목 없음 - 메모장", "notepad") } : Array.Empty<ScreenWindow>();
         public bool Minimized(ScreenWindow w) => Hidden;
         public Frame? Grab(ScreenWindow w) => w.Handle == 1 && Open ? _frame : null;
-        public void Missed(ScreenWindow w, Frame frame) { }
+        public void Tell(ScreenWindow w, Frame frame, bool game) { }
         Cover IWindows.Over(ScreenWindow w) => Over == "" ? Cover.None : new(true, true, Over);
         public bool DiscordHidden => Tray;
         public void Bring(ScreenWindow? w, nint front)
