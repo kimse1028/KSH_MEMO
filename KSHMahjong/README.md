@@ -41,7 +41,9 @@ v3.8 부터는 작혼 AI 방(상대 셋이 전부 컴퓨터)에서 두는 화면
 1. 폰: 작혼 친선전에서 방을 만들고 AI 를 셋 넣음
 2. 폰: 디스코드 음성 채널에서 화면 공유를 켬
 3. PC: 디스코드에서 그 화면을 눌러 크게 띄움. 앱이 창을 저절로 찾음 (못 찾으면 [창 직접 고르기])
+4. 그 위에 훈수 창을 띄워 놓고 봄. 디스코드는 훈수 창에 다 가려져도 됨 (v3.8.1)
 
+- 디스코드는 창이 내려가 있거나, X 로 닫혀 있거나, 다른 프로그램 창에 한 점도 안 보이게 가려지면 화면 그리기를 멈춤. 그러면 훈수 창에 까닭이 나오고, 단추를 누르면 디스코드를 훈수 창 바로 뒤에 도로 띄움
 - 내 차례와 울 수 있을 때마다 컴퓨터와 대국할 때와 같은 표와 이유가 나옴. 폰에서 고르면 훈수와 견줘 한 줄로 알려 주고, 누르면 그 자리로 돌아가서 볼 수 있음
 - 국이 끝나면 그 국에서 아까웠던 선택을 모아 줌
 - 동풍전 / 반장전은 방을 만들 때 고른 것과 맞춰 둠 (마지막 국이 언제인지에 따라 훈수가 달라짐)
@@ -55,6 +57,8 @@ v3.8 부터는 작혼 AI 방(상대 셋이 전부 컴퓨터)에서 두는 화면
 다만 작혼 약관은 허락받지 않은 외부 프로그램을 금지하고, AI 방은 괜찮다는 말은 찾지 못했음. 쓸지는 본인이 정할 것.
 
 ### 어떻게 읽나
+- **창 찍기** (`Services/Windows.cs`): 모니터가 아니라 디스코드 창 하나만 찍음. PrintWindow 를 먼저 쓰고, 까맣게만 나오면 Windows 화면 캡처 기능(`WindowCapture.cs`), 그것도 안 되면 위에 덮은 창이 없을 때만 화면에서 그 자리를 복사.
+  Chromium 은 불투명한 창에 다 가려지면 그리기를 멈추기 때문에, 같이 보기 동안 훈수 창을 254/255 만큼만 불투명하게 둠 (눈으로는 차이 없음)
 - **자리** (`Screen/Camera.cs`): 작혼 4인전은 카메라가 고정이라 손패·버림패·운 패·도라·점수 칸이 전부 화면 높이에 비례함. 좌표 한 벌로 PC 와 폰에 다 맞음
 - **찾기** (`Finder.cs`): 창 안에서 가운데 점수판의 선을 크기별로 훑고, 손패와 도라가 진짜 패로 읽히는 자리를 고름
 - **패와 숫자** (`Eyes.cs`, `Net.cs`): 칸을 똑바로 펴서 작은 신경망으로 분류. 무료 패 그림과 글꼴로 만든 그림으로만 학습함 (게임 그림은 안 씀)
@@ -88,6 +92,6 @@ v3.8 부터는 작혼 AI 방(상대 셋이 전부 컴퓨터)에서 두는 화면
 - `KSHMahjong.Tests/` : 정석 문제, 점수표, 공개 통계로 점검. `dotnet test KSHMahjong/KSHMahjong.Tests`
 - `KSHMahjong/` : 화면. `Views/PlayView.cs` 문제, `AnswerPanel.cs` 답과 이유, `HomeView.cs` 첫 화면, `ResultView.cs` 결과, `MatchView.cs`·`MatchTable.cs`·`CoachPanel.cs` 대국과 훈수, `MatchEnd.cs` 대국 끝, `WatchView.cs`·`TilePicker.cs` 작혼 같이 보기. `Services/Windows.cs` 창 찍기, `Services/Watch.cs` 되풀이해서 읽기
 - `KSHMahjong/Snapshot.cs` : 점검 모드 (`KSHMahjong --snapshot <폴더>`). 10문제를 마우스·키보드로 풀어 보고 화면 캡처
-- `KSHMahjong/Services/CaptureCheck.cs` : 창 찍기 점검 (`KSHMahjong --capture-check <폴더>`, Windows). 그린 대국 화면을 진짜 창으로 띄워 찍고 읽어 봄
+- `KSHMahjong/Services/CaptureCheck.cs` : 창 찍기 점검 (`KSHMahjong --capture-check <폴더>`, Windows). 그린 대국 화면을 진짜 창으로 띄워 찍고 읽어 봄. 디스코드와 같은 엔진인 Chrome/Edge 창을 가리고 내리고 숨겨 보면서 계속 읽히는지도 봄
 - `installer/KSHMahjong.iss` : Windows 설치 파일
 - 패 그림: [riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles) (CC0), `tools/make_tiles.py` 로 만듦. 고지는 `THIRD-PARTY-NOTICES.md`

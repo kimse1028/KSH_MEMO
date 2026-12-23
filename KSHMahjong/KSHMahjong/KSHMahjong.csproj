@@ -15,6 +15,7 @@
     <ApplicationIcon>..\..\Shared\Themes\satoko\icon.ico</ApplicationIcon>
     <DefineConstants>$(DefineConstants);KSH_AVALONIA</DefineConstants>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>   <!-- Services/WindowCapture.cs (Windows 화면 캡처 기능을 직접 부름) -->
     <RuntimeIdentifiers>osx-arm64;osx-x64;win-x64;linux-x64</RuntimeIdentifiers>
   </PropertyGroup>
 

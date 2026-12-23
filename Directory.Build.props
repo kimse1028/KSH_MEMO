@@ -15,7 +15,8 @@
     <!-- v3.6.0: KSH Mahjong 추가 (작혼 실력 훈련, KSHMahjong/), KSH Client 카드 네 장 (원래 값 3.5.0) -->
     <!-- v3.7.0: KSH Mahjong 컴퓨터 셋과 두는 대국 + 실시간 훈수 (원래 값 3.6.0) -->
     <!-- v3.8.0: KSH Mahjong 작혼 같이 보기 (디스코드로 공유한 작혼 AI 방 화면을 읽어서 훈수, 원래 값 3.7.0) -->
-    <Version>3.8.0</Version>
+    <!-- v3.8.1: 작혼 같이 보기가 모니터가 아니라 디스코드 창만 읽게 (훈수 창에 가려져도 됨), 내려감·닫힘·가려짐 안내 (원래 값 3.8.0) -->
+    <Version>3.8.1</Version>
     <Company>kimse1028</Company>
   </PropertyGroup>
 </Project>
