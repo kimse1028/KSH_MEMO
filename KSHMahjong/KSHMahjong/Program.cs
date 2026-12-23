@@ -13,6 +13,7 @@ internal static class Program
     // 실행 인자
     //  --snapshot <폴더>  점검 모드 (화면 없이 그려서 PNG + ok.txt / error.txt). CI 용
     //  --mac              점검 모드에서 Mac 화면으로 그림
+    //  --capture-check <폴더>  창 캡처 점검 (Services/CaptureCheck.cs). --paint-window 는 거기서 띄우는 그림 창
     [STAThread]
     public static int Main(string[] args)
     {
@@ -28,6 +29,14 @@ internal static class Program
             ThemeRequest.Folder = Path.Combine(temp, "theme-requests");
             KshUpdate.CachePath = Path.Combine(temp, "update-check.json");
             return SnapshotKit.Headless<App>().StartWithClassicDesktopLifetime(args);
+        }
+
+        int c = Array.IndexOf(args, "--capture-check");
+        if (c >= 0 && c + 1 < args.Length) return CaptureCheck.Run(args[c + 1]);
+        if (args.Contains("--paint-window"))
+        {
+            App.PaintOnly = true;
+            return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
 
         if (AppPipe.Send(PipeName, "show")) return 0;

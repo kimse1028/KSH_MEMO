@@ -26,6 +26,7 @@ public sealed class HandRow : StackPanel
     private bool _open;
 
     public event Action<int>? Discarded;
+    public event Action<int>? TileTapped;           // 몇 번째 패를 눌렀는지 (화면 읽기: 버리는 게 아니라 잘못 읽은 패를 고침)
 
     public HandRow()
     {
@@ -37,14 +38,15 @@ public sealed class HandRow : StackPanel
     public void Set(HandView v) => Set(v, drawn: true, open: true);
 
     // drawn: 마지막 패가 방금 뽑은 패인지, open: 지금 버릴 차례인지 (대국에선 남의 차례에도 손패가 보임)
-    public void Set(HandView v, bool drawn, bool open)
+    // sorted: 종류 순으로 다시 늘어놓을지. 작혼 화면을 읽을 땐 화면에 놓인 순서 그대로
+    public void Set(HandView v, bool drawn, bool open, bool sorted = true)
     {
         Children.Clear();
         _cells.Clear();
         _cursor = -1;
         _open = open;
         _allowed = null;
-        var hand = drawn ? v.Hand.SkipLast(1).OrderBy(Tiles.SortKey).Append(v.Hand[^1]).ToList() : v.Hand.OrderBy(Tiles.SortKey).ToList();
+        var hand = !sorted ? v.Hand.ToList() : drawn ? v.Hand.SkipLast(1).OrderBy(Tiles.SortKey).Append(v.Hand[^1]).ToList() : v.Hand.OrderBy(Tiles.SortKey).ToList();
         for (int i = 0; i < hand.Count; i++)
         {
             int tile = hand[i];
@@ -52,7 +54,7 @@ public sealed class HandRow : StackPanel
             ToolTip.SetTip(view, null);
             var note = new TextBlock { FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Opacity = 0 };
             var dot = new Border { Height = 3, Width = 26, CornerRadius = new CornerRadius(1.5), VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 18), Opacity = 0 };
-            var cell = new Cell { Tile = tile, View = view, Note = note, Dot = dot, Width = TileWidth, Height = view.Height + Lift + 26, Background = Brushes.Transparent, Cursor = open ? KshUi.Hand : Cursor.Default };
+            var cell = new Cell { Tile = tile, View = view, Note = note, Dot = dot, Width = TileWidth, Height = view.Height + Lift + 26, Background = Brushes.Transparent, Cursor = open || TileTapped != null ? KshUi.Hand : Cursor.Default };
             view.Margin = new Thickness(0, Lift, 0, 0);
             view.RenderTransform = cell.Up;
             cell.Children.Add(view);
@@ -64,7 +66,9 @@ public sealed class HandRow : StackPanel
             cell.PointerExited += (_, _) => { if (_open && _cursor == at) Point(-1); };
             cell.PointerPressed += (_, e) =>
             {
-                if (!_open || !e.GetCurrentPoint(cell).Properties.IsLeftButtonPressed) return;
+                if (!e.GetCurrentPoint(cell).Properties.IsLeftButtonPressed) return;
+                TileTapped?.Invoke(at);
+                if (!_open) return;
                 e.Handled = true;
                 Discard(at);
             };

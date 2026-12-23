@@ -1,0 +1,198 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Avalonia.Threading;
+using KshMahjong.Core.Screen;
+
+namespace KshMahjong.Services;
+
+// 작혼 같이 보기: 디스코드 창을 1초에 두세 번 찍어서 읽고, 바뀐 것을 화면(WatchView)에 알림
+//  - 읽기는 뒤에서 돌고 알림은 화면 쪽 순서로 옴
+//  - 고쳐 준 패 모양과 이름표는 screen.json 에 저장 (이 PC 에만)
+public sealed class Watch
+{
+    public static IWindows Windows { get; set; } = new DesktopWindows();
+    public static int Pace { get; set; } = 330;             // 한 번 찍고 다음까지 (밀리초)
+
+    // 한 번 본 결과. Window = null 이면 볼 창을 못 찾음
+    public sealed record Look(ScreenWindow? Window, Watched Seen, Frame? Frame, bool Minimized);
+
+    private readonly Watcher _watcher;
+    private CancellationTokenSource? _stop;
+    private volatile ScreenWindow? _window;
+    private volatile bool _picked;                          // 사람이 고른 창 (못 찾아도 딴 창으로 안 옮김)
+    private readonly object _reading = new();
+
+    public event Action<Look>? Seen;
+    public Follower Follower => _watcher.Follower;
+
+    public Watch()
+    {
+        var eyes = new Eyes();
+        _watcher = new Watcher(eyes);
+        try
+        {
+            if (File.Exists(FilePath) && JsonSerializer.Deserialize<Saved>(File.ReadAllText(FilePath)) is { } saved)
+            {
+                foreach (var t in saved.Tiles.Where(t => t.Patch.Length == Eyes.W * Eyes.H * 3 && t.Tile is >= -1 and < Tiles.Ids)) eyes.Teach(new(t.Tile, t.Patch));
+                _watcher.Known.AddRange(saved.Names.Where(n => n.Pixels.Length == n.Width * n.Height && n.Width > 0));
+            }
+        }
+        catch
+        {
+            try { File.Move(FilePath, FilePath + ".broken", overwrite: true); } catch { }     // 지우지 않고 옆에 남김
+        }
+    }
+
+    public void Start()
+    {
+        Stop();
+        _window = null;
+        _picked = false;
+        lock (_reading) _watcher.Reset();
+        _stop = new CancellationTokenSource();
+        var stop = _stop.Token;
+        _ = Task.Run(() => RunAsync(stop), stop);
+    }
+
+    public void Stop()
+    {
+        _stop?.Cancel();
+        _stop = null;
+    }
+
+    // 볼 창을 사람이 고름
+    public void Pick(ScreenWindow window)
+    {
+        lock (_reading)
+        {
+            _watcher.Reset();
+            _window = window;
+            _picked = true;
+        }
+    }
+
+    private async Task RunAsync(CancellationToken stop)
+    {
+        int lost = 0;
+        while (!stop.IsCancellationRequested)
+        {
+            var clock = Stopwatch.StartNew();
+            Look look;
+            try { look = Once(ref lost); }
+            catch (Exception) when (!stop.IsCancellationRequested) { look = new(null, new(WatchState.Lost), null, false); }
+            Dispatcher.UIThread.Post(() => { if (!stop.IsCancellationRequested) Seen?.Invoke(look); });
+            // 못 찾은 동안은 창 전체를 훑느라 몇 초씩 걸림 -> 걸린 만큼은 쉼
+            int took = (int)clock.ElapsedMilliseconds;
+            int rest = look.Seen.State == WatchState.Lost ? Math.Max(took, Math.Min(Pace * 4, 1500)) : Math.Max(Pace / 6, Pace - took);
+            try { await Task.Delay(rest, stop); } catch (OperationCanceledException) { return; }
+        }
+    }
+
+    private Look Once(ref int lost)
+    {
+        lock (_reading)
+        {
+            if (_window is { } w)
+            {
+                if (Windows.Minimized(w)) return new(w, new(WatchState.Lost), null, true);
+                var frame = Windows.Grab(w);
+                var seen = frame == null ? new Watched(WatchState.Lost) : _watcher.Look(frame);
+                // 저절로 고른 창에서 게임이 사라졌으면 (공유를 껐다 켬) 다른 창도 찾아봄
+                lost = seen.State == WatchState.Lost ? lost + 1 : 0;
+                if (!_picked && (frame == null || lost >= 3)) _window = null;
+                return new(w, seen, frame, false);
+            }
+            Look? best = null;
+            foreach (var one in Windows.All().Where(x => x.Likely))
+            {
+                if (Windows.Minimized(one)) { best ??= new(one, new(WatchState.Lost), null, true); continue; }
+                if (Windows.Grab(one) is not { } frame) continue;
+                var seen = _watcher.Look(frame);
+                if (seen.State != WatchState.Lost)
+                {
+                    _window = one;
+                    lost = 0;
+                    return new(one, seen, frame, false);
+                }
+                if (best?.Frame == null) best = new(one, seen, frame, false);
+            }
+            return best ?? new(null, new(WatchState.Lost), null, false);
+        }
+    }
+
+    // ================= 고치기 =================
+    // 잘못 읽은 칸 (tile -1 = 패가 아님)
+    public void Correct(Frame frame, Quad at, int tile)
+    {
+        lock (_reading) _watcher.Correct(frame, at, tile);
+        Save();
+    }
+
+    public void TrustName(Names.Tag tag)
+    {
+        lock (_reading) _watcher.Trust(tag);
+        Save();
+    }
+
+    // 지금까지 기억한 것 (설정 화면). 지우면 screen.json 을 .bak 으로 밀어 둠
+    public static (int Tiles, int Names) Remembered()
+    {
+        try
+        {
+            return File.Exists(FilePath) && JsonSerializer.Deserialize<Saved>(File.ReadAllText(FilePath)) is { } saved ? (saved.Tiles.Count, saved.Names.Count) : (0, 0);
+        }
+        catch
+        {
+            return (0, 0);
+        }
+    }
+
+    public static void Forget()
+    {
+        try { if (File.Exists(FilePath)) File.Move(FilePath, FilePath + ".bak", overwrite: true); } catch { }
+    }
+
+    // 찍힌 그림을 파일로 (다르게 읽을 때 보여 주기용). 이 PC 의 사진 폴더에만 둠
+    public static string PictureFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "KSH Mahjong");
+
+    public static string? SavePicture(Frame frame)
+    {
+        try
+        {
+            Directory.CreateDirectory(PictureFolder);
+            string path = Path.Combine(PictureFolder, $"작혼 {DateTime.Now:yyyy-MM-dd HHmmss}.png");
+            File.WriteAllBytes(path, frame.Png());
+            return path;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // 그 칸을 똑바로 편 그림 (고칠 때 보여 줌)
+    public (byte[] Bgr, int Width, int Height)? Picture(Frame frame, Quad at)
+    {
+        if (_watcher.Fit is not { } fit) return null;
+        const int w = 108, h = 144;
+        var v = new float[w * h * 3];
+        frame.Cut(at, fit, w, h, v);
+        return (v.Select(x => (byte)Math.Clamp(x, 0, 255)).ToArray(), w, h);
+    }
+
+    private sealed class Saved
+    {
+        public List<Lesson> Tiles { get; set; } = new();
+        public List<Names.Tag> Names { get; set; } = new();
+    }
+    private sealed record Lesson(int Tile, byte[] Patch);
+    private static string FilePath => Path.Combine(Settings.FolderPath, "screen.json");
+
+    private void Save()
+    {
+        Saved saved;
+        lock (_reading)
+            saved = new Saved { Tiles = _watcher.Eyes.Lessons.Select(t => new Lesson(t.Tile, t.Patch)).ToList(), Names = _watcher.Known.ToList() };
+        Settings.WriteFile(FilePath, JsonSerializer.Serialize(saved));
+    }
+}

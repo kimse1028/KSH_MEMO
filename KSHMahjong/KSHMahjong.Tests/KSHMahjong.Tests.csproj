@@ -20,6 +20,8 @@
     <ProjectReference Include="..\KSHMahjong.Core\KSHMahjong.Core.csproj" />
     <!-- 앱끼리 신호 (Avalonia 판 공용). 화면 없이 되는 파일이라 여기서 점검 -->
     <Compile Include="..\..\Shared\Avalonia\AppPipe.cs" Link="Shared\AppPipe.cs" />
+    <!-- 화면 읽기 점검에서 대국 화면을 그릴 때 쓰는 패 그림 (CC0) -->
+    <None Include="..\KSHMahjong\Assets\Tiles\*.png" Link="Tiles\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

@@ -129,30 +129,36 @@ public sealed class RiverView : Control
         InvalidateVisual();
     }
 
-    public override void Render(DrawingContext dc)
+    // 놓인 순서대로 패 자리
+    private IEnumerable<(int Index, Rect At)> Places()
     {
         double x = 0;
         for (int i = 0; i < _tiles.Count; i++)
         {
             int row = Math.Min(i / 6, 2);
             if (i % 6 == 0 && i / 6 <= 2) x = 0;
-            var t = _tiles[i];
             double top = row * (_h + Gap);
-            Rect at;
-            if (t.Riichi)
-            {
-                // 눕힌 패: 왼쪽으로 90도 돌려서 줄 바닥에 맞춤
-                at = new Rect(x, top + _h - _w, _h, _w);
-                TileArt.DrawTurned(dc, at, t.Tile, _dora(t.Tile), t.Drawn);
-            }
-            else
-            {
-                at = new Rect(x, top, _w, _h);
-                TileArt.Draw(dc, at, t.Tile, _dora(t.Tile), t.Drawn);
-            }
+            // 눕힌 패: 왼쪽으로 90도 돌려서 줄 바닥에 맞춤
+            var at = _tiles[i].Riichi ? new Rect(x, top + _h - _w, _h, _w) : new Rect(x, top, _w, _h);
+            yield return (i, at);
+            x += at.Width + Gap;
+        }
+    }
+
+    // 누른 자리의 패 (울려 나간 패는 빼고 몇 번째인지). 없으면 -1
+    public int IndexAt(Point p) => Places().Where(t => t.At.Contains(p)).Select(t => t.Index).DefaultIfEmpty(-1).First();
+    public Rect PlaceForTest(int index) => Places().First(t => t.Index == index).At;
+
+    public override void Render(DrawingContext dc)
+    {
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(Bounds.Size));         // 빈 곳도 누름을 받게
+        foreach (var (i, at) in Places())
+        {
+            var t = _tiles[i];
+            if (t.Riichi) TileArt.DrawTurned(dc, at, t.Tile, _dora(t.Tile), t.Drawn);
+            else TileArt.Draw(dc, at, t.Tile, _dora(t.Tile), t.Drawn);
             if (_marked.Contains(Tiles.Kind(t.Tile)) || _last && i == _tiles.Count - 1)
                 dc.DrawRectangle(null, new Pen(KshUi.Brush("AccentBrush"), 2.4), new RoundedRect(at.Inflate(-0.4), _w * 0.13));
-            x += at.Width + Gap;
         }
     }
 }

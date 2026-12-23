@@ -81,6 +81,10 @@ public sealed class MatchTable : Grid
     private readonly Seat[] _seats = new Seat[4];
     private readonly TextBlock _round = Ui.Text("", 16, "TextBrush", FontWeight.SemiBold);
     private readonly TextBlock _left = Ui.Text("", 11, "MutedBrush", margin: new Thickness(0, 2, 0, 8));
+    // 패를 눌렀을 때 (화면 읽기에서 잘못 읽은 패 고치기): (자리, 버림패 몇 번째) / (자리, 몸통 몇 번째) / 도라 몇 번째
+    public event Action<int, int>? RiverTapped, MeldTapped;
+    public event Action<int>? DoraTapped;
+    private bool _tap;
     private readonly StackPanel _dora = new() { Orientation = Orientation.Horizontal, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
 
     public MatchTable()
@@ -112,6 +116,11 @@ public sealed class MatchTable : Grid
         {
             var r = river[i];
             var view = new RiverView(RiverTile);
+            int seat = i;
+            view.PointerPressed += (_, e) =>
+            {
+                if (_tap && e.GetCurrentPoint(view).Properties.IsLeftButtonPressed && view.IndexAt(e.GetPosition(view)) is >= 0 and var at) RiverTapped?.Invoke(seat, at);
+            };
             Children.Add(new LayoutTransformControl { LayoutTransform = new RotateTransform(r.Angle), Child = view, HorizontalAlignment = r.H, VerticalAlignment = r.V, Margin = r.Gap }.At(r.Row, r.Col));
 
             var melds = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -158,18 +167,25 @@ public sealed class MatchTable : Grid
 
     private static readonly string[] SeatNames = { "나", "하가", "대면", "상가" };
 
-    // faces: 자리마다 캐릭터 (0 = 나 = 지금 테마)
-    public void Seats(IReadOnlyList<CharacterTheme> faces)
+    // 패를 누를 수 있게
+    public void Tappable()
+    {
+        _tap = true;
+        foreach (var s in _seats) s.River.Cursor = KshUi.Hand;
+    }
+
+    // faces: 자리마다 캐릭터 (0 = 나 = 지금 테마). names = false 면 자리 이름만 (작혼 판을 볼 때)
+    public void Seats(IReadOnlyList<CharacterTheme> faces, bool names = true)
     {
         for (int i = 0; i < 4; i++)
         {
             _seats[i].Photo.Source = ThemePalette.Image(faces[i], "profile-144.png");
-            _seats[i].Name.Text = i == 0 ? "나" : $"{SeatNames[i]} {faces[i].Name}";
+            _seats[i].Name.Text = i == 0 ? "나" : names ? $"{SeatNames[i]} {faces[i].Name}" : SeatNames[i];
         }
     }
 
-    // last: 지금 막 버린 자리 (그 패에 테두리)
-    public void Show(GameView v, int last = -1)
+    // last: 지금 막 버린 자리 (그 패에 테두리), scores = false: 점수를 아직 모름 (작혼 화면에서 못 읽음)
+    public void Show(GameView v, int last = -1, bool scores = true)
     {
         bool Dora(int id) => v.DoraCount(id) > 0;
         for (int i = 0; i < 4; i++)
@@ -182,10 +198,17 @@ public sealed class MatchTable : Grid
             s.Wind.Res(TextBlock.ForegroundProperty, dealer ? "AccentBrush" : i == 0 ? "TextBrush" : "MutedBrush");
             s.Stick.Opacity = riichi ? 1 : 0;
             s.Ring.Res(Border.BorderBrushProperty, riichi ? "HoldBrush" : "TransparentBrush");
-            s.Score.Text = v.Scores[i].ToString("#,0");
+            s.Score.Text = scores ? v.Scores[i].ToString("#,0") : "-";
             // 내 몸통은 손패 옆에 크게
             s.Melds.Children.Clear();
-            if (i > 0) foreach (var m in v.Melds[i].Reverse()) s.Melds.Children.Add(new MeldView(m, MeldTile, Dora) { VerticalAlignment = VerticalAlignment.Bottom });
+            if (i > 0)
+                for (int k = v.Melds[i].Count - 1; k >= 0; k--)
+                {
+                    var meld = new MeldView(v.Melds[i][k], MeldTile, Dora) { VerticalAlignment = VerticalAlignment.Bottom };
+                    int seat = i, at = k;
+                    if (_tap) { meld.Cursor = KshUi.Hand; meld.PointerPressed += (_, _) => MeldTapped?.Invoke(seat, at); }
+                    s.Melds.Children.Add(meld);
+                }
         }
         _round.Text = Match.RoundName(v.RoundIndex) + (v.Honba > 0 ? $" {v.Honba}본장" : "");
         _left.Text = $"남은 패 {v.WallLeft}" + (v.Sticks > 0 ? $" · 리치봉 {v.Sticks}" : "");
@@ -195,6 +218,8 @@ public sealed class MatchTable : Grid
         {
             var tile = new TileView(id, size);
             ToolTip.SetTip(tile, $"도라 표시패 {Tiles.Name(id)} · 도라는 {Tiles.Name(Tiles.DoraFrom(id))}");
+            int which = _dora.Children.Count;
+            if (_tap) { tile.Cursor = KshUi.Hand; tile.PointerPressed += (_, _) => DoraTapped?.Invoke(which); }
             _dora.Children.Add(tile);
         }
     }
@@ -205,6 +230,8 @@ public sealed class MatchTable : Grid
         var list = kinds.ToList();
         foreach (var s in _seats) s.River.Mark(list);
     }
+
+    public RiverView RiverForTest(int seat) => _seats[seat].River;
 
     // "퐁", "리치" 한마디: 얼굴 위에 잠깐
     public void Say(int seat, string text)

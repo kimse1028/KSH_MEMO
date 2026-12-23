@@ -294,6 +294,42 @@ public sealed class Round
         return new Ended(r);
     }
 
+    // ================= 밖에서 읽은 판 =================
+
+    // 이 규칙으로 두지 않은 판(화면에서 읽은 작혼 판)에서 지금 내가 고를 수 있는 것. 고를 게 없으면 null
+    //  - from < 0: 내 차례 (v.Hand 의 마지막이 뽑은 패. v.Drawn 이 false 면 방금 울었음), 아니면 from 자리가 tile 을 버림
+    //  - passed: 내가 마지막으로 버린 뒤 (리치했으면 리치한 뒤) 지나간 패. 내 대기가 들어 있으면 론을 못 함
+    public static Ask? AskFor(GameView v, int tile, int from, ulong passed = 0, bool rinshan = false)
+    {
+        var wall = new int[136];
+        for (int i = 0; i < v.DoraIndicators.Count && i < 5; i++) wall[126 + i] = v.DoraIndicators[i];
+        int kans = v.Melds.Sum(m => m.Count(x => x.Kan));
+        var r = new Round(0, v.Scores.ToArray(), v.RoundIndex, v.LastRound, v.DealerSeat, v.Honba, v.Sticks, wall)
+        {
+            _kans = kans, _next = 122 - kans - v.WallLeft, _doraShown = Math.Max(1, v.DoraIndicators.Count),
+            _anyCall = v.Melds.Any(m => m.Count > 0), Turn = from < 0 ? 0 : from,
+        };
+        for (int i = 0; i < 4; i++)
+        {
+            r._seats[i].River.AddRange(v.Rivers[i]);
+            r._seats[i].Melds.AddRange(v.Melds[i]);
+            r._seats[i].Riichi = v.Riichi[i];
+        }
+        var me = r._seats[0];
+        me.Hand.AddRange(v.Hand);
+        if (from < 0)
+        {
+            int drawn = v.Drawn ? v.Hand[^1] : -1;
+            var acts = r.TurnActs(0, drawn, drawn < 0 && me.Melds.Count > 0 && me.Melds[^1].Called >= 0 ? Swap(me.Melds[^1]) : 0, rinshan);
+            return acts.Count > 1 ? new Ask(0, acts, drawn, -1) : null;
+        }
+        if ((Waits(me) & passed) != 0) me.TurnFuriten = true;
+        var calls = r.Reactions(0, from, tile);
+        if (calls.Count == 0) return null;
+        calls.Add(new Act(ActKind.Pass));
+        return new Ask(0, calls, tile, from);
+    }
+
     // ================= 할 수 있는 것 =================
 
     private List<Act> TurnActs(int p, int drawn, ulong banned, bool rinshan)

@@ -267,7 +267,7 @@ public sealed class MatchView : Grid
         return $"{(from == 0 ? "나" : _faces[from].Name)}의 {Tiles.Name(m.Ask.Tile)}";
     }
 
-    private static string Question(Ask ask)
+    internal static string Question(Ask ask)
     {
         if (ask.Can(ActKind.Tsumo) || ask.Can(ActKind.Ron)) return "날까, 더 노릴까";
         if (ask.MyTurn) return ask.Can(ActKind.Riichi) ? "리치할까, 무엇을 버릴까" : "무엇을 버릴까";
@@ -277,10 +277,14 @@ public sealed class MatchView : Grid
     // 손패 밑: 추천에 초록 줄. 누가 리치했으면 패마다 바로 쏘일 확률
     private void Notes(Game.Moment m, bool show, Act? mine = null)
     {
-        if (!m.Ask.MyTurn) return;
+        if (m.Ask.MyTurn) _hand.Note(NoteOf(m, show, mine));
+    }
+
+    internal static Func<int, (string Text, string Brush, string? Line)> NoteOf(Game.Moment m, bool show, Act? mine)
+    {
         var a = m.Advice;
         bool threat = Enumerable.Range(1, 3).Any(q => m.View.Riichi[q]);
-        _hand.Note(tile =>
+        return tile =>
         {
             if (!show || a == null) return ("", "MutedBrush", null);
             var best = a.Best.Act;
@@ -288,7 +292,7 @@ public sealed class MatchView : Grid
             double risk = a.Choices.Where(c => c.Act.IsDiscard && c.Act.Tile == tile).Select(c => c.FirstRisk).DefaultIfEmpty(-1).First();
             string text = threat && risk >= 0 ? HandRow.Percent(risk) : "";
             return (text, risk >= 0.05 ? "HoldTextBrush" : risk < 0.005 ? "DoneTextBrush" : "MutedBrush", good ? "DoneBrush" : bad ? "HoldBrush" : null);
-        });
+        };
     }
 
     // ================= 단추 =================

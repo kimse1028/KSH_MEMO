@@ -1,0 +1,214 @@
+using KshMahjong.Core.Screen;
+
+namespace KSHMahjong.Tests;
+
+// 화면 읽기: 규칙 엔진으로 둔 판을 작혼 화면처럼 그리고(Painter), 다시 읽어서(Finder·Reader·Follower) 원래 판과 같은지
+public class ScreenTests
+{
+    private static readonly Pt DoraAt = new(-0.87, -0.445);
+    private static readonly Painter Painter = new(id => File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Tiles", id + ".png")));
+    private static Shot ShotOf(Round r) => Painter.ShotOf(r, DoraAt);
+
+    private static string Seen(GameView v) => string.Join("/", v.Rivers.Select(r => string.Join(" ", r.Where(t => !t.Called).Select(t => t.Tile))))
+        + " | 울려 나감 " + string.Join("/", v.Rivers.Select(r => string.Join(" ", r.Where(t => t.Called).Select(t => t.Tile))))
+        + " | " + string.Join("/", v.Melds.Select(m => string.Join(" ", m.Select(x => $"{x.Type}{x.Kind}<{x.From}"))))
+        + " | 손 " + string.Join(" ", v.Hand.Order()) + " | 도라 " + string.Join(" ", v.DoraIndicators) + " | 리치 " + string.Join(" ", v.Riichi)
+        + $" | 남은 {v.WallLeft} 바람 {v.SeatWind} 뽑음 {v.Drawn} 순 {v.Turn} 국 {v.RoundIndex} 점수 {string.Join(",", v.Scores)} 봉 {v.Sticks}";
+
+    private static string Acts(Ask? a) => a == null ? "없음" : string.Join(", ", a.Acts.Select(x => x with { Tile = x.Kind == ActKind.ClosedKan ? Tiles.Kind(x.Tile) : x.Tile }).Select(x => x.ToString()).Order());
+
+    // 화면을 띄엄띄엄 봐도 (내 차례 말고는 looks 비율만) 판과 고를 수 있는 것이 똑같은지
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(0.3)]
+    [InlineData(0.0)]
+    public void FollowsWholeMatches(double looks)
+    {
+        var random = new Random(5);
+        var follower = new Follower();
+        int asks = 0, wrong = 0, answers = 0, known = 0;
+        var notes = new List<string>();
+        for (int seed = 0; seed < 25; seed++)
+        {
+            var match = new Match(seed, true);
+            var bot = new Bot();
+            follower.Reset();
+            while (true)
+            {
+                var r = match.Current;
+                (Spot Spot, Act Act)? last = null;
+                // 내가 고른 것을 다음 화면에서 알아채는지
+                void Answered()
+                {
+                    if (last is not { } l || follower.Answered(l.Spot) is not { } seen) return;
+                    known++;
+                    if (seen != l.Act && seen.Kind != ActKind.Pass) { wrong++; notes.Add($"{l.Act} 을 {seen} 로 봄"); }
+                    last = null;
+                }
+                foreach (var step in r.Play())
+                {
+                    if (step is not Ask ask)
+                    {
+                        if (step is not Ended && random.NextDouble() < looks) { follower.Feed(ShotOf(r)); Answered(); }
+                        continue;
+                    }
+                    if (ask.Seat != 0) { ask.Answer = bot.Choose(r.View(ask.Seat), ask); continue; }
+                    asks++;
+                    var truth = r.View(0);
+                    var spot = follower.Feed(ShotOf(r));
+                    Answered();
+                    string want = Seen(truth) + " :: " + Acts(ask), got = spot == null ? "못 알아챔" : Seen(spot.View) + " :: " + Acts(spot.Ask);
+                    if (want != got && wrong++ < 6) notes.Add($"{seed} {ask.From}\n 진짜 {want}\n 읽음 {got}");
+                    ask.Answer = bot.Choose(truth, ask);
+                    if (spot != null && ask.Answer.Value.Kind is not (ActKind.Tsumo or ActKind.Ron or ActKind.NineKinds)) { last = (spot, ask.Answer.Value); answers++; }
+                }
+                if (!match.Next()) break;
+            }
+        }
+        Assert.True(asks > 3000, $"물어본 자리 {asks}");
+        if (looks >= 1) Assert.True(known > answers * 0.97, $"고른 것 {answers}개 중 {known}개 알아챔");
+        // 띄엄띄엄 보면 버린 순서를 어림하는 곳이 있어 후리텐이 아주 가끔 다름
+        Assert.True(wrong <= asks * (looks >= 1 ? 0 : 0.01), $"{asks}자리 중 {wrong}자리 다름\n" + string.Join("\n", notes));
+    }
+
+    private static string Seen(Shot s) => string.Join(" ", s.Hand.Select(t => t.Tile)) + " +" + s.Drawn?.Tile
+        + " | " + string.Join("/", s.Rivers.Select(r => string.Join(" ", r.Select(t => t.Tile + (t.Side ? "'" : "")))))
+        + " | " + string.Join("/", s.Melds.Select(m => string.Join(" ", m.Select(x => $"{x.Meld.Type}{x.Meld.Kind}<{x.Meld.From}({string.Join(",", x.Meld.Tiles.Order())})"))))
+        + " | " + string.Join(" ", s.Dora.Select(t => t.Tile)) + $" | 오야 {s.Dealer} 차례 {s.Turn} 점수 {string.Join(",", s.Scores)} 봉 {s.Sticks} 본장 {s.Honba}";
+
+    // 그림으로 그려서 진짜로 읽기: 칸 자리(Camera), 자르기(Frame), 신경망(tiles.bin), 몸통 나누기까지
+    [Fact]
+    public void ReadsPaintedBoards()
+    {
+        var match = new Match(3, false);
+        var bot = new Bot();
+        int asks = 0, boards = 0, right = 0;
+        var notes = new List<string>();
+        var fit = new Fit(700, 660, 372);
+        do
+        {
+            var r = match.Current;
+            foreach (var step in r.Play())
+            {
+                if (step is not Ask ask) continue;
+                if (ask.Seat == 0 && asks++ % 6 == 5)
+                {
+                    var truth = ShotOf(r);
+                    var got = new Reader(new Eyes()).Read(Painter.Draw(truth, DoraAt, 1320, 744, fit), fit);
+                    boards++;
+                    if (got.Ok && Seen(got) == Seen(truth)) right++;
+                    else notes.Add($"{got.Problem}\n 진짜 {Seen(truth)}\n 읽음 {Seen(got)}");
+                }
+                ask.Answer = bot.Choose(r.View(ask.Seat), ask);
+            }
+        } while (match.Next());
+        Assert.True(boards >= 12, $"그린 판 {boards}");
+        Assert.True(right == boards, $"{boards}판 중 {right}판 맞음\n" + string.Join("\n", notes.Take(6)));
+    }
+
+    // 창 안 어디에 얼마만 하게 있어도 찾기. 게임이 아닌 화면은 못 찾아야 함
+    [Theory]
+    [InlineData(1320, 744, 700, 660, 372)]
+    [InlineData(1600, 900, 610, 790, 430)]
+    [InlineData(1920, 1080, 756, 1080, 531)]
+    public void FindsTheGameInsideTheWindow(int width, int height, double scale, double x, double y)
+    {
+        var r = Middle();
+        var truth = ShotOf(r);
+        var frame = Painter.Draw(truth, DoraAt, width, height, new Fit(scale, x, y));
+        var eyes = new Eyes();
+        var found = Finder.Find(frame, eyes);
+        Assert.NotNull(found);
+        var fit = found.Value.Fit;
+        Assert.InRange(fit.Scale / scale, 0.994, 1.006);
+        Assert.InRange(fit.X, x - scale * 0.006, x + scale * 0.006);
+        Assert.InRange(fit.Y, y - scale * 0.006, y + scale * 0.006);
+        Assert.Equal(Seen(truth), Seen(new Reader(eyes).Read(frame, fit)));
+    }
+
+    [Fact]
+    public void DoesNotFindAGameWhereThereIsNone()
+    {
+        var frame = new Frame(1280, 720);
+        var random = new Random(4);
+        for (int i = 0; i < 60; i++)
+        {
+            int x0 = random.Next(1200), y0 = random.Next(660), w = random.Next(20, 400), h = random.Next(10, 200);
+            byte b = (byte)random.Next(256), g = (byte)random.Next(256), red = (byte)random.Next(256);
+            for (int y = y0; y < Math.Min(720, y0 + h); y++)
+                for (int x = x0; x < Math.Min(1280, x0 + w); x++) (frame.Data[(y * 1280 + x) * 4], frame.Data[(y * 1280 + x) * 4 + 1], frame.Data[(y * 1280 + x) * 4 + 2]) = (b, g, red);
+        }
+        Assert.Null(Finder.Find(frame, new Eyes()));
+    }
+
+    // 버림패가 몇 줄 쌓인 내 차례
+    private static Round Middle()
+    {
+        var r = new Match(3, false).Current;
+        var bot = new Bot();
+        foreach (var step in r.Play())
+        {
+            if (step is not Ask ask) continue;
+            if (ask.Seat == 0 && ask.MyTurn && r.RiverOf(0).Count == 7) break;
+            ask.Answer = bot.Choose(r.View(ask.Seat), ask);
+        }
+        return r;
+    }
+
+    // 잘못 읽은 패를 고쳐 주면 다음부터 그 모양은 그 패로 읽음
+    [Fact]
+    public void RemembersCorrections()
+    {
+        var truth = ShotOf(Middle());
+        var fit = new Fit(700, 660, 372);
+        var frame = Painter.Draw(truth, DoraAt, 1320, 744, fit);
+        var eyes = new Eyes();
+        var reader = new Reader(eyes);
+        var first = reader.Read(frame, fit).Hand[0];
+        int other = first.Tile == 30 ? 29 : 30;
+        eyes.Teach(Eyes.Lesson(frame, fit, first.At, other));
+        Assert.Equal(other, reader.Read(frame, fit).Hand[0].Tile);
+        // 저장했다가 다시 열어도
+        var again = new Eyes();
+        foreach (var t in eyes.Lessons) again.Teach(new Eyes.Taught(t.Tile, (byte[])t.Patch.Clone()));
+        Assert.Equal(other, new Reader(again).Read(frame, fit).Hand[0].Tile);
+        // 다른 패는 그대로
+        Assert.Equal(truth.Hand.Skip(1).Where(t => t.Tile != first.Tile).Select(t => t.Tile), new Reader(again).Read(frame, fit).Hand.Skip(1).Where(t => t.Tile != other).Select(t => t.Tile));
+        again.Forget();
+        Assert.Equal(first.Tile, new Reader(again).Read(frame, fit).Hand[0].Tile);
+    }
+
+    // 그림만 넣어서 처음부터 끝까지: 찾기 -> 두 번 확인 -> 상대 확인 -> 내가 고를 자리
+    [Theory]
+    [InlineData("AI(Easy)", "AI(Easy)", "AI(Easy)", WatchState.Reading)]
+    [InlineData("KIM", "LEO", "MAKO", WatchState.People)]
+    [InlineData("AI(Easy)", "KIM", "AI(Easy)", WatchState.People)]
+    [InlineData("KAI", "KAI", "KAI", WatchState.AskName)]
+    public void HelpsOnlyAgainstComputers(string right, string top, string left, WatchState want)
+    {
+        var r = Middle();
+        var fit = new Fit(756, 1080, 531);
+        var frame = Painter.Draw(ShotOf(r), DoraAt, 1920, 1080, fit, right, top, left);
+        var watcher = new Watcher(new Eyes());
+        Assert.Equal(WatchState.Moving, watcher.Look(frame).State);          // 처음 본 장면은 한 번 더 봄
+        Watched seen = null!;
+        for (int i = 0; i < 5; i++)
+        {
+            seen = watcher.Look(frame);
+            if (want != WatchState.Reading) { Assert.Null(seen.Spot); Assert.Null(seen.View); }
+        }
+        Assert.Equal(want, seen.State);
+        if (want == WatchState.AskName)
+        {
+            watcher.Trust(seen.Names!.Tag);
+            seen = watcher.Look(frame);
+            want = WatchState.Reading;
+        }
+        Assert.Equal(want, seen.State);
+        if (want != WatchState.Reading) return;
+        Assert.Equal(r.View(0).Hand.Order(), seen.Spot!.View.Hand.Order());
+        Assert.True(seen.Spot.Ask.MyTurn);
+        // 게임이 아닌 화면으로 바뀌면 훈수도 멈춤
+        Assert.Null(watcher.Look(new Frame(1920, 1080)).Spot);
+    }
+}

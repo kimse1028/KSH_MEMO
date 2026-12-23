@@ -12,8 +12,14 @@
     <Optimize>true</Optimize>
   </PropertyGroup>
 
+  <!-- 작혼 화면 읽기(Screen/): 패와 숫자를 알아보는 작은 신경망의 무게. 무료 패 그림·글꼴로만 학습 (THIRD-PARTY-NOTICES.md) -->
+  <ItemGroup>
+    <EmbeddedResource Include="Screen\*.bin" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="KSHMahjong.Tests" />
+    <InternalsVisibleTo Include="KSHMahjong" />
   </ItemGroup>
 
 </Project>

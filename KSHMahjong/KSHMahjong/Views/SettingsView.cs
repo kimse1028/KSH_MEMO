@@ -17,6 +17,8 @@ public sealed class SettingsView : Grid
     private readonly Dictionary<bool, RadioButton> _south = new(), _after = new();
     private readonly ToggleButton _dark, _voice;
     private readonly TextBlock _timeNote = Note(), _lengthNote = Note(), _coachNote = Note(), _darkNote = Note(), _voiceNote = Note(), _dataNote = Note();
+    private readonly TextBlock _screenNote = Note();
+    private readonly Control _screenLine;
     private bool _rendering;
 
     private static TextBlock Note() => Ui.Text("", 12, "MutedBrush", margin: new Thickness(0, 3, 0, 0)).Wrap();
@@ -42,6 +44,11 @@ public sealed class SettingsView : Grid
         left.Children.Add(Header("대국", top: 20));
         left.Children.Add(Line("길이", _lengthNote, Segments("length", _south, new[] { false, true }, v => v ? "반장전" : "동풍전", v => Settings.Current.South = v)));
         left.Children.Add(Line("훈수", _coachNote, Segments("coachWhen", _after, new[] { false, true }, v => v ? "고른 뒤 보기" : "바로 보기", v => Settings.Current.CoachAfter = v)));
+
+        // 작혼 같이 보기에서 고쳐 준 것이 있을 때만 보임
+        var forget = new Button { Content = "지우기", FontSize = 13 }.Themed("TextButton");
+        forget.Click += (_, _) => { Watch.Forget(); Render(); };
+        left.Children.Add(_screenLine = Line("작혼 화면에서 배운 것", _screenNote, forget));
 
         left.Children.Add(Header("보기", top: 20));
         _dark = Switch(v => _window.SetTheme(ThemeManager.Current.Key, v));
@@ -82,6 +89,10 @@ public sealed class SettingsView : Grid
         _timeNote.Text = KshVoice.Say("mahjong.set.time");
         _lengthNote.Text = KshVoice.Say("mahjong.set.length");
         _coachNote.Text = KshVoice.Say("mahjong.set.coach");
+        var (tiles, names) = Watch.Remembered();
+        _screenLine.IsVisible = tiles + names > 0;
+        _dataNote.Margin = new Thickness(0, tiles + names > 0 ? 6 : 26, 0, 0);
+        _screenNote.Text = string.Join(", ", new[] { tiles > 0 ? $"고쳐 준 패 {tiles}개" : "", names > 0 ? $"확인한 상대 이름 {names}개" : "" }.Where(t => t != ""));
         _darkNote.Text = KshVoice.Say("mahjong.set.dark");
         _voiceNote.Text = s.Voice ? $"“{KshVoice.Sample(ThemeManager.Current.Key)}”" : "정답, 결과, 안내 글을 캐릭터 말투로";
         _dataNote.Text = Platform.MacWords(KshVoice.Say("mahjong.set.data"));
