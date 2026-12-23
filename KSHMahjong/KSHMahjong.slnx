@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="KSHMahjong/KSHMahjong.csproj" />
+  <Project Path="KSHMahjong.Core/KSHMahjong.Core.csproj" />
+  <Project Path="KSHMahjong.Tests/KSHMahjong.Tests.csproj" />
+</Solution>

@@ -29,7 +29,7 @@ public static class SelfTest
             Directory.CreateDirectory(MacApps.SystemApps);
             Log($"칩 {MacApps.Arch}, 임시 폴더 {root}");
 
-            var apps = Products.All.Select(p => (Prefix: p.AssetPrefix, Bundle: MacApps.Of(p).Bundle, Exe: p.ProcessName, Product: (Product?)p))
+            var apps = MacApps.Supported.Select(p => (Prefix: p.AssetPrefix, Bundle: MacApps.Of(p).Bundle, Exe: p.ProcessName, Product: (Product?)p))
                 .Append(("KSHClient", MacApps.ClientBundle, "KSHClient", null)).ToList();
             foreach (var (prefix, bundle, exe, product) in apps)
             {

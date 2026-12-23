@@ -1,0 +1,52 @@
+<Window x:Class="KshMahjong.MainWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="KSH Mahjong"
+        Width="1160" Height="760" MinWidth="820" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgBrush}"
+        FontFamily="{DynamicResource UiFont}" FontSize="13"
+        Foreground="{DynamicResource TextBrush}"
+        UseLayoutRounding="True"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="44"
+        WindowDrawnDecorations.TitleBarDecorations="MinimizeButton,MaximizeButton,CloseButton">
+    <!-- 제목 줄을 창 안까지 넓혀서 바탕색이 이어지게 함. 단추는 운영체제 것 그대로 (Mac 왼쪽 신호등, Windows 오른쪽 최소화·최대화·닫기)
+         TitleBarDecorations: 기본값(All)은 제목·아이콘·전체 화면 단추까지 그려서 우리 제목, 설정 단추와 겹침 (CI 진짜 창 캡처에서 봄) -> 단추 셋만
+         -> 창 크기 바꾸기, 화면 나누기(Snap)도 운영체제 그대로 -->
+    <Grid RowDefinitions="44,*">
+        <Grid x:Name="TitleBar" Background="Transparent" ColumnDefinitions="Auto,Auto,*,Auto,Auto"
+              WindowDecorationProperties.ElementRole="TitleBar">
+            <Panel x:Name="TrafficSpace" Width="78">
+                <StackPanel x:Name="FakeTraffic" Orientation="Horizontal" Spacing="8" Margin="13,0,0,0" VerticalAlignment="Center" IsVisible="False">
+                    <Ellipse Width="12" Height="12" Fill="#FF5F57"/>
+                    <Ellipse Width="12" Height="12" Fill="#FEBC2E"/>
+                    <Ellipse Width="12" Height="12" Fill="#28C840"/>
+                </StackPanel>
+            </Panel>
+            <StackPanel x:Name="AppBadge" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0"
+                        Background="Transparent" ToolTip.ShowDelay="400">
+                <Image Source="{DynamicResource MascotHeadImage}" Width="20" Height="20" VerticalAlignment="Center"
+                       RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                <TextBlock Margin="8,0,0,0" FontSize="12" VerticalAlignment="Center">
+                    <Run x:Name="AppNameRun" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryBrush}"/><Run
+                         x:Name="VersionRun" FontSize="11" Foreground="{DynamicResource WaitingBrush}"/>
+                </TextBlock>
+                <Border x:Name="UpdatePill" Margin="10,0,0,0" CornerRadius="9" Padding="8,2" Cursor="Hand" VerticalAlignment="Center"
+                        Background="{DynamicResource AccentSoftBrush}" IsVisible="False"
+                        WindowDecorationProperties.ElementRole="User">
+                    <TextBlock x:Name="UpdateText" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                </Border>
+            </StackPanel>
+            <Button x:Name="SettingsButton" Grid.Column="3" Theme="{StaticResource IconButton}" Content="&#xE713;" Margin="0,0,10,0"
+                    VerticalAlignment="Center" Click="Settings_Click" WindowDecorationProperties.ElementRole="User"/>
+            <!-- Windows 최소화·최대화·닫기 자리 -->
+            <Panel x:Name="CaptionSpace" Grid.Column="4" Width="140"/>
+        </Grid>
+
+        <!-- 화면은 1160x716 에 맞춰 만들고, 창 크기에 맞춰 통째로 키우거나 줄임 (큰 모니터에선 패도 같이 커짐) -->
+        <Viewbox Grid.Row="1" Stretch="Uniform">
+            <Panel x:Name="Stage" Width="1160" Height="716"/>
+        </Viewbox>
+    </Grid>
+</Window>

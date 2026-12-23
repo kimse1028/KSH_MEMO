@@ -24,6 +24,10 @@ public static class MacApps
 
     private static readonly InstallOption Startup = new("startup", "로그인할 때 실행", "Mac 에 로그인하면 바로 켜짐", true);
 
+    // v3.6: KSH Mahjong 은 Windows 전용 (사용자 "맥은 안해도 될듯"). 카드는 보여 주고 "Windows 에서만 지원" 이라고 적음
+    public static bool WindowsOnly(Product p) => p.Key == "mahjong";
+    public static IReadOnlyList<Product> Supported { get; } = Products.All.Where(p => !WindowsOnly(p)).ToList();
+
     public static MacApp Of(Product p) => p.Key switch
     {
         "note" => new MacApp("KSH Note.app", "KSHNote.Instance", new[] { Startup }),

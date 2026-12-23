@@ -21,7 +21,7 @@ public static class SelfTest
 
     private sealed record Legacy(string SetupPrefix, string Name, string Icon);
 
-    // 예전 이름 (v2.10.1 노트, v0.7 Git). KSH Usage(v3.1)는 처음부터 KSH 이름이라 없음
+    // 예전 이름 (v2.10.1 노트, v0.7 Git). KSH Usage(v3.1)·KSH Mahjong(v3.6)은 처음부터 KSH 이름이라 없음
     private static Legacy? OldOf(Product p) => p.Key switch
     {
         "note" => new Legacy("HinamizawaNote", "Hinamizawa Note", "hinamizawa-note.ico"),
@@ -69,7 +69,7 @@ public static class SelfTest
         }
     }
 
-    // ===================== Note / Source / Usage =====================
+    // ===================== Note / Source / Usage / Mahjong =====================
 
     private static async Task TestProductAsync(Product product, string setupDir)
     {
@@ -168,7 +168,7 @@ public static class SelfTest
     private static async Task TestThemeLettersAsync(Product product, Installed installed)
     {
         // 꺼진 앱에 편지 -> 켜면 가져가서 저장
-        var first = product.Key switch { "note" => "rupa", "source" => "tomo", _ => "satoko" };
+        var first = product.Key switch { "note" => "rupa", "source" => "tomo", "mahjong" => "rena", _ => "satoko" };   // 기본 캐릭터와 다른 것으로 (Mahjong 기본 = 사토코)
         AppThemes.Write(product, first, false);
         var pending = AppThemes.ReadFromDisk(product);
         Check(pending.Pending && pending.Theme.Key == first, "꺼진 앱 테마가 '켜면 적용'으로 안 읽힘");

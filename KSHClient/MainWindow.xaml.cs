@@ -13,7 +13,7 @@ using KshClient.Views;
 
 namespace KshClient;
 
-// KSH Client 창: 카드 세 장(Note, Source, Usage. v3.0 은 두 장) + 시트(설치 고르기, 앱 테마, 설정, 제거 확인, Client 업데이트)
+// KSH Client 창: 카드 네 장(Note, Source, Usage, Mahjong. v3.0 은 두 장, v3.1 은 세 장) + 시트(설치 고르기, 앱 테마, 설정, 제거 확인, Client 업데이트)
 //  - 켤 때: 설치 목록(레지스트리)과 앱 테마는 바로 읽고, 릴리스 목록은 뒤에서 받아 카드에 "업데이트"를 띄움
 //  - 설치/업데이트/제거는 한 번에 하나씩 (다른 카드는 "대기 중")
 //  - 창으로 돌아올 때마다 설치 목록·테마를 다시 읽음 (Windows 설정에서 지웠거나 앱에서 테마를 바꿨을 수 있음)
@@ -32,7 +32,7 @@ public partial class MainWindow : Window
     public static Func<ReleaseAsset, IProgress<(long Done, long Total)>, CancellationToken, Task<string>> Download { get; set; } = Installer.DownloadAsync;
     // 설치 파일을 받지 않고 이 폴더에 있는 것을 씀 (KSHClient.exe --packages <폴더>, 인터넷 없는 PC 용)
     public static string? LocalPackages { get; set; }
-    // Note / Source / Usage 의 [업데이트] 알약을 누르면 "KSHClient.exe --update <note|source|usage>" 로 켜짐 -> 릴리스를 받는 대로 그 앱을 바로 업데이트
+    // Note / Source / Usage / Mahjong 의 [업데이트] 를 누르면 "KSHClient.exe --update <note|source|usage|mahjong>" 로 켜짐 -> 릴리스를 받는 대로 그 앱을 바로 업데이트
     public static string? PendingUpdate { get; set; }
 
     private readonly List<ProductCard> _cards = new();
@@ -590,6 +590,7 @@ public partial class MainWindow : Window
         "note" => KshVoice.Say("client.data.note"),
         "source" => KshVoice.Say("client.data.source"),
         "usage" => KshVoice.Say("client.data.usage"),
+        "mahjong" => KshVoice.Say("client.data.mahjong"),
         _ => p.DataNote,
     };
 

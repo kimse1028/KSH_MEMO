@@ -2,7 +2,7 @@ using System.IO;
 
 namespace KshClient.Services;
 
-// 설치 화면에서 고르는 것 하나 (설치 파일의 [Tasks] 이름과 같아야 함: installer/StickyTodo.iss, HinamizawaGit/installer/HinamizawaGit.iss, KSHUsage/installer/KSHUsage.iss)
+// 설치 화면에서 고르는 것 하나 (설치 파일의 [Tasks] 이름과 같아야 함: installer/StickyTodo.iss, HinamizawaGit/installer/HinamizawaGit.iss, KSHUsage/installer/KSHUsage.iss, KSHMahjong/installer/KSHMahjong.iss)
 public sealed record InstallOption(string Task, string Title, string Description, bool Default);
 
 // KSH Client 가 관리하는 앱 하나
@@ -65,8 +65,20 @@ public static class Products
         },
         QuitSignal: "KSHUsage.Quit");
 
-    // 원래 값: new[] { Note, Source }
-    public static readonly IReadOnlyList<Product> All = new[] { Note, Source, Usage };
+    // v3.6: KSH Mahjong (작혼 실력 훈련). 닫기(X)가 진짜 종료라 종료 신호 없이 창 닫기로 끔
+    public static readonly Product Mahjong = new(
+        "mahjong", "KSH Mahjong", "작혼 실력 훈련",
+        "패 효율 · 수비 · 밀기와 접기 · 복습",
+        "7E0B7C52-93A4-4C0D-8F2B-5D61C9E4A38F", "KSHMahjong", "KSHMahjong.exe",
+        "satoko", ThemeRequest.Mahjong, Path.Combine(LocalAppData, "KSHMahjong", "settings.json"),
+        "설정과 훈련 기록은 지우지 않음. 다시 설치하면 그대로 이어짐",
+        new[]
+        {
+            new InstallOption("desktopicon", "바탕화면 바로가기", "바탕화면에 KSH Mahjong 아이콘", true),
+        });
+
+    // 원래 값: new[] { Note, Source } -> v3.1 new[] { Note, Source, Usage }
+    public static readonly IReadOnlyList<Product> All = new[] { Note, Source, Usage, Mahjong };
 
     // 설치 폴더 이름 (Programs\KSH\<이것>): "KSH Note" -> "Note"
     public static string FolderName(Product product) => product.Name.StartsWith("KSH ") ? product.Name[4..] : product.Name;

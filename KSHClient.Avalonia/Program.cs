@@ -38,7 +38,7 @@ internal static class Program
         }
 
         int u = Array.IndexOf(args, "--update");
-        string? update = u >= 0 && u + 1 < args.Length && Products.All.Any(p => p.Key == args[u + 1]) ? args[u + 1] : null;
+        string? update = u >= 0 && u + 1 < args.Length && MacApps.Supported.Any(p => p.Key == args[u + 1]) ? args[u + 1] : null;
         // 하나만 실행: 이미 떠 있으면 그 창을 앞으로 부르고 ([업데이트] 요청이 있으면 같이 넘기고) 끝냄
         if (AppPipe.Send(MacApps.ClientPipe, update != null ? "update " + update : "show", 1500)) return 0;
         MainWindow.PendingUpdate = update;

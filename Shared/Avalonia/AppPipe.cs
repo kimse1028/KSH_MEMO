@@ -16,8 +16,11 @@ public static class AppPipe
         {
             using var client = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
             client.Connect(timeoutMs);
-            using var writer = new StreamWriter(client) { AutoFlush = true };
-            using var reader = new StreamReader(client);
+            // leaveOpen: 닫는 순서가 reader -> writer 라, 안 그러면 reader 가 파이프를 먼저 닫고 writer 가 닫힐 때 예외가 남
+            // -> "ok" 를 받고도 늘 false 였음 (3.5: 두 번째 창이 또 뜨고 Quit 이 안 기다림. 3.6 에서 고침)
+            // 원래: new StreamWriter(client) { AutoFlush = true } / new StreamReader(client)
+            using var writer = new StreamWriter(client, leaveOpen: true) { AutoFlush = true };
+            using var reader = new StreamReader(client, leaveOpen: true);
             writer.WriteLine(message);
             return reader.ReadLine() == "ok";
         }

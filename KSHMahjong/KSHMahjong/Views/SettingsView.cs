@@ -1,0 +1,133 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
+using Avalonia.Layout;
+using Avalonia.Media;
+using KshMahjong.Services;
+
+namespace KshMahjong.Views;
+
+// 설정: 왼쪽 훈련(제한 시간)·보기(다크, 말투), 오른쪽 캐릭터 10명
+public sealed class SettingsView : Grid
+{
+    private readonly MainWindow _window;
+    private readonly Dictionary<string, Ellipse> _rings = new();
+    private readonly Dictionary<int, RadioButton> _seconds = new();
+    private readonly ToggleButton _dark, _voice;
+    private readonly TextBlock _timeNote = Note(), _darkNote = Note(), _voiceNote = Note(), _dataNote = Note();
+    private bool _rendering;
+
+    private static TextBlock Note() => Ui.Text("", 12, "MutedBrush", margin: new Thickness(0, 3, 0, 0)).Wrap();
+
+    public SettingsView(MainWindow window)
+    {
+        _window = window;
+        Margin = new Thickness(44, 0, 64, 40);
+        RowDefinitions = new RowDefinitions("52,*");
+
+        var back = new Button { Content = "\uE72B", Margin = new Thickness(-8, 0, 0, 0), FontSize = 14, Width = 32, Height = 32, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }.Themed("IconButton");
+        ToolTip.SetTip(back, "뒤로 (Esc)");
+        back.Click += (_, _) => _window.CloseSettings();
+        Children.Add(back);
+
+        var body = new Grid { ColumnDefinitions = new ColumnDefinitions("400,*"), RowDefinitions = new RowDefinitions("Auto,*"), Margin = new Thickness(20, 6, 0, 0) };
+        body.Children.Add(Ui.Text("설정", 34, "TextBrush", FontWeight.Bold, new Thickness(-1, 0, 0, 30)));
+        var left = new StackPanel();
+
+        left.Children.Add(Header("훈련"));
+        var segments = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (int s in Settings.SecondChoices)
+        {
+            var radio = new RadioButton { Content = s == 0 ? "없음" : $"{s}초", GroupName = "seconds" }.Themed("Segment");
+            radio.IsCheckedChanged += (_, _) =>
+            {
+                if (_rendering || radio.IsChecked != true) return;
+                Settings.Current.Seconds = s;
+                Settings.Save();
+            };
+            _seconds[s] = radio;
+            segments.Children.Add(radio);
+        }
+        var box = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = segments };
+        box.Res(Border.BackgroundProperty, "HoverBrush");
+        left.Children.Add(Line("한 문제 제한 시간", _timeNote, box));
+
+        left.Children.Add(Header("보기", top: 20));
+        _dark = Switch(v => _window.SetTheme(ThemeManager.Current.Key, v));
+        left.Children.Add(Line("다크 모드", _darkNote, _dark));
+        _voice = Switch(v => _window.SetVoice(v));
+        left.Children.Add(Line("캐릭터 말투", _voiceNote, _voice));
+
+        _dataNote.Margin = new Thickness(0, 26, 0, 0);
+        left.Children.Add(_dataNote);
+        var version = Ui.Text($"{AppInfo.Name} {AppInfo.Version} · {AppInfo.BuildLine}", 11, "WaitingBrush", margin: new Thickness(0, 6, 0, 0));
+        ToolTip.SetTip(version, AppInfo.OneLine);
+        left.Children.Add(version);
+        body.Children.Add(left.At(1));
+
+        // ----- 캐릭터 -----
+        var right = new StackPanel { Margin = new Thickness(84, 0, 0, 0) };
+        foreach (var series in ThemePalette.SeriesOrder)
+        {
+            right.Children.Add(Header(series, top: right.Children.Count == 0 ? 0 : 22));
+            var grid = new UniformGrid { Columns = 5, Margin = new Thickness(-14, 0, 0, 0) };
+            foreach (var theme in ThemePalette.All.Where(t => t.Series == series)) grid.Children.Add(Face(theme));
+            right.Children.Add(grid);
+        }
+        body.Children.Add(right.At(1, 1));
+        Children.Add(body.At(1));
+    }
+
+    public void Render()
+    {
+        _rendering = true;
+        var s = Settings.Current;
+        foreach (var (key, ring) in _rings) ring.Res(Shape.StrokeProperty, key == ThemeManager.Current.Key ? "AccentBrush" : "TransparentBrush");
+        foreach (var (value, radio) in _seconds) radio.IsChecked = value == s.Seconds;
+        _dark.IsChecked = ThemeManager.IsDark;
+        _voice.IsChecked = s.Voice;
+        _timeNote.Text = KshVoice.Say("mahjong.set.time");
+        _darkNote.Text = KshVoice.Say("mahjong.set.dark");
+        _voiceNote.Text = s.Voice ? $"“{KshVoice.Sample(ThemeManager.Current.Key)}”" : "정답, 결과, 안내 글을 캐릭터 말투로";
+        _dataNote.Text = Platform.MacWords(KshVoice.Say("mahjong.set.data"));
+        _rendering = false;
+    }
+
+    private Control Face(CharacterTheme theme)
+    {
+        var photo = new Ellipse { Width = 64, Height = 64, Fill = new ImageBrush(ThemePalette.Image(theme, "profile-144.png")) { Stretch = Stretch.UniformToFill } };
+        var ring = new Ellipse { Width = 74, Height = 74, StrokeThickness = 2.5 };
+        ring.Res(Shape.StrokeProperty, "TransparentBrush");
+        _rings[theme.Key] = ring;
+        var name = Ui.Text(theme.Name, 12, "SecondaryBrush", margin: new Thickness(0, 5, 0, 0));
+        name.HorizontalAlignment = HorizontalAlignment.Center;
+        var cell = new StackPanel { Children = { new Panel { Width = 74, Height = 74, Children = { photo, ring } }, name }, Margin = new Thickness(0, 0, 0, 6) };
+        ToolTip.SetTip(cell, theme.FullName);
+        cell.PointerEntered += (_, _) => { if (theme != ThemeManager.Current) ring.Res(Shape.StrokeProperty, "LineBrush"); };
+        cell.PointerExited += (_, _) => ring.Res(Shape.StrokeProperty, theme == ThemeManager.Current ? "AccentBrush" : "TransparentBrush");
+        return cell.Clickable(() => _window.SetTheme(theme.Key, ThemeManager.IsDark), hoverBrush: null);
+    }
+
+    private static TextBlock Header(string text, double top = 0) => Ui.Text(text, 12, "MutedBrush", FontWeight.SemiBold, new Thickness(0, top, 0, 14));
+
+    private static Control Line(string title, TextBlock note, Control control)
+    {
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Children = { Ui.Text(title, 15), note } };
+        control.VerticalAlignment = VerticalAlignment.Center;
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 18) };
+        grid.Children.Add(text);
+        grid.Children.Add(control.At(0, 1));
+        return grid;
+    }
+
+    private ToggleButton Switch(Action<bool> changed)
+    {
+        var toggle = new ToggleButton().Themed("Switch");
+        toggle.IsCheckedChanged += (_, _) => { if (!_rendering) changed(toggle.IsChecked == true); };
+        return toggle;
+    }
+
+    public void PickSecondsForTest(int seconds) => _seconds[seconds].IsChecked = true;
+    public void ToggleDarkForTest() => _dark.IsChecked = !_dark.IsChecked;
+}

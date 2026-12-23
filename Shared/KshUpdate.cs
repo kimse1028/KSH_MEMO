@@ -20,7 +20,8 @@ public static class KshUpdate
     public const string ReleasesLatestPage = "https://github.com/" + Repo + "/releases/latest";
     private const string ClientAppId = "23ADAF13-4FF8-4AB9-927B-30025B5E44CC";   // KSHClient/installer/KSHClient.iss 의 AppId
     // v3.1: KSHUsage 추가. 원래 값: { "KSHNote", "KSHSource", "KSHClient" }
-    private static readonly string[] Prefixes = { "KSHNote", "KSHSource", "KSHClient", "KSHUsage" };
+    // v3.6: KSHMahjong 추가. 원래 값: { "KSHNote", "KSHSource", "KSHClient", "KSHUsage" }
+    private static readonly string[] Prefixes = { "KSHNote", "KSHSource", "KSHClient", "KSHUsage", "KSHMahjong" };
     private static readonly Regex Tag = new(@"^v(\d+)\.(\d+)\.(\d+)$", RegexOptions.Compiled);
 
     // 점검 모드는 임시 폴더로 바꿈

@@ -82,7 +82,8 @@ public sealed class ProductCard : Border
         RenderOptions.SetBitmapScalingMode(_watermark, BitmapScalingMode.HighQuality);
         root.Children.Add(_watermark);
 
-        var body = new Grid { Margin = new Thickness(28, 26, 28, 24) };
+        // v3.6 카드 네 장: 폭이 좁아져서 옆 여백을 줄임 (원래 28, 26, 28, 24)
+        var body = new Grid { Margin = new Thickness(22, 26, 22, 24) };
         for (int i = 0; i < 6; i++) body.RowDefinitions.Add(new RowDefinition { Height = i == 2 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
         root.Children.Add(body);
 
@@ -93,7 +94,7 @@ public sealed class ProductCard : Border
         var icon = new Image { Width = 60, Height = 60, Source = AppIcon(product.DefaultTheme), VerticalAlignment = VerticalAlignment.Center };
         RenderOptions.SetBitmapScalingMode(icon, BitmapScalingMode.HighQuality);
         head.Children.Add(icon);
-        var names = new StackPanel { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        var names = new StackPanel { Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };   // 원래 16
         Grid.SetColumn(names, 1);
         var title = new TextBlock { Text = product.Name, FontSize = 20, FontWeight = FontWeights.Bold };
         title.SetResourceReference(TextBlock.ForegroundProperty, "TextBrush");
@@ -145,8 +146,9 @@ public sealed class ProductCard : Border
         body.Children.Add(_themeRow);
 
         // ----- 4: 상태 + 진행 막대 -----
-        _statusDot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(1, 0, 8, 0) };
-        _statusText = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        // v3.6: 카드가 좁아져서 긴 오류는 두 줄까지 (원래: 한 줄, 넘치면 끝의 오류 코드가 잘림). 점은 첫 줄 가운데
+        _statusDot = new Ellipse { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(1, 5, 8, 0) };
+        _statusText = new TextBlock { FontSize = 12, LineHeight = 17, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, MaxHeight = 34, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis };
         var statusLine = new DockPanel { LastChildFill = true };
         statusLine.Children.Add(_statusDot);
         statusLine.Children.Add(_statusText);
@@ -249,7 +251,7 @@ public sealed class ProductCard : Border
         {
             StopIndeterminate();
             _progressFill.HorizontalAlignment = HorizontalAlignment.Left;
-            _progressFill.Width = Math.Max(4, (ActualWidth > 0 ? ActualWidth - 56 : 360) * Math.Clamp(p, 0, 1));
+            _progressFill.Width = Math.Max(4, (ActualWidth > 0 ? ActualWidth - 44 : 228) * Math.Clamp(p, 0, 1));   // 44 = 옆 여백 22 x 2 (원래 56, 360)
         }
         else if (s.Busy) StartIndeterminate();
         else StopIndeterminate();
@@ -263,7 +265,7 @@ public sealed class ProductCard : Border
         _animating = true;
         _progressFill.Width = 90;
         _progressFill.RenderTransform = _indeterminate;
-        double travel = Math.Max(200, ActualWidth - 56);
+        double travel = Math.Max(200, ActualWidth - 44);   // 원래 56
         var animation = new DoubleAnimation(-90, travel, TimeSpan.FromSeconds(1.3))
         {
             RepeatBehavior = RepeatBehavior.Forever,
