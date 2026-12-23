@@ -314,7 +314,6 @@ public static class Snapshot
         public static readonly Pt DoraAt = new(-0.87, -0.445);
         private readonly Painter _painter = new(id => Avalonia.Platform.AssetLoader.Open(new Uri($"avares://KSHMahjong/Assets/Tiles/{id}.png")));
         private readonly Fit _fit = new(760, 830, 424);
-        public string[] Names = { "KIM", "LEO", "MAKO" };
         public bool Hidden, Open = true, Tray;                      // 내려가 있음 / 창이 있음 / 알림 영역에만 있음
         public string Over = "";                                    // 다 가린 창
         public int Brought;
@@ -336,7 +335,7 @@ public static class Snapshot
 
         public void Show(Round r, bool covered = false)
         {
-            var f = _painter.Draw(Painter.ShotOf(r, DoraAt), DoraAt, 1600, 900, _fit, Names);
+            var f = _painter.Draw(Painter.ShotOf(r, DoraAt), DoraAt, 1600, 900, _fit, "AI(Easy)", "KIM", "LEO");       // 이름은 무엇이든 상관없어야 함
             // 국 결과 창이 가운데를 덮은 것처럼
             if (covered) for (int y = 500; y < 860; y++) for (int x = 200; x < 1500; x++) f.Data[(y * 1600 + x) * 4 + 1] = f.Data[(y * 1600 + x) * 4 + 2] = 40;
             _frame = f;
@@ -363,7 +362,7 @@ public static class Snapshot
         Check(view.WaitingForTest == "seek", "처음 안내가 아님: " + view.WaitingForTest);
         Save(w, "50-watch-seek.png");
 
-        // 디스코드는 있는데 작혼이 안 보임 -> 내려가 있음 -> 사람이 있는 판 -> 이름만 같은 판
+        // 디스코드는 있는데 작혼이 안 보임 -> 내려가 있음 -> 닫혀 있음 -> 가려져 있음
         phone.Nothing();
         phone.Open = true;
         await Until(() => view.WaitingForTest == "small", "작혼이 안 보일 때 안내가 안 나옴");
@@ -409,19 +408,7 @@ public static class Snapshot
             return false;
         }
         Check(Next(), "첫 차례가 없음");
-        phone.Show(match.Current);
-        await Until(() => view.WaitingForTest == "people", "사람이 있는 판인데 안 막음: " + view.WaitingForTest);
-        await Settle();
-        Check(view.NowForTest == null && view.ViewForTest == null, "사람이 있는 판에서 훈수가 나옴");
-        Save(w, "52-watch-people.png");
-        phone.Names = new[] { "KAI", "KAI", "KAI" };
-        phone.Show(match.Current);
-        await Until(() => view.WaitingForTest == "name", "이름을 안 물음: " + view.WaitingForTest);
-        await Settle();
-        Save(w, "53-watch-name.png");
-        Click(w, Button(view, "컴퓨터 맞음"));
-
-        // 컴퓨터 셋: 한 국을 끝까지 읽음
+        // 판이 보이면 바로 훈수. 한 국을 끝까지 읽음 (원래: 이름표로 상대가 컴퓨터인지 확인한 다음에만. 52·53번 캡처였음)
         var want = new HashSet<string> { "turn", "call", "miss", "threat", "fix" };
         int asks = 0, judged = 0;
         do
@@ -457,15 +444,18 @@ public static class Snapshot
             }
             if (ask.MyTurn && asks >= 2 && want.Remove("fix"))
             {
-                // 손패를 눌러 고치기 (같은 패로 답해서 판은 그대로)
-                Click(w, view.HandForTest.CellForTest(truth.Hand[0]));
-                await Settle();
-                Check(view.FixingForTest, "패를 눌러도 고치기가 안 열림");
-                Save(w, "55-watch-fix.png");
-                var picker = (Views.TilePicker)view.ContentForTest.Children[0];
-                Click(w, picker.CellForTest(truth.Hand[0]));
-                await Settle();
-                Check(!view.FixingForTest && view.NowForTest != null, "고친 뒤에 훈수로 안 돌아옴");
+                // 손패를 눌러 고치기: 딴 패라고 알려 주면 그렇게 읽히고, 맞는 패로 도로 고치면 원래대로 (원래: 같은 패로 답해서 기억에 안 남았음)
+                int tile = truth.Hand[0], other = Enumerable.Range(27, 7).First(k => !truth.Hand.Contains(k) && truth.Rivers.SelectMany(r => r).Count(t => t.Tile == k) < 2);
+                foreach (var (from, to) in new[] { (tile, other), (other, tile) })
+                {
+                    Click(w, view.HandForTest.CellForTest(from));
+                    await Settle();
+                    Check(view.FixingForTest, "패를 눌러도 고치기가 안 열림");
+                    if (to == other) Save(w, "55-watch-fix.png");
+                    Click(w, ((Views.TilePicker)view.ContentForTest.Children[0]).CellForTest(to));
+                    await Until(() => !view.FixingForTest && view.ReadyForTest && view.NowForTest!.View.Hand.Contains(to) && !view.NowForTest.View.Hand.Contains(from), "알려 준 패로 안 읽힘");
+                }
+                Check(Watch.Remembered() == 1, "고쳐 준 패가 하나로 안 남음: " + Watch.Remembered());
             }
             if (ask.MyTurn && truth.Turn >= 3 && want.Contains("miss") && m.Advice!.Choices.Where(c => c.Act.Kind == ActKind.Discard && m.Advice.IsMiss(c)).MaxBy(c => c.Behind) is { } worst && ask.Acts.Contains(worst.Act))
             {
@@ -509,11 +499,11 @@ public static class Snapshot
         Check(Directory.GetFiles(Watch.PictureFolder, "*.png") is [var kept] && new Avalonia.Media.Imaging.Bitmap(kept).PixelSize.Width == 1600, "찍힌 화면이 저장되지 않음");
         w.OpenSettings();
         await Settle();
-        Check(w.Showing == MainWindow.Screen.Settings && Watch.Remembered() == (0, 1), "확인한 이름이 기억에 없음: " + Watch.Remembered());
+        Check(w.Showing == MainWindow.Screen.Settings && Watch.Remembered() == 1, "고쳐 준 패가 기억에 없음: " + Watch.Remembered());
         Save(w, "59-watch-settings.png");
         Click(w, Button(w, "지우기"));
         await Settle();
-        Check(Watch.Remembered() == (0, 0) && !Texts(w).Contains("작혼 화면에서 배운 것"), "배운 것이 안 지워짐");
+        Check(Watch.Remembered() == 0 && !Texts(w).Contains("작혼 화면에서 배운 것"), "배운 것이 안 지워짐");
         w.CloseSettings();
         Check(w.Showing == MainWindow.Screen.Home, "나가기가 안 됨");
         Watch.StillFor = TimeSpan.FromSeconds(4);

@@ -118,7 +118,7 @@ public sealed class Camera
     // 찾아볼 높이. 원래: -0.468 ~ -0.415 (16:9). 4:3 은 화면이 위로 더 길어서 그만큼 올라감
     public (double From, double To) DoraRows => (Mix(-0.468, -0.634), Mix(-0.415, -0.581));
 
-    // 상대 이름표 자리: 대면은 글자 한 줄, 옆 둘은 화면 끝에 붙어 있어서 높이만
+    // 상대 이름표 자리: 대면은 글자 한 줄, 옆 둘은 화면 끝에 붙어 있어서 높이만 (v3.9.2 부터는 안 읽음. 점검용 그림에 이름을 그릴 때만 씀)
     public Quad NameTop => Quad.Box(0.335, Mix(-0.3555, -0.3905), 0.184, Mix(0.028, 0.033));
     public (double From, double High) NameSides => (Mix(-0.172, -0.300), Mix(0.1, 0.115));
 
