@@ -1,0 +1,29 @@
+# 임시: 브랜치에서 창 캡처 점검만 (PR 올리기 전에 지움)
+name: lab-capture
+on:
+  push:
+    branches: [claude/project-thread-tvl30c]
+permissions:
+  contents: write
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build KSHMahjong/KSHMahjong -c Release -o build/mahjong
+      - shell: pwsh
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - shell: pwsh
+        run: ./tools/ci/run-capture.ps1 -Exe build\mahjong\KSHMahjong.exe -Out lab-capture -Title 'lab'
+      - if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Get-Content lab-capture\*.txt
+          ./tools/ci/upload-draft.ps1 -Folder lab-capture -Name lab-capture -Notes 'lab'
