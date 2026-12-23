@@ -14,7 +14,6 @@ public static class Names
     public sealed record Result(Verdict Verdict, double Left, double Right, bool Paren, Tag Tag);
 
     private const double Dots = 900;            // 화면 높이 1 을 몇 점으로 볼지
-    private static readonly Quad Top = Quad.Box(0.335, -0.3555, 0.184, 0.028);
 
     private readonly record struct Gray(float[] V, int W, int H);
 
@@ -33,12 +32,13 @@ public static class Names
     public static Result Check(Frame f, Fit fit, IReadOnlyList<Tag>? known = null)
     {
         var nothing = new Result(Verdict.Unreadable, 0, 0, false, new(Array.Empty<byte>(), 0, 0));
-        var top = Cut(f, fit, Top);
+        var view = fit.View;                        // 이름표 높이는 화면 비율마다 다름
+        var top = Cut(f, fit, view.NameTop);
         if (Text(top) is not { } box) return nothing;
         var tag = Crop(top, box);
         double half = Math.Min(1.12, Math.Max(fit.X, f.Width - fit.X) / fit.Scale);
-        var left = Cut(f, fit, Quad.Box(-half, -0.172, half - 0.68, 0.1));
-        var right = Cut(f, fit, Quad.Box(0.68, -0.172, half - 0.68, 0.1));
+        var left = Cut(f, fit, Quad.Box(-half, view.NameSides.From, half - 0.68, view.NameSides.High));
+        var right = Cut(f, fit, Quad.Box(0.68, view.NameSides.From, half - 0.68, view.NameSides.High));
 
         var letters = Letters(tag);
         int open = Paren(tag, letters);

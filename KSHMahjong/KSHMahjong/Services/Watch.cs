@@ -60,8 +60,47 @@ public sealed class Watch
 
     public void Stop()
     {
+        Preview(null);
         _stop?.Cancel();
         _stop = null;
+    }
+
+    // ----- 미리보기 (v3.8.2) -----
+    // 판을 아직 못 찾은 동안 "지금 이렇게 보임" 에 그릴 작은 그림. 읽기와 따로 돌아서 훑는 데 몇 초가 걸려도 안 끊김
+    // 원래: 한 번 훑을 때마다 한 장이라 몇 초에 한 번씩만 바뀌었음
+    public static int PreviewPace { get; set; } = 66;       // 1초에 열다섯 장쯤 (밀리초)
+    public const int PreviewWidth = 640;
+    public event Action<Frame>? Previewed;
+    private ScreenWindow? _previewed;
+    private CancellationTokenSource? _previewStop;
+    private Task _previewing = Task.CompletedTask;
+
+    // null 이면 그만 (화면 쪽에서만 부름)
+    public void Preview(ScreenWindow? w)
+    {
+        if (w?.Handle == _previewed?.Handle) return;
+        _previewStop?.Cancel();
+        _previewStop = null;
+        _previewed = null;
+        if (w == null || _stop == null) return;
+        _previewed = w;
+        _previewStop = new CancellationTokenSource();
+        var (stop, before) = (_previewStop.Token, _previewing);
+        _previewing = Task.Run(async () => { await before; await PreviewAsync(w, stop); });
+    }
+
+    private async Task PreviewAsync(ScreenWindow w, CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            var clock = Stopwatch.StartNew();
+            Frame? small = null;
+            try { small = Windows.Grab(w)?.Shrink(PreviewWidth); } catch (Exception) { }      // 창이 막 닫힘. 까닭은 읽는 쪽에서 알려 줌
+            int took = (int)clock.ElapsedMilliseconds;
+            if (small != null) await Dispatcher.UIThread.InvokeAsync(() => { if (!stop.IsCancellationRequested) Previewed?.Invoke(small); });
+            // 느린 PC 에서도 절반은 쉼
+            try { await Task.Delay(Math.Max(took, PreviewPace - took), stop); } catch (OperationCanceledException) { return; }
+        }
     }
 
     // 볼 창을 사람이 고름
@@ -93,7 +132,11 @@ public sealed class Watch
                 try { await Task.Delay(rest, stop); } catch (OperationCanceledException) { return; }
             }
         }
-        finally { Windows.Rest(); }
+        finally
+        {
+            await _previewing;                              // 미리보기가 찍던 것까지 끝나야 다 놓아 줄 수 있음
+            Windows.Rest();
+        }
     }
 
     private Look Once(ref int lost)

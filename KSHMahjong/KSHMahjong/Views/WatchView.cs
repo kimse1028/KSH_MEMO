@@ -129,6 +129,7 @@ public sealed class WatchView : Grid
         _watch = new Watch();
         _watch.Follower.South = Settings.Current.South;
         _watch.Seen += OnSeen;
+        _watch.Previewed += Preview;
         Render();
         ShowWait("seek");
         Watch.Windows.Thin(Ours, true);
@@ -145,7 +146,7 @@ public sealed class WatchView : Grid
     {
         _stop.Cancel();
         Watch.Windows.Thin(Ours, false);
-        if (_watch != null) { _watch.Seen -= OnSeen; _watch.Stop(); }
+        if (_watch != null) { _watch.Seen -= OnSeen; _watch.Previewed -= Preview; _watch.Stop(); }
         _watch = null;
         _now = null;
         _back = _askTile = false;
@@ -244,6 +245,7 @@ public sealed class WatchView : Grid
     {
         _wait.IsVisible = false;
         _waiting = "";
+        _watch!.Preview(null);
         _board.IsVisible = _bottom.IsVisible = true;
         if (_askTile) { _askTile = false; Foot(); }
         if (_watch!.Follower.Rounds != _round)
@@ -521,13 +523,20 @@ public sealed class WatchView : Grid
         return bitmap;
     }
 
-    // 찍힌 창을 작게
-    private static Bitmap Small(Frame f, int width)
+    // 찍힌 창을 작게 (Watch 가 1초에 열다섯 번쯤 줌). 그림 셋을 돌려 씀: 화면에 그리는 중인 것은 안 건드리게
+    // 원래(Small): 훑기가 끝날 때마다 새로 만들어서 몇 초에 한 번 바뀌었음
+    private readonly WriteableBitmap?[] _prints = new WriteableBitmap?[3];
+    private int _print;
+    private void Preview(Frame small)
     {
-        int h = Math.Max(1, f.Height * width / f.Width);
-        var v = new float[width * h * 3];
-        f.Cut(Quad.Box(0, 0, f.Width, f.Height), new Fit(1, 0, 0), width, h, v);
-        return Bitmap(v.Select(x => (byte)Math.Clamp(x, 0, 255)).ToArray(), width, h);
+        if (_preview == null) return;
+        PreviewsForTest++;
+        _print = (_print + 1) % _prints.Length;
+        var size = new PixelSize(small.Width, small.Height);
+        if (_prints[_print] is not { } bitmap || bitmap.PixelSize != size) _prints[_print] = bitmap = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+        using (var fb = bitmap.Lock())
+            for (int y = 0; y < size.Height; y++) System.Runtime.InteropServices.Marshal.Copy(small.Data, y * size.Width * 4, fb.Address + y * fb.RowBytes, size.Width * 4);
+        _preview.Source = bitmap;
     }
 
     // ================= 아직 판이 없을 때 =================
@@ -539,7 +548,9 @@ public sealed class WatchView : Grid
         if (what == _waiting && !picture) return;
         bool same = what == _waiting;
         _waiting = what;
-        if (same && _preview != null && _look?.Frame is { } again) { _preview.Source = Small(again, 640); return; }
+        _watch?.Preview(picture ? _look?.Window : null);
+        // 원래: 여기서 미리보기를 한 장 바꿔 그렸음 (이제 Watch.Previewed 가 올 때마다)
+        if (same && _preview != null) return;
         _preview = null;
 
         var (title, line) = what switch
@@ -580,7 +591,8 @@ public sealed class WatchView : Grid
         }
         if (picture && _look?.Frame is { } frame)
         {
-            _preview = new Image { Width = 320, Stretch = Stretch.Uniform, Source = Small(frame, 640) };
+            _preview = new Image { Width = 320, Stretch = Stretch.Uniform };
+            Preview(frame.Shrink(Watch.PreviewWidth));
             Middle(new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, Margin = new Thickness(0, 30, 0, 0), Child = _preview });
             Middle(Ui.Text("지금 이렇게 보임", 12, "MutedBrush", margin: new Thickness(0, 8, 0, 0)));
         }
@@ -612,6 +624,7 @@ public sealed class WatchView : Grid
     private void ShowWindows()
     {
         _waiting = "windows";
+        _watch?.Preview(null);
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Width = 460, Margin = new Thickness(0, 0, 0, 40) };
         stack.Children.Add(Ui.Text("어느 창에 작혼이 보임?", 26, "TextBrush", FontWeight.Bold, new Thickness(0, 0, 0, 16)));
         var all = Watch.Windows.All();
@@ -647,4 +660,5 @@ public sealed class WatchView : Grid
     public Panel ContentForTest => _content;
     public Panel FootForTest => _foot;
     public Button KeepForTest => _keep;
+    public int PreviewsForTest { get; private set; }
 }

@@ -65,6 +65,30 @@ public sealed class Frame
         }
     }
 
+    // 통째로 작게 (미리보기용). 1초에 여러 번 하니까 칸마다 평균만 냄
+    public Frame Shrink(int width)
+    {
+        if (width >= Width) return this;
+        int height = Math.Max(1, (int)((long)Height * width / Width));
+        var small = new Frame(width, height);
+        for (int y = 0, at = 0; y < height; y++)
+        {
+            int y0 = (int)((long)y * Height / height), y1 = Math.Max(y0 + 1, (int)((long)(y + 1) * Height / height));
+            for (int x = 0; x < width; x++, at += 4)
+            {
+                int x0 = (int)((long)x * Width / width), x1 = Math.Max(x0 + 1, (int)((long)(x + 1) * Width / width));
+                int blue = 0, green = 0, red = 0, n = (y1 - y0) * (x1 - x0);
+                for (int j = y0; j < y1; j++)
+                    for (int p = (j * Width + x0) * 4, end = (j * Width + x1) * 4; p < end; p += 4)
+                    {
+                        blue += Data[p]; green += Data[p + 1]; red += Data[p + 2];
+                    }
+                (small.Data[at], small.Data[at + 1], small.Data[at + 2], small.Data[at + 3]) = ((byte)(blue / n), (byte)(green / n), (byte)(red / n), 255);
+            }
+        }
+        return small;
+    }
+
     // 네모 칸을 똑바로 펴서 w x h 로 잘라냄 (한 점에 파랑 초록 빨강 셋, 0~255).
     // 칸이 결과보다 훨씬 크면 촘촘히 뽑아서 평균 (그냥 건너뛰면 가는 선이 사라짐)
     public void Cut(Quad quad, Fit fit, int w, int h, Span<float> into)

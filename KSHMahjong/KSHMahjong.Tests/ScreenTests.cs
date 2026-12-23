@@ -7,7 +7,9 @@ public class ScreenTests
 {
     private static readonly Pt DoraAt = new(-0.87, -0.445);
     private static readonly Painter Painter = new(id => File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Tiles", id + ".png")));
-    private static Shot ShotOf(Round r) => Painter.ShotOf(r, DoraAt);
+    private static Shot ShotOf(Round r, double tall = 0) => Painter.ShotOf(r, Dora(tall), tall);
+    // 도라판은 화면 위 끝에 붙어 있어서 네모난 화면일수록 위로 (tall: 0 = 16:9 와 폰, 1 = 4:3)
+    private static Pt Dora(double tall) => new(DoraAt.X + 0.01 * tall, DoraAt.Y - 0.155 * tall);
 
     private static string Seen(GameView v) => string.Join("/", v.Rivers.Select(r => string.Join(" ", r.Where(t => !t.Called).Select(t => t.Tile))))
         + " | 울려 나감 " + string.Join("/", v.Rivers.Select(r => string.Join(" ", r.Where(t => t.Called).Select(t => t.Tile))))
@@ -77,14 +79,17 @@ public class ScreenTests
         + " | " + string.Join(" ", s.Dora.Select(t => t.Tile)) + $" | 오야 {s.Dealer} 차례 {s.Turn} 점수 {string.Join(",", s.Scores)} 봉 {s.Sticks} 본장 {s.Honba}";
 
     // 그림으로 그려서 진짜로 읽기: 칸 자리(Camera), 자르기(Frame), 신경망(tiles.bin), 몸통 나누기까지
-    [Fact]
-    public void ReadsPaintedBoards()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]                 // 아이패드 (v3.8.2)
+    [InlineData(0.5)]
+    public void ReadsPaintedBoards(double tall)
     {
         var match = new Match(3, false);
         var bot = new Bot();
         int asks = 0, boards = 0, right = 0;
         var notes = new List<string>();
-        var fit = new Fit(700, 660, 372);
+        var fit = new Fit(700, 660, 372 + 110 * tall, tall);
         do
         {
             var r = match.Current;
@@ -93,8 +98,8 @@ public class ScreenTests
                 if (step is not Ask ask) continue;
                 if (ask.Seat == 0 && asks++ % 6 == 5)
                 {
-                    var truth = ShotOf(r);
-                    var got = new Reader(new Eyes()).Read(Painter.Draw(truth, DoraAt, 1320, 744, fit), fit);
+                    var truth = ShotOf(r, tall);
+                    var got = new Reader(new Eyes()).Read(Painter.Draw(truth, Dora(tall), 1320, (int)(744 + 220 * tall), fit), fit);
                     boards++;
                     if (got.Ok && Seen(got) == Seen(truth)) right++;
                     else notes.Add($"{got.Problem}\n 진짜 {Seen(truth)}\n 읽음 {Seen(got)}");
@@ -106,21 +111,58 @@ public class ScreenTests
         Assert.True(right == boards, $"{boards}판 중 {right}판 맞음\n" + string.Join("\n", notes.Take(6)));
     }
 
+    // 재 놓은 자리와 진짜 자리가 조금 달라도 (기기마다 카메라가 조금씩 다름) 버림패와 운 패를 스스로 맞춰서 같게 읽음 (v3.8.2)
+    [Theory]
+    [InlineData(0.006, 0, 0)]
+    [InlineData(-0.004, 0.006, 0)]
+    [InlineData(0.004, -0.006, 1)]
+    public void AlignsItselfToTheTiles(double x, double y, double tall)
+    {
+        var fit = new Fit(700, 660, 372 + 110 * tall, tall);
+        var truth = ShotOf(Middle(), tall);
+        var moved = new Shot { Dealer = truth.Dealer, Turn = truth.Turn, Drawn = truth.Drawn, Sticks = truth.Sticks, Honba = truth.Honba };
+        moved.Hand.AddRange(truth.Hand);
+        moved.Dora.AddRange(truth.Dora);
+        for (int s = 0; s < 4; s++)
+        {
+            moved.Scores[s] = truth.Scores[s];
+            moved.Rivers[s].AddRange(truth.Rivers[s].Select(t => t with { At = t.At.Move(x, y) }));
+            moved.Melds[s].AddRange(truth.Melds[s].Select(m => m with { Tiles = m.Tiles.Select(t => t with { At = t.At.Move(x, y) }).ToList() }));
+        }
+        var frame = Painter.Draw(moved, Dora(tall), 1320, (int)(744 + 220 * tall), fit);
+        Assert.Equal(Seen(truth), Seen(new Reader(new Eyes()).Read(frame, fit)));
+    }
+
     // 창 안 어디에 얼마만 하게 있어도 찾기. 게임이 아닌 화면은 못 찾아야 함
     [Theory]
-    [InlineData(1320, 744, 700, 660, 372)]
-    [InlineData(1600, 900, 610, 790, 430)]
-    [InlineData(1920, 1080, 756, 1080, 531)]
-    public void FindsTheGameInsideTheWindow(int width, int height, double scale, double x, double y)
+    [InlineData(1320, 744, 700, 660, 372, 0)]
+    [InlineData(1600, 900, 610, 790, 430, 0)]
+    [InlineData(1920, 1080, 756, 1080, 531, 0)]
+    [InlineData(1852, 1036, 671, 925, 528, 1)]                      // 아이패드를 공유한 디스코드 창 (v3.8.2)
+    [InlineData(1600, 900, 700, 800, 450, 0.4)]                     // 16:10 에 가까운 태블릿
+    [InlineData(1852, 1036, 671, 925, 528, 1, true)]
+    [InlineData(1600, 900, 700, 800, 450, 0.4, true)]
+    [InlineData(1600, 900, 610, 790, 430, 0, true)]
+    public void FindsTheGameInsideTheWindow(int width, int height, double scale, double x, double y, double tall, bool buttons = false)
     {
         var r = Middle();
-        var truth = ShotOf(r);
-        var frame = Painter.Draw(truth, DoraAt, width, height, new Fit(scale, x, y));
+        var truth = ShotOf(r, tall);
+        var frame = Painter.Draw(truth, Dora(tall), width, height, new Fit(scale, x, y, tall));
+        // 디스코드 단추가 공유 화면 아래에 걸쳐 있어서 네모로는 못 찾을 때 -> 훑어서 찾음
+        if (buttons)
+        {
+            Fit bottom = new(scale, x, y, tall);
+            int row = (int)(y + bottom.View.Half * scale) - 4;
+            for (int j = row; j < Math.Min(height, row + 34); j++)
+                for (int i = (int)x - 120; i < x + 120; i++) frame.Data[(j * width + i) * 4 + 1] = (byte)(i / 9 % 2 == 0 ? 70 : 200);
+        }
         var eyes = new Eyes();
         var found = Finder.Find(frame, eyes);
         Assert.NotNull(found);
         var fit = found.Value.Fit;
         Assert.InRange(fit.Scale / scale, 0.994, 1.006);
+        // 비율은 0.1 이 틀려도 맨 위 버림패가 0.2% 쯤 어긋날 뿐이라, 단추에 가렸을 땐 넉넉히 봄 (읽은 것이 맞는지는 바로 아래에서 봄)
+        Assert.InRange(Math.Abs(fit.Tall - tall), 0, buttons ? 0.13 : 0.06);
         Assert.InRange(fit.X, x - scale * 0.006, x + scale * 0.006);
         Assert.InRange(fit.Y, y - scale * 0.006, y + scale * 0.006);
         Assert.Equal(Seen(truth), Seen(new Reader(eyes).Read(frame, fit)));
@@ -184,11 +226,13 @@ public class ScreenTests
     [InlineData("KIM", "LEO", "MAKO", WatchState.People)]
     [InlineData("AI(Easy)", "KIM", "AI(Easy)", WatchState.People)]
     [InlineData("KAI", "KAI", "KAI", WatchState.AskName)]
-    public void HelpsOnlyAgainstComputers(string right, string top, string left, WatchState want)
+    [InlineData("AI(Easy)", "AI(Easy)", "AI(Easy)", WatchState.Reading, 1)]
+    [InlineData("AI(Easy)", "KIM", "AI(Easy)", WatchState.People, 1)]
+    public void HelpsOnlyAgainstComputers(string right, string top, string left, WatchState want, double tall = 0)
     {
         var r = Middle();
-        var fit = new Fit(756, 1080, 531);
-        var frame = Painter.Draw(ShotOf(r), DoraAt, 1920, 1080, fit, right, top, left);
+        var fit = new Fit(756, 1080, 531, tall);
+        var frame = Painter.Draw(ShotOf(r, tall), Dora(tall), 1920, 1080, fit, right, top, left);
         var watcher = new Watcher(new Eyes());
         Assert.Equal(WatchState.Moving, watcher.Look(frame).State);          // 처음 본 장면은 한 번 더 봄
         Watched seen = null!;

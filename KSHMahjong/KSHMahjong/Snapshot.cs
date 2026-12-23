@@ -369,6 +369,9 @@ public static class Snapshot
         await Until(() => view.WaitingForTest == "small", "작혼이 안 보일 때 안내가 안 나옴");
         await Settle();
         Save(w, "51-watch-small.png");
+        // 미리보기는 읽기와 따로 돌아야 함: 그림이 그대로라 훑기를 쉬는 동안에도 계속 새로 옴 (1초에 열다섯 장쯤)
+        int previews = view.PreviewsForTest;
+        await Until(() => view.PreviewsForTest >= previews + 10, "미리보기가 안 움직임");
         phone.Hidden = true;
         await Until(() => view.WaitingForTest == "minimized", "창이 내려갔을 때 안내가 안 나옴");
         // 내려감 · 닫힘 · 다 가려짐: 까닭이 나오고, 단추를 누르면 도로 이어짐 (원래: phone.Hidden = false)
