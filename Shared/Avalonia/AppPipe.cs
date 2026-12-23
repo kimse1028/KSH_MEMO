@@ -12,21 +12,34 @@ public static class AppPipe
     // 떠 있는 앱에 한 줄 보냄. 받았으면 true
     public static bool Send(string pipe, string message, int timeoutMs = 400)
     {
-        try
+        // Mac·Linux: 받는 쪽이 앞 신호를 마치고 파이프를 새로 여는 사이에 붙으면 바로 끊김 -> 시간이 남았으면 다시 보냄 (3.8 에서 고침)
+        // 원래: 한 번만 보내고 끊기면 false (연달아 보내면 80번에 한 번쯤 못 받은 것으로 나왔음)
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
         {
-            using var client = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
-            client.Connect(timeoutMs);
-            // leaveOpen: 닫는 순서가 reader -> writer 라, 안 그러면 reader 가 파이프를 먼저 닫고 writer 가 닫힐 때 예외가 남
-            // -> "ok" 를 받고도 늘 false 였음 (3.5: 두 번째 창이 또 뜨고 Quit 이 안 기다림. 3.6 에서 고침)
-            // 원래: new StreamWriter(client) { AutoFlush = true } / new StreamReader(client)
-            using var writer = new StreamWriter(client, leaveOpen: true) { AutoFlush = true };
-            using var reader = new StreamReader(client, leaveOpen: true);
-            writer.WriteLine(message);
-            return reader.ReadLine() == "ok";
-        }
-        catch
-        {
-            return false;
+            int left = timeoutMs - (int)clock.ElapsedMilliseconds;
+            if (left <= 0) return false;
+            try
+            {
+                using var client = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
+                client.Connect(left);
+                // leaveOpen: 닫는 순서가 reader -> writer 라, 안 그러면 reader 가 파이프를 먼저 닫고 writer 가 닫힐 때 예외가 남
+                // -> "ok" 를 받고도 늘 false 였음 (3.5: 두 번째 창이 또 뜨고 Quit 이 안 기다림. 3.6 에서 고침)
+                // 원래: new StreamWriter(client) { AutoFlush = true } / new StreamReader(client)
+                using var writer = new StreamWriter(client, leaveOpen: true) { AutoFlush = true };
+                using var reader = new StreamReader(client, leaveOpen: true);
+                writer.WriteLine(message);
+                if (reader.ReadLine() is { } answer) return answer == "ok";
+            }
+            catch (IOException)
+            {
+                // 끊김: 아래에서 잠깐 쉬고 다시
+            }
+            catch
+            {
+                return false;
+            }
+            Thread.Sleep(20);
         }
     }
 
@@ -74,7 +87,7 @@ public static class AppPipe
                     catch
                     {
                         if (_disposed) return;
-                        Thread.Sleep(500);
+                        Thread.Sleep(100);              // 원래 500: 끊긴 뒤 반 초 동안 다음 신호(기본 0.4초 기다림)를 못 받았음
                     }
                 }
             }) { IsBackground = true, Name = "KSH pipe " + pipe }.Start();

@@ -22,4 +22,15 @@ public class AppPipeTests
         }
         Assert.Equal(new[] { "show", "open 한글 경로" }, got);
     }
+
+    // 쉬지 않고 연달아 보내도 다 받음 (앞 연결이 닫히는 순간에 붙으면 끊기던 것)
+    [Fact]
+    public void BackToBackMessagesAllArrive()
+    {
+        var name = "KSHTest." + Guid.NewGuid().ToString("N")[..8];
+        int got = 0;
+        using (AppPipe.Listen(name, _ => Interlocked.Increment(ref got)))
+            for (int i = 0; i < 300; i++) Assert.True(AppPipe.Send(name, "show", 5000), $"{i}번째를 못 받음");
+        Assert.True(got >= 299, $"300개 중 {got}개");      // 마지막 것은 아직 처리 중일 수 있음
+    }
 }
