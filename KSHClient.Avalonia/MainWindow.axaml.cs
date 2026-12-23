@@ -37,7 +37,7 @@ public partial class MainWindow : Window
     // Client 자기 업데이트: 새 Client 를 넣고 이 창이 꺼진 뒤 새로 켬
     public static Func<string, CancellationToken, Task> UpdateSelf { get; set; } = MacApps.UpdateSelfAsync;
     public static Action<string> OpenUrl { get; set; } = KshUi.OpenUrl;
-    // Note / Source / Usage / Mahjong 의 [업데이트] 를 누르면 "--update <note|source|usage|mahjong>" 로 켜짐 -> 릴리스를 받는 대로 그 앱을 바로 업데이트
+    // Note / Source / Usage 의 [업데이트] 를 누르면 "--update <note|source|usage>" 로 켜짐 -> 릴리스를 받는 대로 그 앱을 바로 업데이트
     public static string? PendingUpdate { get; set; }
 
     private static async Task<int> InstallMacAsync(Product p, string dmg, IReadOnlyDictionary<string, bool>? tasks)
@@ -209,7 +209,7 @@ public partial class MainWindow : Window
         foreach (var card in _cards)
         {
             var s = card.State;
-            if (s.Busy) continue;
+            if (s.Busy || s.WindowsOnly) continue;
             s.Installed = FindInstalled(s.Product);
             s.Theme = AppThemes.Read(s.Product);
             s.Running = s.Installed != null && IsRunning(s.Product);
@@ -261,7 +261,7 @@ public partial class MainWindow : Window
     {
         foreach (var card in _cards)
         {
-            card.State.Latest = LatestFor(card.State.Product.AssetPrefix);
+            card.State.Latest = card.State.WindowsOnly ? null : LatestFor(card.State.Product.AssetPrefix);
             card.Render(_feed);
         }
         _clientUpdate = LatestFor(Products.ClientAssetPrefix) is { } c && c.Release.Version > ReleaseFeed.ParseVersion(AppInfo.Version)
@@ -285,7 +285,7 @@ public partial class MainWindow : Window
     // 이미 켜져 있는 Client 에 [업데이트] 요청이 옴 (Program.cs, 두 번째로 켠 쪽이 신호로 넘김)
     public void RequestUpdate(string key)
     {
-        if (!Products.All.Any(p => p.Key == key)) return;
+        if (!MacApps.Supported.Any(p => p.Key == key)) return;
         PendingUpdate = key;
         RefreshLocal();
         if (_checking) return;   // 지금 확인 중이면 끝나는 대로 시작

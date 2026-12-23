@@ -4,7 +4,7 @@
 #  - main 병합(push) 인데 Directory.Build.props 버전의 태그 v<버전> 이 아직 없으면: 태그와 똑같이 package -> release (자동 릴리스).
 #    release 단계가 그 커밋에 태그를 만듦 (2026-12-18 사용자 "매번 태그 푸시 힘듦". 원래: 태그는 사용자가 PC 에서 git push)
 #  - 수동 실행: 앱 다섯 check + package, selftest 를 켜면 integration 까지
-#  - Mac 판 (3.4 Note, 3.5 Source · Usage · Client, 3.6 Mahjong): 그 앱 Mac 폴더를 고치면 mac 점검, 태그·수동이면 .dmg 도 (mac_matrix)
+#  - Mac 판 (3.4 Note, 3.5 Source · Usage · Client. Mahjong 은 Windows 전용): 그 앱 Mac 폴더를 고치면 mac 점검, 태그·수동이면 .dmg 도 (mac_matrix)
 # 입력(환경 변수): EVENT, BASE(PR 의 base sha 또는 push 의 before), SELFTEST, GITHUB_REF, GITHUB_OUTPUT
 import json
 import os
@@ -25,7 +25,7 @@ APPS = [
          tests="KSHUsage/KSHUsage.Tests", timeout=240, draft="ci-snapshots-usage", prefix="KSHUsage", zip=True,
          iss="KSHUsage/installer/KSHUsage.iss", iss_publish="..\\..\\publish\\usage",
          paths=["KSHUsage/"]),
-    # 3.6: 처음부터 Avalonia 한 벌이라 Windows 설치 파일도 Mac dmg 도 같은 프로젝트
+    # 3.6: Windows 전용 (2026-12-23 사용자 "맥은 안해도 될듯"). 화면은 Avalonia 라 나중에 Mac 판을 낼 수는 있음 -> 그땐 MAC_APPS 에 추가
     dict(key="mahjong", name="KSH Mahjong", project="KSHMahjong/KSHMahjong/KSHMahjong.csproj", exe="KSHMahjong.exe",
          tests="KSHMahjong/KSHMahjong.Tests", timeout=240, draft="ci-snapshots-mahjong", prefix="KSHMahjong", zip=True,
          iss="KSHMahjong/installer/KSHMahjong.iss", iss_publish="..\\..\\publish\\mahjong",
@@ -39,7 +39,7 @@ APPS = [
 COMMON = ["Shared/", "Directory.Build.props", "KSH.slnx", "tools/ci/", ".github/workflows/ksh.yml"]
 
 # Mac 판 (Avalonia). macOS 러너의 mac 단계(앱마다 한 줄 행렬)가 맡음 (점검 + 태그 때 .dmg)
-#  3.4 KSH Note, 3.5 부터 Source · Usage · Client, 3.6 부터 Mahjong 도. paths = Mac 판 폴더 + WPF 판과 같이 쓰는 파일, macos = Info.plist·아이콘
+#  3.4 KSH Note, 3.5 부터 Source · Usage · Client 도 (3.6 Mahjong 은 Windows 전용이라 없음). paths = Mac 판 폴더 + WPF 판과 같이 쓰는 파일, macos = Info.plist·아이콘
 #  exe = 점검 모드로 돌리는 dll 이름, draft = 화면 캡처 초안 릴리스
 #  원래(3.4): MAC_PATHS = ["KSHNote/", "StickyTodo/Models/", ...] 하나
 MAC_APPS = [
@@ -55,9 +55,6 @@ MAC_APPS = [
          draft="ci-snapshots-usagemac", prefix="KSHUsage", macos="KSHUsage/KSHUsage.Avalonia/macos/",
          paths=["KSHUsage/KSHUsage.Avalonia/", "KSHUsage/KSHUsage.Core/", "KSHUsage/KSHUsage/Services/UsageSettings.cs",
                 "KSHUsage/KSHUsage/Services/AppInfo.cs"]),
-    dict(key="mahjong", name="KSH Mahjong", project="KSHMahjong/KSHMahjong/KSHMahjong.csproj", exe="KSHMahjong",
-         draft="ci-snapshots-mahjongmac", prefix="KSHMahjong", macos="KSHMahjong/KSHMahjong/macos/",
-         paths=["KSHMahjong/KSHMahjong/", "KSHMahjong/KSHMahjong.Core/"]),
     dict(key="client", name="KSH Client", project="KSHClient.Avalonia/KSHClient.Avalonia.csproj", exe="KSHClient",
          draft="ci-snapshots-clientmac", prefix="KSHClient", macos="KSHClient.Avalonia/macos/",
          paths=["KSHClient.Avalonia/", "KSHClient/Services/"]),

@@ -27,7 +27,7 @@
 | **KSH Note** | 바탕화면에 붙여 두는 달력형 할 일 위젯 (예전 Hinamizawa Note) | 미온 |
 | **KSH Source** | SourceTree 처럼 쓰는 Git 클라이언트 (예전 Hinamizawa Git) · [자세히](HinamizawaGit/README.md) | 하뉴 |
 | **KSH Usage** | Claude 사용량(현재 세션 · 이번 주 · 모델별)을 바탕화면 위젯으로 (v3.1) · [자세히](KSHUsage/README.md) | 레나 |
-| **KSH Mahjong** | 작혼 순간판단 훈련. 버릴 패를 고르면 정답과 이유를 알려 줌 (v3.6) · [자세히](KSHMahjong/README.md) | 사토코 |
+| **KSH Mahjong** | 작혼 순간판단 훈련. 버릴 패를 고르면 정답과 이유를 알려 줌 (v3.6, Windows 전용) · [자세히](KSHMahjong/README.md) | 사토코 |
 | **KSH Client** | 위 앱을 골라 설치·업데이트·실행·제거하고, 앱마다 테마를 바꾸는 관리 앱 | 니나 |
 
 앱들은 버전 번호가 하나 (v3.0.0 부터, KSH Usage 는 v3.1.0, KSH Mahjong 은 v3.6.0 부터) 이고 한 릴리스로 같이 나감.
@@ -42,16 +42,16 @@
 - 서명 안 된 프로그램이라 SmartScreen 경고가 뜨면 `추가 정보` > `실행`
 - 예전 Hinamizawa Note / Hinamizawa Git (그 전 StickyTodo, Mion's Note) 이 깔려 있으면 Client 에 "업데이트"로 보임. 할 일 데이터, 설정, 위치, 작업표시줄 고정은 그대로 이어지고 예전 이름 바로가기는 새 이름으로 바뀜. 실행 파일(`StickyTodo.exe`, `HinamizawaGit.exe`)과 저장 폴더는 일부러 예전 이름 그대로 둠
 
-### Mac (v3.4 KSH Note, v3.5 부터 전부)
+### Mac (v3.4 KSH Note, v3.5 부터 KSH Source · Usage · Client 도. KSH Mahjong 은 Windows 전용)
 [Releases](https://github.com/kimse1028/KSH_MEMO/releases/latest)에서 **`KSHClient-x.y.z-mac-arm64.dmg`** (Apple Silicon, M1 이후. Intel Mac 은 `-mac-x64.dmg`) 하나만 받아서 KSH Client 를 Applications 로 끌어다 놓고 켬
 - Client 카드에서 [설치] 하면 그 앱 dmg 만 받아서 응용 프로그램 폴더에 넣음 (관리자 계정이 아니면 내 홈의 `~/Applications`). 설치 옵션은 "로그인할 때 실행" (Note, Usage)
 - [업데이트]·[제거](휴지통으로)·앱별 테마는 Windows 와 같음. 앱의 [업데이트] 알약도 Mac Client 를 엶
 - Apple 개발자 서명이 없어서 브라우저로 받은 dmg 는 처음 켤 때 `시스템 설정` > `개인정보 보호 및 보안` > `그래도 열기` (한 번만). Client 가 받아 넣은 앱은 이 창 없이 켜짐
-- 화면은 Avalonia 로 다시 짠 Mac 판 (`KSHNote/`, `KSHSource/`, `KSHUsage/KSHUsage.Avalonia/`, `KSHClient.Avalonia/`). KSH Mahjong 은 처음부터 Avalonia 한 벌이라 Windows 와 같은 코드. 할 일·git·사용량 규칙과 테마·말투는 Windows 판과 같은 파일이라 설정·데이터 모양이 같음 (저장 위치는 `~/Library/Application Support/`)
+- 화면은 Avalonia 로 다시 짠 Mac 판 (`KSHNote/`, `KSHSource/`, `KSHUsage/KSHUsage.Avalonia/`, `KSHClient.Avalonia/`). 할 일·git·사용량 규칙과 테마·말투는 Windows 판과 같은 파일이라 설정·데이터 모양이 같음 (저장 위치는 `~/Library/Application Support/`)
 - ⌘ 단축키, 메뉴 막대 아이콘(Note, Usage), 왼쪽 위 신호등 단추, Finder "다음으로 열기"(Source), 키체인(GitHub 토큰, claude.ai 로그인)
 
 ### KSH Client
-- 카드 네 장 (KSH Note, KSH Source, KSH Usage, KSH Mahjong. v3.0 은 두 장, v3.1 은 세 장): 설치 여부와 버전, 켜져 있는지, 지금 테마. 버튼 하나가 상황에 맞게 [설치] / [업데이트] / [열기]
+- 카드 네 장 (KSH Note, KSH Source, KSH Usage, KSH Mahjong. v3.0 은 두 장, v3.1 은 세 장): 설치 여부와 버전, 켜져 있는지, 지금 테마. 버튼 하나가 상황에 맞게 [설치] / [업데이트] / [열기]. Mac 에서는 KSH Mahjong 카드에 "Windows 에서만 지원" 으로 나옴
 - `⋯` 메뉴: 열기, 설치 폴더, 다시 설치, 제거, 릴리스 페이지. 제거해도 할 일 데이터·설정은 남음
 - **앱별 테마**: 카드의 테마 줄을 누르면 그 앱의 캐릭터와 다크 모드를 고름. 켜져 있는 앱은 바로 바뀌고, 꺼져 있으면 다음에 켤 때 그 테마로 뜸 (각 앱 설정에서 바꿔도 됨)
 - 새 버전 확인: Client 를 켤 때, 켜 둔 채로 한 시간마다, 30분 넘게 다른 창에 있다가 돌아올 때 GitHub 릴리스를 봄. 바로 보려면 아래 [새로 확인] 또는 `F5`. 마지막 확인 시각은 아래 줄에 ("최신 릴리스 v3.0.0 · 방금 확인")
@@ -215,7 +215,7 @@
 3. 새 코드가 맞게 떴는지는 왼쪽 위 이름/버전에 마우스를 올려 커밋 번호로 확인 (`git log -1 --oneline` 앞 7자리와 같아야 함)
 
 ### 배포 (새 버전 올리기)
-- **버전을 올린 PR 을 `main` 에 병합하면 끝** (v3.5.0 부터). `Directory.Build.props` 의 `<Version>` 태그(`v<버전>`)가 아직 없으면 GitHub Actions(`ksh.yml`)가 다섯 앱 설치 파일과 Mac dmg 를 만들어 한 릴리스로 내고, 그 병합 커밋에 태그도 직접 닮 (화면 점검은 PR 때 이미 했으니 다시 안 함)
+- **버전을 올린 PR 을 `main` 에 병합하면 끝** (v3.5.0 부터). `Directory.Build.props` 의 `<Version>` 태그(`v<버전>`)가 아직 없으면 GitHub Actions(`ksh.yml`)가 다섯 앱 설치 파일과 Mac dmg (Mahjong 빼고 넷) 를 만들어 한 릴리스로 내고, 그 병합 커밋에 태그도 직접 닮 (화면 점검은 PR 때 이미 했으니 다시 안 함)
   - 버전을 안 올린 병합은 태그가 이미 있으니 평소처럼 점검만 함
   - 자동 릴리스가 실패하면 태그도 안 생김. 그땐 다음 병합 때 다시 하거나, 예전처럼 직접 태그를 올려도 됨:
   ```

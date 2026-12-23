@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- KSH Mahjong (v3.6, 다섯 번째 KSH 앱): 작혼 순간판단 훈련.
-       처음부터 Avalonia 한 벌로 만듦 -> Windows 설치본과 Mac dmg 가 같은 코드 (다른 앱은 Windows = WPF, Mac = Avalonia 두 벌).
+       처음부터 Avalonia 한 벌로 만듦 (다른 앱은 Windows = WPF, Mac = Avalonia 두 벌). 지금은 Windows 전용으로만 냄 (2026-12-23).
        계산(샹텐, 기대 점수, 방총 확률, 문제 만들기)은 KSHMahjong.Core, 테마·말투·컨트롤 모양은 Shared 것을 같이 씀 -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>

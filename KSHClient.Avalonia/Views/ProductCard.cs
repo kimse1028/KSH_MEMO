@@ -32,6 +32,7 @@ public sealed class ProductState
     public double? Progress { get; set; }   // 0~1, null = 얼마나 남았는지 모름 (설치 중)
     public string? Error { get; set; }
 
+    public bool WindowsOnly => MacApps.WindowsOnly(Product);   // Mac 판이 없는 앱 (Mac Client 에만 있는 상태)
     public bool Busy => BusyLabel != null;
     public bool Waiting => BusyLabel == "대기 중";
     public Version InstalledVersion => ReleaseFeed.ParseVersion(Installed?.Version);
@@ -173,6 +174,7 @@ public sealed class ProductCard : Panel
 
     public string PrimaryTextForTest => _primary.Content as string ?? "";
     public bool PrimaryEnabledForTest => _primary.IsEnabled;
+    public bool ButtonsShownForTest => _primary.IsVisible || _more.IsVisible;
     public string StatusTextForTest => _statusText.Text ?? "";
     public bool ThemeRowShownForTest => _themeRow.IsVisible;
     public string ThemeNameForTest => _themeName.Text ?? "";
@@ -207,6 +209,12 @@ public sealed class ProductCard : Panel
             text = s.BusyLabel!;
             enabled = false;
         }
+        else if (s.WindowsOnly)
+        {
+            text = "";
+            dot = "WaitingBrush";
+            status = "Windows 에서만 지원";
+        }
         else if (s.Installed == null)
         {
             text = "설치";
@@ -239,6 +247,7 @@ public sealed class ProductCard : Panel
         _statusDot.Res(Shape.FillProperty, dot);
         _primary.Content = text;
         _primary.IsEnabled = enabled;
+        _primary.IsVisible = _more.IsVisible = !s.WindowsOnly;   // 누를 것이 없음
         _more.IsEnabled = !s.Busy && (s.Installed != null || s.Latest != null);
 
         // 진행 막대: 받는 중이면 비율, 설치 중이면 왔다 갔다

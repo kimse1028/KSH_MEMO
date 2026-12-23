@@ -41,7 +41,7 @@ public static class Snapshot
         MainWindow.LaunchApp = bundle =>
         {
             LaunchCalls.Add(bundle);
-            var product = Products.All.First(p => bundle.EndsWith(MacApps.Of(p).Bundle, StringComparison.Ordinal));
+            var product = MacApps.Supported.First(p => bundle.EndsWith(MacApps.Of(p).Bundle, StringComparison.Ordinal));
             FakeRunning.Add(product.Key);
         };
         MainWindow.RevealApp = _ => { };
@@ -117,6 +117,7 @@ public static class Snapshot
         foreach (var (prefix, size) in new[] { ("KSHNote", 56_400_000L), ("KSHSource", 57_800_000L), ("KSHUsage", 58_900_000L), ("KSHMahjong", 45_200_000L), ("KSHClient", 55_100_000L) })
         {
             assets.Add(new ReleaseAsset($"{prefix}-Setup-{t}.exe", "https://example/win", size + 8_000_000, null));
+            if (prefix == "KSHMahjong") continue;   // Windows 전용: Mac dmg 없음
             assets.Add(new ReleaseAsset(ReleaseFeed.MacAssetName(prefix, t, "x64"), "https://example/x64", size + 1_000_000, null));
             assets.Add(new ReleaseAsset(ReleaseFeed.MacAssetName(prefix, t, "arm64"), "https://example/arm64", size, null));
         }
@@ -156,8 +157,12 @@ public static class Snapshot
             Save(w, "01a-checking.png");
             w.SetReleasesForTest(Releases(false), ProductCard.FeedState.Ready);
             await Settle();
-            foreach (var card in w.CardsForTest)
+            // v3.6: Mahjong 은 Windows 전용 -> 안내 한 줄만, 누를 단추 없음 (릴리스를 받기 전에도 같음)
+            Check(mahjong.StatusTextForTest == "Windows 에서만 지원" && !mahjong.ButtonsShownForTest && !mahjong.ThemeRowShownForTest && mahjong.State.Latest == null,
+                $"Mahjong 카드가 Windows 전용 안내가 아님: {mahjong.StatusTextForTest} / 단추 {mahjong.ButtonsShownForTest}");
+            foreach (var card in w.CardsForTest.Where(c => c != mahjong))
             {
+                Check(card.ButtonsShownForTest, $"{card.State.Product.Name}: 단추가 안 보임");
                 Check(card.PrimaryTextForTest == "설치" && card.PrimaryEnabledForTest, $"{card.State.Product.Name}: 안 깔렸는데 [설치]가 아님 ({card.PrimaryTextForTest})");
                 Check(!card.ThemeRowShownForTest, $"{card.State.Product.Name}: 안 깔렸는데 테마 줄이 보임");
                 Check(card.StatusTextForTest.StartsWith($"설치 안 됨 · {current}"), $"{card.State.Product.Name}: 상태 글자가 다름 ({card.StatusTextForTest})");
@@ -211,7 +216,6 @@ public static class Snapshot
             // ---------- 깔린 상태: Note 최신 + 실행 중, Source 는 예전 3.4.0 -> 업데이트 ----------
             FakeInstalled["source"] = Fake(Products.Source, "3.4.0");
             FakeInstalled["usage"] = Fake(Products.Usage, current);
-            FakeInstalled["mahjong"] = Fake(Products.Mahjong, current);   // v3.6: 네 번째 카드
             FakeRunning.Add("note");
             w.RefreshLocal();
             await Settle();
@@ -221,10 +225,9 @@ public static class Snapshot
             Check(usage.PrimaryTextForTest == "열기" && usage.ThemeNameForTest.StartsWith("레나"), $"Usage 카드가 다름: {usage.PrimaryTextForTest} / {usage.ThemeNameForTest}");
             var menu = ProductCard.MenuItemsFor(note.State).Select(m => m.Header).ToList();
             Check(menu.Contains(Platform.IsMac ? "Finder 에서 보기" : "설치 폴더 열기") && menu.Contains("제거…"), "더 보기 메뉴가 다름: " + string.Join(",", menu));
-            Check(mahjong.PrimaryTextForTest == "열기" && mahjong.ThemeNameForTest.StartsWith("사토코"), $"Mahjong 카드가 다름: {mahjong.PrimaryTextForTest} / {mahjong.ThemeNameForTest}");
+            Check(mahjong.StatusTextForTest == "Windows 에서만 지원" && !mahjong.ButtonsShownForTest, $"다른 앱을 깐 뒤 Mahjong 카드가 바뀜: {mahjong.StatusTextForTest}");
             Save(w, "04-installed.png");
             FakeInstalled.Remove("usage");
-            FakeInstalled.Remove("mahjong");
 
             // ---------- 앱 테마 시트: Note 를 모모카로 ----------
             FakeRunning.Remove("note");
@@ -400,10 +403,9 @@ public static class Snapshot
         Check(ReleaseFeed.ParseVersion("2.10.1") < ReleaseFeed.ParseVersion("3.0.0") && ReleaseFeed.ParseVersion("0.7.1+abc") == new Version(0, 7, 1), "버전 비교가 틀림");
 
         // 앱마다 .app 이름·신호 이름이 다르고, 신호 이름은 각 앱이 듣는 이름과 같음
-        Check(Products.All.Select(p => MacApps.Of(p).Bundle).Distinct().Count() == Products.All.Count, ".app 이름이 겹침");
+        Check(MacApps.Supported.Select(p => MacApps.Of(p).Bundle).Distinct().Count() == MacApps.Supported.Count, ".app 이름이 겹침");
         Check(MacApps.Of(Products.Note).Pipe == "KSHNote.Instance" && MacApps.Of(Products.Source).Pipe == "KSHSource.Instance"
-              && MacApps.Of(Products.Usage).Pipe == "KSHUsage.Instance"
-              && MacApps.Of(Products.Mahjong).Pipe == "KSHMahjong.Instance", "앱 신호 이름이 앱 쪽과 다름");
+              && MacApps.Of(Products.Usage).Pipe == "KSHUsage.Instance", "앱 신호 이름이 앱 쪽과 다름");
 
         // Info.plist 버전 읽기 (tools/ci/package-mac.sh 가 넣는 모양 그대로) + 응용 프로그램 폴더에서 찾기
         var plist = """

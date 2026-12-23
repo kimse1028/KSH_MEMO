@@ -1,7 +1,7 @@
 # KSH Mahjong
 
 작혼(Mahjong Soul)에서 필요한 순간판단을 혼자 훈련하는 앱. 제한 시간 안에 버릴 패를 고르면 정답과 이유를 바로 보여 줌.
-기본 캐릭터는 사토코. Windows 와 Mac 이 같은 코드(Avalonia) 한 벌임 (다른 KSH 앱은 Windows = WPF, Mac = Avalonia 두 벌).
+기본 캐릭터는 사토코. Windows 전용임 (화면은 WPF 대신 Avalonia 로 짬. Mac KSH Client 에는 "Windows 에서만 지원" 으로 나옴).
 
 작혼에 접속하지 않고, 사람과 두는 대국 화면을 읽거나 대국 중에 훈수하지 않음. 실력은 대국 밖에서 올리는 앱임.
 
@@ -13,7 +13,7 @@
 | 밀기·접기 | 밀까, 접을까 (버릴 패로 대답) | 이 판의 평균 점수 이동 |
 
 - [10문제 시작]: 패 효율 4 + 수비 3 + 밀기·접기 3. 카드를 누르면 한 종류만 10문제
-- 패를 누르거나 `←` `→` 로 고르고 `Enter`. 다음 문제는 `Space`, 뒤로는 `Esc`, 설정은 `Ctrl + ,` (Mac `⌘ ,`)
+- 패를 누르거나 `←` `→` 로 고르고 `Enter`. 다음 문제는 `Space`, 뒤로는 `Esc`, 설정은 `Ctrl + ,`
 - 제한 시간 5초 / 10초 / 20초 / 없음 (기본 10초)
 - 답 화면: 정답과 고른 패를 숫자로 나란히 비교, 이유 두세 개, 기억할 것 한 줄. 손패 밑에는 패마다 값
 - 종류마다 1~4단계. 최근 8문제 중 7개를 맞히면 올라가고 3개 아래면 내려감
@@ -36,12 +36,12 @@
 - 스지가 많이 지나간 늦은 순에는 무스지 방총 확률이 실제 통계보다 조금 낮게 나옴
 
 ## 저장 위치
-`%LocalAppData%\KSHMahjong` (Mac `~/Library/Application Support/KSHMahjong`): `settings.json` (테마, 말투, 제한 시간), `progress.json` (단계, 약점, 오답, 날마다 푼 수). 이 PC 에만 있고, 앱을 지워도 남음
+`%LocalAppData%\KSHMahjong`: `settings.json` (테마, 말투, 제한 시간), `progress.json` (단계, 약점, 오답, 날마다 푼 수). 이 PC 에만 있고, 앱을 지워도 남음
 
 ## 폴더
 - `KSHMahjong.Core/` : 계산과 문제 만들기 (화면 없음)
 - `KSHMahjong.Tests/` : 정석 문제, 점수표, 공개 통계로 점검. `dotnet test KSHMahjong/KSHMahjong.Tests`
 - `KSHMahjong/` : 화면. `Views/PlayView.cs` 문제, `AnswerPanel.cs` 답과 이유, `HomeView.cs` 첫 화면, `ResultView.cs` 결과
 - `KSHMahjong/Snapshot.cs` : 점검 모드 (`KSHMahjong --snapshot <폴더>`). 10문제를 마우스·키보드로 풀어 보고 화면 캡처
-- `installer/KSHMahjong.iss` : Windows 설치 파일. `KSHMahjong/macos/` : Mac Info.plist 와 아이콘
+- `installer/KSHMahjong.iss` : Windows 설치 파일
 - 패 그림: [riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles) (CC0), `tools/make_tiles.py` 로 만듦. 고지는 `THIRD-PARTY-NOTICES.md`
