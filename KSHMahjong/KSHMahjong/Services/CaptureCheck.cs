@@ -55,7 +55,8 @@ internal static class CaptureCheck
         };
         if (args[1] != "thin") return window;
         nint Handle() => window.TryGetPlatformHandle()!.Handle;
-        window.Opened += (_, _) => Desktop.Thin(Handle(), true);
+        // 앱에서는 창이 떠 있는 채로 [작혼 같이 보기] 를 누름 -> 다 덮고 나서 조금 뒤에 켬
+        window.Opened += async (_, _) => { await Task.Delay(1500); Desktop.Thin(Handle(), true); };
         window.PointerPressed += (_, _) => { if (Desktop.All().FirstOrDefault(w => w.Title.StartsWith(Web)) is { } web) Desktop.Bring(web, Handle()); };
         return window;
     }
@@ -192,7 +193,7 @@ internal static class CaptureCheck
         // 훈수 창이 앞에 있음: 다 덮어도 계속 새 그림이 와야 함
         var front = Launch(Environment.ProcessPath!, "--cover-window", Ours, "thin");
         var ours = Find(Ours);
-        Thread.Sleep(3000);
+        Thread.Sleep(4000);
         Keep("cover-screen", DesktopWindows.AllForTest(ours.Handle).Copied);
         var cover = Desktop.Over(web);
         int thin = Moving(web);

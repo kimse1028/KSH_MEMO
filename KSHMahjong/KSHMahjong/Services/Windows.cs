@@ -281,7 +281,10 @@ public sealed class DesktopWindows : IWindows
         long style = GetWindowLongPtrW(ours, ExStyle);
         if ((style & Layered) != 0 == on) return;
         SetWindowLongPtrW(ours, ExStyle, (nint)(on ? style | Layered : style & ~Layered));
-        if (on) SetLayeredWindowAttributes(ours, 0, 254, AlphaOn);
+        if (!on) return;
+        SetLayeredWindowAttributes(ours, 0, 254, AlphaOn);
+        // 이미 덮고 있던 창이면 뒤 창은 가려진 줄로만 앎 (창이 움직이거나 바뀔 때만 다시 따짐) -> 창 상태가 바뀌었다고 알려서 다시 따지게 함
+        NotifyWinEvent(StateChanged, ours, 0, 0);
     }
 
     private static Frame? Print(nint h, int width, int height) => Draw(width, height, (dc, _) => PrintWindow(h, dc, ClientOnly | FullContent));
@@ -355,7 +358,7 @@ public sealed class DesktopWindows : IWindows
     private const uint ClientOnly = 1, FullContent = 2, SrcCopy = 0x00CC0020;
     private const int Cloaked = 14, ExtendedFrame = 9, ExStyle = -20, ShowNoActivate = 4;
     private const long Layered = 0x80000, ClickThrough = 0x20, ToolWindow = 0x80;
-    private const uint AlphaOn = 2, ColorKey = 1, NoSize = 1, NoMove = 2, NoActivate = 0x10, AsyncPos = 0x4000;
+    private const uint StateChanged = 0x800A, AlphaOn = 2, ColorKey = 1, NoSize = 1, NoMove = 2, NoActivate = 0x10, AsyncPos = 0x4000;
 
     [StructLayout(LayoutKind.Sequential)] private record struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
@@ -394,6 +397,7 @@ public sealed class DesktopWindows : IWindows
     [DllImport("user32.dll")] private static extern nint SetWindowLongPtrW(nint h, int what, nint value);
     [DllImport("user32.dll")] private static extern bool GetLayeredWindowAttributes(nint h, out uint key, out byte alpha, out uint how);
     [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(nint h, uint key, byte alpha, uint how);
+    [DllImport("user32.dll")] private static extern void NotifyWinEvent(uint what, nint h, int part, int child);
     [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint h, int how);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint h, nint after, int x, int y, int w, int t, uint how);
 }
