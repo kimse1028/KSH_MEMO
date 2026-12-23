@@ -9,8 +9,10 @@
         Foreground="{DynamicResource TextBrush}"
         UseLayoutRounding="True"
         ExtendClientAreaToDecorationsHint="True"
-        ExtendClientAreaTitleBarHeightHint="44">
+        ExtendClientAreaTitleBarHeightHint="44"
+        WindowDrawnDecorations.TitleBarDecorations="MinimizeButton,MaximizeButton,CloseButton">
     <!-- 제목 줄을 창 안까지 넓혀서 바탕색이 이어지게 함. 단추는 운영체제 것 그대로 (Mac 왼쪽 신호등, Windows 오른쪽 최소화·최대화·닫기)
+         TitleBarDecorations: 기본값(All)은 제목·아이콘·전체 화면 단추까지 그려서 우리 제목, 설정 단추와 겹침 (CI 진짜 창 캡처에서 봄) -> 단추 셋만
          -> 창 크기 바꾸기, 화면 나누기(Snap)도 운영체제 그대로 -->
     <Grid RowDefinitions="44,*">
         <Grid x:Name="TitleBar" Background="Transparent" ColumnDefinitions="Auto,Auto,*,Auto,Auto"

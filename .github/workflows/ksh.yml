@@ -90,6 +90,16 @@ jobs:
       - name: Build
         run: dotnet build ${{ matrix.project }} -c Release -o build/${{ matrix.key }}
 
+      # 러너 화면은 1024x768 이라 그보다 넓은 창(KSH Client 1240)이 눌려서 찍힘 -> 흔한 화면 크기로. 못 바꾸면 그냥 진행
+      - name: Screen 1920x1080
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Start-Sleep -Seconds 1
+          Add-Type -AssemblyName System.Windows.Forms
+          Write-Output "screen $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
+
       - name: UI smoke test + screenshots
         shell: pwsh
         run: ./tools/ci/run-snapshot.ps1 -Exe build\${{ matrix.key }}\${{ matrix.exe }} -Out snapshots-${{ matrix.key }} -TimeoutSec ${{ matrix.timeout }} -Title '${{ matrix.name }}'
