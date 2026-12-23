@@ -12,6 +12,7 @@ public sealed class HomeView : Grid
 {
     private readonly MainWindow _window;
     private readonly TextBlock _hello = Ui.Text("", 15, "SecondaryBrush", margin: new Thickness(1, 10, 0, 0));
+    private readonly Button _match = new() { Height = 44, FontSize = 14, Margin = new Thickness(10, 0, 0, 0) };
     private readonly Button _review = new() { Height = 44, FontSize = 14, Margin = new Thickness(10, 0, 0, 0) };
     private readonly TextBlock _facts = Ui.Text("", 13, "MutedBrush");
     private readonly Dictionary<Mode, (TextBlock Level, TextBlock Rate, StackPanel Dots)> _cards = new();
@@ -31,9 +32,11 @@ public sealed class HomeView : Grid
         var start = new Button { Content = "10문제 시작", Height = 44, FontSize = 15, Padding = new Thickness(26, 0) }.Themed("PrimaryButton");
         ToolTip.SetTip(start, "패 효율 4 · 수비 3 · 밀기·접기 3 (Enter)");
         start.Click += (_, _) => _window.StartSet(null);
+        _match.Themed("SecondaryButton");
+        _match.Click += (_, _) => { if (Game.HasSaved) _window.ResumeMatch(); else _window.StartMatch(); };
         _review.Themed("SecondaryButton");
         _review.Click += (_, _) => _window.StartReview();
-        var buttons = Ui.Row(0, start, _review);
+        var buttons = Ui.Row(0, start, _match, _review);
         buttons.Margin = new Thickness(0, 28, 0, 0);
         text.Children.Add(buttons);
         head.Children.Add(text);
@@ -138,6 +141,9 @@ public sealed class HomeView : Grid
         var now = DateTimeOffset.Now;
         var progress = Records.Current;
         _hello.Text = KshVoice.Say("mahjong.hello");
+        bool saved = Game.HasSaved;
+        _match.Content = saved ? "대국 이어서 두기" : "컴퓨터와 대국";
+        ToolTip.SetTip(_match, saved ? "두던 자리부터" : $"컴퓨터 셋과 {(Settings.Current.South ? "반장전" : "동풍전")}. 내 차례마다 선택별 확률과 이유를 보여줌");
         int due = progress.DueReviews(now).Count;
         _review.Content = $"틀린 문제 {due}개 다시";
         _review.IsVisible = due > 0;
@@ -159,6 +165,7 @@ public sealed class HomeView : Grid
         if (progress.Days.TryGetValue(now.ToString("yyyy-MM-dd"), out var today))
             facts.Add($"오늘 {today.Seen}문제 중 {today.Right}개 맞힘, 평균 {Ui.Seconds(today.Seconds / Math.Max(1, today.Seen))}");
         if (progress.Weakest() is { } weak) facts.Add($"제일 약한 것 {Explain.SkillName(weak)}");
+        if (MatchLog.Line() is { } matches) facts.Add(matches);
         _facts.Text = string.Join("   ·   ", facts);
     }
 
@@ -176,5 +183,6 @@ public sealed class HomeView : Grid
     };
 
     public string FactsForTest => _facts.Text ?? "";
+    public string MatchButtonForTest => _match.Content as string ?? "";
     public bool ReviewShownForTest => _review.IsVisible;
 }

@@ -194,7 +194,8 @@ public static class Shanten
     // ---------- 받는 패 ----------
 
     // 13장 손패에서 뽑으면 샹텐이 줄어드는 종류 (비트 = 종류). shanten 에 지금 샹텐
-    public static ulong Accepts(ReadOnlySpan<int> counts, out int shanten)
+    // melds: 손 안에서 만들 몸통 수 (안 울었으면 4, 하나 울면 3 ...). 치또이쯔·국사무쌍은 4일 때만
+    public static ulong Accepts(ReadOnlySpan<int> counts, out int shanten, int melds = 4)
     {
         Span<int> index = stackalloc int[4];
         Span<ulong> cost = stackalloc ulong[4];
@@ -203,9 +204,9 @@ public static class Shanten
             index[s] = SuitIndex(counts, s);
             cost[s] = Cost(s, index[s]);
         }
-        ulong mp = Merge(cost[0], cost[1], 4), sz = Merge(cost[2], cost[3], 4);
-        int normal = MergeOne(mp, sz, 4) - 1;
-        int seven = SevenPairs(counts), orphans = ThirteenOrphans(counts);
+        ulong mp = Merge(cost[0], cost[1], melds), sz = Merge(cost[2], cost[3], melds);
+        int normal = MergeOne(mp, sz, melds) - 1;
+        int seven = melds == 4 ? SevenPairs(counts) : Inf, orphans = melds == 4 ? ThirteenOrphans(counts) : Inf;
         shanten = Math.Min(normal, Math.Min(seven, orphans));
 
         ulong accepts = 0;
@@ -213,13 +214,13 @@ public static class Shanten
         {
             Span<ulong> rest = stackalloc ulong[4]
             {
-                Merge(cost[1], sz, 4), Merge(cost[0], sz, 4), Merge(mp, cost[3], 4), Merge(mp, cost[2], 4),
+                Merge(cost[1], sz, melds), Merge(cost[0], sz, melds), Merge(mp, cost[3], melds), Merge(mp, cost[2], melds),
             };
             for (int k = 0; k < 34; k++)
             {
                 if (counts[k] >= 4) continue;
                 int s = k / 9;
-                if (MergeOne(rest[s], Cost(s, index[s] + Pow5[k % 9]), 4) - 1 < shanten) accepts |= 1UL << k;
+                if (MergeOne(rest[s], Cost(s, index[s] + Pow5[k % 9]), melds) - 1 < shanten) accepts |= 1UL << k;
             }
         }
         if (seven == shanten)
@@ -240,6 +241,50 @@ public static class Shanten
     }
 
     public static ulong Accepts(ReadOnlySpan<int> counts) => Accepts(counts, out _);
+
+    // 14장에서 종류마다 "이걸 버리면 샹텐" 을 한 번에 (없는 패는 Inf). 하나씩 Of 를 부르는 것보다 몇 배 빠름
+    public static void AfterDiscard(ReadOnlySpan<int> counts, int melds, Span<int> after)
+    {
+        Span<int> index = stackalloc int[4];
+        Span<ulong> cost = stackalloc ulong[4];
+        for (int s = 0; s < 4; s++)
+        {
+            index[s] = SuitIndex(counts, s);
+            cost[s] = Cost(s, index[s]);
+        }
+        ulong mp = Merge(cost[0], cost[1], melds), sz = Merge(cost[2], cost[3], melds);
+        Span<ulong> rest = stackalloc ulong[4]
+        {
+            Merge(cost[1], sz, melds), Merge(cost[0], sz, melds), Merge(mp, cost[3], melds), Merge(mp, cost[2], melds),
+        };
+        int pairs = 0, kinds = 0, orphans = 0, orphanPairs = 0;
+        for (int k = 0; k < 34; k++)
+        {
+            int n = counts[k];
+            if (n == 0) continue;
+            kinds++;
+            if (n >= 2) pairs++;
+            if (!Tiles.IsYaochu(k)) continue;
+            orphans++;
+            if (n >= 2) orphanPairs++;
+        }
+        for (int k = 0; k < 34; k++)
+        {
+            int n = counts[k];
+            if (n == 0) { after[k] = Inf; continue; }
+            int s = k / 9;
+            int best = MergeOne(rest[s], Cost(s, index[s] - Pow5[k % 9]), melds) - 1;
+            if (melds == 4)
+            {
+                int p = pairs - (n == 2 ? 1 : 0), d = kinds - (n == 1 ? 1 : 0);
+                best = Math.Min(best, 6 - p + Math.Max(0, 7 - d));
+                bool y = Tiles.IsYaochu(k);
+                int o = orphans - (y && n == 1 ? 1 : 0), op = orphanPairs - (y && n == 2 ? 1 : 0);
+                best = Math.Min(best, 13 - o - (op > 0 ? 1 : 0));
+            }
+            after[k] = best;
+        }
+    }
 
     // 비트 -> 종류 목록
     public static IEnumerable<int> Each(ulong kinds)

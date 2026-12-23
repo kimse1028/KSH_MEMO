@@ -133,6 +133,9 @@ public static class Snapshot
             Save(w, "16-defense-dark.png");
             w.LeavePlay();
 
+            // ---------- 7) 컴퓨터와 대국 ----------
+            await MatchAsync(w);
+
             // KSH Client 의 테마 편지
             w.ApplyThemeLetter(new ThemeRequest.Letter("nina", false));
             Check(ThemeManager.Current.Key == "nina" && !ThemeManager.IsDark && Settings.Current.Theme == "nina", "Client 테마 편지가 안 먹음");
@@ -154,6 +157,150 @@ public static class Snapshot
         {
             Fail(ex);
         }
+    }
+
+    // 정해진 판을 끝까지: 바로 보기 -> 울기 -> 리치 앞 -> 국 결과 -> 이어서 두기 -> 고른 뒤 보기(멈춤) -> 대국 끝
+    //  훈수는 화면에 나올 때마다 진짜로 계산함. 찍을 것 없는 자리는 컴퓨터처럼 골라서 빨리 넘김
+    private static async Task MatchAsync(MainWindow w)
+    {
+        Views.MatchView.Pace = 0;
+        MainWindow.MatchSeed = () => 49;            // 처음 두 국 안에 울기·리치·리치 앞이 다 나오고 네 국 만에 끝나는 판
+        Settings.Current.South = false;
+        Settings.Current.CoachAfter = false;
+        var view = w.MatchForTest;
+        var bot = new Bot();
+        w.ShowHome();
+        await Settle();
+        Check(w.HomeForTest.MatchButtonForTest == "컴퓨터와 대국", "대국 단추: " + w.HomeForTest.MatchButtonForTest);
+        w.StartMatch();
+        Check(w.Showing == MainWindow.Screen.Match, "대국 화면이 안 열림");
+
+        async Task<Game.Moment> Turn()
+        {
+            await Until(() => view.NowForTest != null || view.SpaceForTest || view.EndedForTest, "내 차례가 안 옴");
+            return view.NowForTest!;
+        }
+        async Task Advised() => await Until(() => view.ReadyForTest, "훈수가 안 나옴");
+
+        var want = new HashSet<string> { "turn", "call", "riichi", "threat", "melds" };
+        int rounds = 0, asks = 0;
+        while (rounds < 40 && !view.EndedForTest)
+        {
+            var m = await Turn();
+            if (view.EndedForTest) break;
+            if (m == null && view.ButtonForTest("그대로 두기") is { } keep)
+            {
+                await Settle(3);
+                Click(w, keep);
+                continue;
+            }
+            if (m == null)
+            {
+                // 국 끝
+                rounds++;
+                await Settle();
+                var result = view.Game!.Round.Result!;
+                Save(w, $"3{Math.Min(rounds, 9)}-match-round-{rounds}-{result.Kind.ToString().ToLowerInvariant()}.png");
+                Check(view.ButtonForTest("다음") != null, "국이 끝났는데 다음 단추가 없음");
+                if (rounds == 1)
+                {
+                    // 나갔다가 이어서 두기: 끝난 국 결과가 그대로 나와야 함
+                    var scores = view.Game.Round.Scores.ToArray();
+                    w.LeaveMatch();
+                    await Settle();
+                    Check(w.HomeForTest.MatchButtonForTest == "대국 이어서 두기", "이어서 두기 단추가 없음");
+                    Save(w, "40-home-resume.png");
+                    w.ResumeMatch();
+                    await Until(() => view.SpaceForTest, "이어서 두기가 안 됨");
+                    Check(view.Game!.Round.Scores.SequenceEqual(scores), "이어서 두니 점수가 다름");
+                }
+                w.MouseMove(new Point(4, 400));
+                Press(w, Key.Space, true);
+                if (rounds == 2) Settings.Current.CoachAfter = true;
+                w.MatchForTest.Render();
+                continue;
+            }
+            asks++;
+            // 찍는 동안만 실제와 같은 횟수로 계산
+            Views.MatchView.Stages = rounds < 2 || Settings.Current.CoachAfter && !want.Contains("miss-looked") ? 3 : 1;
+            var v = m.View;
+            string? shot = Settings.Current.CoachAfter ? null
+                : m.Ask.Can(ActKind.Riichi) && want.Remove("riichi") ? "riichi"
+                : !m.Ask.MyTurn && want.Remove("call") ? "call"
+                : m.Ask.MyTurn && Enumerable.Range(1, 3).Any(q => v.Riichi[q]) && want.Remove("threat") ? "threat"
+                : v.Melds[0].Count > 0 && m.Ask.MyTurn && want.Remove("melds") ? "melds"
+                : m.Ask.MyTurn && v.Turn >= 4 && want.Remove("turn") ? "turn" : null;
+            var act = bot.Choose(v, m.Ask);
+            if (shot != null)
+            {
+                if (shot == "turn")
+                {
+                    await Settle(3);
+                    Save(w, "30-match-thinking.png");
+                }
+                await Advised();
+                await Settle();
+                Save(w, $"30-match-{shot}.png");
+                if (shot == "turn")
+                {
+                    // 진짜 마우스로 버리기
+                    act = m.Ask.Acts.Last(a => a.Kind == ActKind.Discard);
+                    Click(w, view.HandForTest.CellForTest(act.Tile));
+                    Check(view.NowForTest != m, "패를 눌러도 안 버려짐");
+                    continue;
+                }
+                if (shot == "riichi" && act.Kind == ActKind.Riichi)
+                {
+                    // 리치 단추 -> 선언패가 하나면 바로, 여럿이면 고른 뒤에
+                    Click(w, view.ButtonForTest("리치")!);
+                    if (view.NowForTest == m)
+                    {
+                        await Settle(3);
+                        Check(view.ButtonForTest("리치 취소") != null, "리치할 패를 고르는 상태가 아님");
+                        Click(w, view.HandForTest.CellForTest(act.Tile));
+                    }
+                    Check(view.NowForTest != m && view.Game!.Round.RiverOf(0).Any(t => t.Riichi), "리치가 안 됨");
+                    continue;
+                }
+            }
+            else if (Settings.Current.CoachAfter && want.Add("miss-looked"))
+            {
+                // 고른 뒤 보기: 일부러 제일 나쁜 걸 골라서 멈추는지
+                await Settle();
+                Save(w, "41-match-after-ask.png");
+                await Advised();
+                var worst = m.Advice!.Choices.MaxBy(c => c.Behind)!;
+                if (!m.Advice.IsMiss(worst)) want.Remove("miss-looked");
+                else
+                {
+                    view.PickForTest(worst.Act);
+                    await Settle();
+                    Save(w, "42-match-after-miss.png");
+                    w.SetTheme(ThemeManager.Current.Key, true);
+                    await Settle();
+                    Save(w, "44-match-dark.png");
+                    w.SetTheme(ThemeManager.Current.Key, false);
+                    await Settle(3);
+                    Check(view.ButtonForTest("다시 고르기") != null && view.Game!.Waiting != null, "아쉬운 선택인데 안 멈춤");
+                    Press(w, Key.Space, true);
+                    Check(view.NowForTest == m, "다시 고르기가 안 됨");
+                    view.PickForTest(m.Advice.Best.Act);
+                    await Settle();
+                    continue;
+                }
+            }
+            view.PickForTest(act);
+        }
+        Check(view.EndedForTest, "대국이 안 끝남");
+        await Settle();
+        Save(w, "43-match-end.png");
+        Check(MatchLog.All.Count == 1 && !Game.HasSaved, "끝난 대국이 기록에 안 남음");
+        Note("match", $"국 {rounds}, 고른 자리 {asks}, 남은 캡처 {string.Join(",", want)}");
+        w.LeaveMatch();
+        await Settle();
+        Check(w.HomeForTest.FactsForTest.Contains("최근 대국 1판"), "첫 화면 대국 기록: " + w.HomeForTest.FactsForTest);
+        Settings.Current.CoachAfter = false;
+        Views.MatchView.Stages = 3;
     }
 
     private static string Name(this int tile) => Tiles.Name(tile);

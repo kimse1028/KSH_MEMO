@@ -48,5 +48,22 @@ internal static class Ui
         return child;
     }
 
+    // 이유 한 줄: 굵은 결론 + 근거, 오른쪽에 관련된 패 (정답 화면, 대국 훈수)
+    public static Control Reason(Reason r)
+    {
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(Text(r.Title, 14, "TextBrush", FontWeight.SemiBold).Wrap());
+        if (r.Detail.Length > 0) text.Children.Add(Text(r.Detail, 12.5, "SecondaryBrush", margin: new Thickness(0, 2, 0, 0)).Wrap());
+        var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        line.Children.Add(text);
+        if (r.Tiles.Count > 0)
+        {
+            var tiles = new WrapPanel { MaxWidth = 26 * 6 + 1, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+            foreach (int id in r.Tiles.Take(12)) tiles.Children.Add(new TileView(id, 24) { Margin = new Thickness(0, 0, 2, 2) });
+            line.Children.Add(tiles.At(0, 1));
+        }
+        return line;
+    }
+
     public static string Seconds(double s) => $"{s:0.0}초";
 }

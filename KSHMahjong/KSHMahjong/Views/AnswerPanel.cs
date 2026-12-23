@@ -60,21 +60,7 @@ public sealed class AnswerPanel : StackPanel
 
         // ----- 왜 -----
         var reasons = new StackPanel { Spacing = 11, Margin = new Thickness(0, 18, 0, 0) };
-        foreach (var r in why.Reasons)
-        {
-            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(Ui.Text(r.Title, 14, "TextBrush", FontWeight.SemiBold).Wrap());
-            if (r.Detail.Length > 0) text.Children.Add(Ui.Text(r.Detail, 12.5, "SecondaryBrush", margin: new Thickness(0, 2, 0, 0)).Wrap());
-            var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-            line.Children.Add(text);
-            if (r.Tiles.Count > 0)
-            {
-                var tiles = new WrapPanel { MaxWidth = 26 * 6 + 1, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
-                foreach (int id in r.Tiles.Take(12)) tiles.Children.Add(new TileView(id, 24) { Margin = new Thickness(0, 0, 2, 2) });
-                line.Children.Add(tiles.At(0, 1));
-            }
-            reasons.Children.Add(line);
-        }
+        foreach (var r in why.Reasons) reasons.Children.Add(Ui.Reason(r));
         Children.Add(reasons);
 
         // ----- 기억할 것 -----

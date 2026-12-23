@@ -72,5 +72,9 @@ fi
 # .dmg: 열면 왼쪽에 앱, 오른쪽에 Applications 바로가기 (끌어다 놓으면 설치)
 ln -s /Applications "$WORK/dmg/Applications"
 rm -f "$DMG"
-hdiutil create -volname "$NAME" -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG"
+# 원래: hdiutil create -volname "$NAME" -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG"
+# 크기를 안 주면 hdiutil 이 딱 맞게 어림하다가 가끔 모자라서 멈춤 (v3.6.0 KSH Usage: No space left on device).
+# 넉넉히 줘도 압축하는 형식이라 .dmg 는 안 커짐
+SIZE=$(( $(du -sm "$WORK/dmg" | cut -f1) + 80 ))
+hdiutil create -volname "$NAME" -srcfolder "$WORK/dmg" -size "${SIZE}m" -ov -format UDZO "$DMG"
 ls -la "$DMG"

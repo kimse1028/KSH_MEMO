@@ -382,7 +382,7 @@ jobs:
             | KSH Note | 달력 위에 붙여 두는 할 일 메모 (예전 Hinamizawa Note) |
             | KSH Source | SourceTree 처럼 쓰는 Git 클라이언트 (예전 Hinamizawa Git) |
             | KSH Usage | Claude 사용량(현재 세션 · 이번 주 · 모델별)을 바탕화면 위젯으로 |
-            | KSH Mahjong | 작혼 실력 훈련. 제한 시간 안에 버릴 패를 고르면 정답과 이유를 알려 줌 (Windows 전용) |
+            | KSH Mahjong | 작혼 실력 훈련. 제한 시간 안에 버릴 패를 고르면 정답과 이유를 알려 줌. 컴퓨터 셋과 대국하면서 선택마다 확률과 이유 보기 (Windows 전용) |
             | KSH Client | 위 앱을 골라 설치·업데이트·테마 관리 |
 
             - 예전 Hinamizawa Note / Hinamizawa Git 이 깔려 있으면 Client 에 "업데이트"로 보임. 할 일 데이터, 설정, 작업표시줄 고정은 그대로

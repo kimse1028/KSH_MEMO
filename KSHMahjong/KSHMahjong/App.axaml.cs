@@ -22,6 +22,7 @@ public partial class App : Application
         KshUi.Fonts(this);
         Settings.Load();
         Records.Load();
+        MatchLog.Load();
         var s = Settings.Current;
         // KSH Client 가 이 앱이 꺼져 있을 때 보낸 테마 편지
         if (SnapshotDir == null && ThemeRequest.Take(ThemeRequest.Mahjong) is { } letter)

@@ -57,12 +57,12 @@ public static class Explain
         _ => "접을 때 접기",
     };
 
-    private static string N(int id) => Tiles.Name(id);
-    private static string Points(double v) => Math.Round(v / 10) * 10 is var r && r == 0 ? "0" : r.ToString("#,0", CultureInfo.InvariantCulture);
-    private static string Signed(double v) => Math.Round(v / 10) * 10 is var r && r == 0 ? "0" : r.ToString("+#,0;−#,0", CultureInfo.InvariantCulture);
-    private static string Percent(double v) => v is > 0 and < 0.0005 ? "0.1%" : v < 0.0995 && v > 0 ? (v * 100).ToString("0.#", CultureInfo.InvariantCulture) + "%" : (v * 100).ToString("0", CultureInfo.InvariantCulture) + "%";
-    private static int[] Kinds(ulong mask) => Shanten.Each(mask).ToArray();
-    private static string Drop(int id) => Tiles.Particle(N(id), "을", "를") + " 버리면";
+    internal static string N(int id) => Tiles.Name(id);
+    internal static string Points(double v) => Math.Round(v / 10) * 10 is var r && r == 0 ? "0" : r.ToString("#,0", CultureInfo.InvariantCulture);
+    internal static string Signed(double v) => Math.Round(v / 10) * 10 is var r && r == 0 ? "0" : r.ToString("+#,0;−#,0", CultureInfo.InvariantCulture);
+    internal static string Percent(double v) => v is > 0 and < 0.0005 ? "0.1%" : v < 0.0995 && v > 0 ? (v * 100).ToString("0.#", CultureInfo.InvariantCulture) + "%" : (v * 100).ToString("0", CultureInfo.InvariantCulture) + "%";
+    internal static int[] Kinds(ulong mask) => Shanten.Each(mask).ToArray();
+    internal static string Drop(int id) => Tiles.Particle(N(id), "을", "를") + " 버리면";
 
     // ================= 패 효율 =================
     private static (List<Reason>, List<CompareRow>) Attack(Problem p, Option best, Option other)
@@ -161,7 +161,7 @@ public static class Explain
         _ => 1,
     };
 
-    private static CompareRow Row(string label, string bestText, string otherText, double best, double other, bool lowerIsBetter = false)
+    internal static CompareRow Row(string label, string bestText, string otherText, double best, double other, bool lowerIsBetter = false)
     {
         double max = Math.Max(Math.Abs(best), Math.Abs(other));
         return new CompareRow(label, bestText, otherText, max <= 0 ? 0 : Math.Max(0, best) / max, max <= 0 ? 0 : Math.Max(0, other) / max,
@@ -189,16 +189,18 @@ public static class Explain
     private static readonly string[] SeatNames = { "나", "하가", "대면", "상가" };
     public static string SeatName(int seat) => SeatNames[seat];
 
-    private static Reason WhySafe(Problem p, int id)
+    private static Reason WhySafe(Problem p, int id) => WhySafe(p.View, p.Danger!, p.ThreatSeat, id);
+
+    // seat: 리치한 사람. map: 그 사람의 위험 지도
+    internal static Reason WhySafe(HandView view, DangerMap map, int seat, int id)
     {
-        var map = p.Danger!;
         int k = Tiles.Kind(id);
         string name = N(id);
         if (map.IsSafe(k))
         {
-            bool own = p.View.Rivers[p.ThreatSeat].Any(t => Tiles.Kind(t.Tile) == k);
+            bool own = view.Rivers[seat].Any(t => Tiles.Kind(t.Tile) == k);
             return new($"{Tiles.Particle(name, "은", "는")} 현물", own
-                ? $"{Tiles.Particle(SeatNames[p.ThreatSeat], "이", "가")} 직접 버린 패라 이걸로는 론을 못 함 (후리텐)"
+                ? $"{Tiles.Particle(SeatNames[seat], "이", "가")} 직접 버린 패라 이걸로는 론을 못 함 (후리텐)"
                 : "리치 뒤에 다른 사람이 버려서 그냥 지나간 패. 이걸로는 론을 못 함", new[] { k });
         }
         if (Tiles.IsHonor(k))
@@ -240,15 +242,17 @@ public static class Explain
         return new[] { -2, -1, 1, 2 }.Where(d => n + d is >= 0 and <= 8 && map.Unseen(k + d) == 0).Select(d => k + d).ToArray();
     }
 
-    private static Reason WhyDanger(Problem p, int id)
+    private static Reason WhyDanger(Problem p, int id) => WhyDanger(p.Danger!, id);
+
+    // seat: 여럿이 상대인 대국에서 누구에게 쏘이는지 (훈련 문제는 리치가 한 명뿐이라 안 적음)
+    internal static Reason WhyDanger(DangerMap map, int id, int seat = 0)
     {
-        var map = p.Danger!;
         int k = Tiles.Kind(id);
         string name = N(id);
         if (map.IsSafe(k)) return new($"{Tiles.Particle(name, "도", "도")} 현물", "이것도 안 쏘임. 다만 도라·필요한 패는 나중에 버리는 게 나음", new[] { k });
         var threats = map.Threats(k).OrderByDescending(t => t.Weight).ToArray();
         var ryanmen = threats.Where(t => t.Shape == DangerMap.Shape.Ryanmen).ToArray();
-        string title = $"{Tiles.Particle(name, "이", "가")} 쏘일 확률 {Percent(map.Rate(k))}";
+        string title = $"{Tiles.Particle(name, "이", "가")} {(seat > 0 ? SeatNames[seat] + "에게 " : "")}쏘일 확률 {Percent(map.Rate(k))}";
         if (ryanmen.Length > 0)
         {
             var hold = ryanmen.SelectMany(t => new[] { t.A, t.B }).ToArray();

@@ -12,6 +12,9 @@ public sealed class Settings
     public bool Voice { get; set; } = true;
     public int Seconds { get; set; } = DefaultSeconds;      // 한 문제 제한 시간. 0 = 없음
 
+    public bool South { get; set; } = true;                 // 대국 길이: 반장전 / 동풍전
+    public bool CoachAfter { get; set; }                    // 대국 훈수: 고른 뒤 보기 (아니면 바로 보기)
+
     public static readonly int[] SecondChoices = { 5, 10, 20, 0 };
     public const int DefaultSeconds = 10;
 
