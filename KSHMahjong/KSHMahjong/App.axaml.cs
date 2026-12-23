@@ -11,7 +11,7 @@ public partial class App : Application
 {
     // "--snapshot <폴더>": 점검 모드 (임시 폴더에 기록, 늘 같은 문제, 화면 없이 그림). CI 용
     public static string? SnapshotDir { get; set; }
-    public static bool PaintOnly { get; set; }              // --paint-window: 그린 대국 화면만 띄움 (CaptureCheck)
+    public static Func<Window>? Only { get; set; }          // 창 캡처 점검에서 띄우는 창 하나만 (CaptureCheck). 원래: bool PaintOnly
     public static MainWindow? Window { get; private set; }
 
     private IDisposable? _letters;
@@ -20,9 +20,9 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        if (PaintOnly)
+        if (Only != null)
         {
-            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime only) only.MainWindow = CaptureCheck.PaintWindow();
+            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime only) only.MainWindow = Only();
             base.OnFrameworkInitializationCompleted();
             return;
         }

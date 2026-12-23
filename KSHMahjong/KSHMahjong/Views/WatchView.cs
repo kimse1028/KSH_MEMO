@@ -30,6 +30,7 @@ public sealed class WatchView : Grid
     private readonly Border _dot = new() { Width = 7, Height = 7, CornerRadius = new CornerRadius(3.5) };
     private readonly TextBlock _status = Ui.Text("", 12.5, "SecondaryBrush");
     private readonly StackPanel _statusLine;
+    private readonly Button _bring = new Button { FontSize = 12.5, IsVisible = false, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(8, 3) }.Themed("TextButton");
     private readonly Dictionary<bool, RadioButton> _south = new();
     private readonly Button _keep = new Button { Content = "\uE91B", FontSize = 15, Width = 32, Height = 32, IsVisible = false }.Themed("IconButton");
     private bool _rendering;
@@ -59,7 +60,10 @@ public sealed class WatchView : Grid
         var leave = new Button { Content = "\uE72B", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(-8, 0, 0, 0), FontSize = 14, Width = 32, Height = 32 }.Themed("IconButton");
         ToolTip.SetTip(leave, "나가기 (Esc)");
         leave.Click += (_, _) => _window.LeaveWatch();
-        _statusLine = Ui.Row(8, _dot, _status);
+        _bring.Content = "꺼내기";
+        ToolTip.SetTip(_bring, "디스코드를 이 창 바로 뒤에 띄움. 이 창은 가려도 됨");
+        _bring.Click += (_, _) => Bring();
+        _statusLine = Ui.Row(8, _dot, _status, _bring);
         _statusLine.Margin = new Thickness(38, 0, 0, 0);
         _statusLine.VerticalAlignment = VerticalAlignment.Center;
         var lengths = new StackPanel { Orientation = Orientation.Horizontal };
@@ -127,12 +131,20 @@ public sealed class WatchView : Grid
         _watch.Seen += OnSeen;
         Render();
         ShowWait("seek");
+        Watch.Windows.Thin(Ours, true);
         _watch.Start();
     }
+
+    // 이 창의 Windows 번호 (점검 모드에선 0)
+    private nint Ours => TopLevel.GetTopLevel(_window)?.TryGetPlatformHandle()?.Handle ?? 0;
+
+    // 디스코드를 이 창 바로 뒤에. 내려가 있거나 닫혀 있으면 도로 띄움
+    private void Bring() => Watch.Bring(_look?.Why == Watch.Trouble.Closed ? null : _look?.Window, Ours);
 
     public void Stop()
     {
         _stop.Cancel();
+        Watch.Windows.Thin(Ours, false);
         if (_watch != null) { _watch.Seen -= OnSeen; _watch.Stop(); }
         _watch = null;
         _now = null;
@@ -158,6 +170,7 @@ public sealed class WatchView : Grid
     private void OnSeen(Watch.Look look)
     {
         _look = look;
+        Watch.Windows.Thin(Ours, true);                                         // 이 창이 덮어도 디스코드가 계속 그리게 (이미 돼 있으면 아무 일 없음)
         _keep.IsVisible = look.Frame != null;
         var state = look.Seen.State;
         Status(look);
@@ -180,12 +193,12 @@ public sealed class WatchView : Grid
             case WatchState.Lost:
                 if (_waiting == "windows") break;
                 // 국 사이에는 결과 화면이 판을 다 덮음 -> 읽던 판과 아까운 선택을 그대로 두고 기다림
-                if (_board.IsVisible && look.Window != null && !look.Minimized && DateTime.Now - _movingSince < Patience)
+                if (_board.IsVisible && look.Window != null && look.Why is (Watch.Trouble.None or Watch.Trouble.Covered) && DateTime.Now - _movingSince < Patience)
                 {
                     if (DateTime.Now - _movingSince > TimeSpan.FromSeconds(2)) ShowRoundEnd();
                     break;
                 }
-                ShowWait(look.Minimized ? "minimized" : look.Frame != null ? "small" : "seek");
+                ShowWait(look.Why switch { Watch.Trouble.Minimized => "minimized", Watch.Trouble.Closed => "closed", Watch.Trouble.Covered => "covered", _ => look.Frame != null ? "small" : "seek" });
                 break;
             default:
                 ShowWait(state switch { WatchState.People => "people", WatchState.AskName => "name", _ => "check" });
@@ -197,8 +210,12 @@ public sealed class WatchView : Grid
 
     private void Status(Watch.Look look)
     {
+        // 판이 떠 있는데 디스코드가 멈춤: 읽던 판은 그대로 두고 위에 한 줄로
+        bool stuck = _board.IsVisible && look.Why == Watch.Trouble.Covered;
+        _bring.IsVisible = stuck;
         var (text, brush) = look.Seen.State switch
         {
+            _ when stuck => ($"{Short(look.Window!.Name)} 화면이 멈춤. {Covering(look.By)}에 다 가려져 있음", "HoldBrush"),
             WatchState.Lost when !_board.IsVisible => ("", "TransparentBrush"),
             WatchState.Lost or WatchState.Moving when DateTime.Now - _movingSince > TimeSpan.FromSeconds(2) && _movingSince != DateTime.MaxValue => ("기다리는 중", "WaitingBrush"),
             WatchState.People => ("훈수 없음", "HoldBrush"),
@@ -207,6 +224,10 @@ public sealed class WatchView : Grid
         _status.Text = text;
         _dot.Res(Border.BackgroundProperty, brush);
     }
+
+    private static string Short(string name) => name.Length > 24 ? name[..23] + "…" : name;
+    // 창 제목은 보통 "문서 - 프로그램" 이라 프로그램 이름만
+    private static string Covering(string by) => by.Split(" - ")[^1].Trim() is { Length: > 0 } app ? $"{Short(app)} 창" : "다른 창";
 
     // 지금 찍힌 창을 그대로 저장하고 그 폴더를 엶
     private void Keep()
@@ -523,7 +544,10 @@ public sealed class WatchView : Grid
 
         var (title, line) = what switch
         {
-            "minimized" => ("디스코드 창이 내려가 있음", "창을 띄워 두어야 읽을 수 있음. 다른 창에 다 가려지지 않게 옆에 둠"),
+            // 원래: "창을 띄워 두어야 읽을 수 있음. 다른 창에 다 가려지지 않게 옆에 둠"
+            "minimized" => ("디스코드가 내려가 있음", "내려가 있는 동안은 디스코드가 화면을 안 그림. 이 창 뒤에 가려져 있는 건 괜찮음"),
+            "closed" => ("디스코드 창이 닫혀 있음", "X 로 닫으면 소리만 남고 화면이 없어짐. 이 창 뒤에 가려져 있는 건 괜찮음"),
+            "covered" => ("디스코드가 다 가려져 있음", $"{Covering(_look?.By ?? "")}에 다 가려져서 디스코드가 그리기를 멈춤. 이 창은 가려도 괜찮음"),
             "small" => ("작혼 화면을 찾는 중", "디스코드 창은 찾았음. 공유 화면을 눌러서 크게 띄우면 이어짐"),
             "found" => ("작혼 화면을 찾았음", "패를 읽는 중"),
             "check" => ("상대를 확인하는 중", "상대 셋이 컴퓨터인지 이름표로 확인함. 작혼 메뉴가 열려 있으면 닫아 둠"),
@@ -546,6 +570,13 @@ public sealed class WatchView : Grid
                 steps.Children.Add(Ui.Row(6, number, Ui.Text(text, 15)));
             }
             Middle(steps);
+            Middle(Ui.Text("디스코드는 이 창에 가려져도 됨. 내리거나 닫지만 않으면 됨", 12.5, "MutedBrush", margin: new Thickness(0, 26, 0, 0)));
+        }
+        if (what is "minimized" or "closed" or "covered")
+        {
+            var bring = new Button { Content = what == "closed" ? "디스코드 열기" : "이 창 뒤에 띄우기", Height = 42, FontSize = 14.5, Padding = new Thickness(22, 0), Margin = new Thickness(0, 28, 0, 0) }.Themed("PrimaryButton");
+            bring.Click += (_, _) => Bring();
+            Middle(bring);
         }
         if (picture && _look?.Frame is { } frame)
         {
@@ -565,7 +596,7 @@ public sealed class WatchView : Grid
             buttons.Margin = new Thickness(0, 26, 0, 0);
             Middle(buttons);
         }
-        if (what is "seek" or "small" or "minimized")
+        if (what is "seek" or "small" or "minimized" or "closed" or "covered")
         {
             var other = new Button { Content = "창 직접 고르기", FontSize = 13, Margin = new Thickness(0, 26, 0, 0) }.Themed("TextButton");
             other.Click += (_, _) => ShowWindows();

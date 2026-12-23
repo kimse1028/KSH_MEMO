@@ -315,12 +315,24 @@ public static class Snapshot
         private readonly Painter _painter = new(id => Avalonia.Platform.AssetLoader.Open(new Uri($"avares://KSHMahjong/Assets/Tiles/{id}.png")));
         private readonly Fit _fit = new(760, 830, 424);
         public string[] Names = { "KIM", "LEO", "MAKO" };
-        public bool Hidden, Open = true;
+        public bool Hidden, Open = true, Tray;                      // 내려가 있음 / 창이 있음 / 알림 영역에만 있음
+        public string Over = "";                                    // 다 가린 창
+        public int Brought;
         private volatile Frame? _frame;
 
         public IReadOnlyList<ScreenWindow> All() => Open ? new ScreenWindow[] { new(1, "#마작 | Discord", "Discord"), new(2, "제목 없음 - 메모장", "notepad") } : Array.Empty<ScreenWindow>();
         public bool Minimized(ScreenWindow w) => Hidden;
-        public Frame? Grab(ScreenWindow w) => w.Handle == 1 ? _frame : null;
+        public Frame? Grab(ScreenWindow w) => w.Handle == 1 && Open ? _frame : null;
+        public void Tell(ScreenWindow w, Frame frame, bool game) { }
+        Cover IWindows.Over(ScreenWindow w) => Over == "" ? Cover.None : new(true, true, Over);
+        public bool DiscordHidden => Tray;
+        public void Bring(ScreenWindow? w, nint front)
+        {
+            Brought++;
+            (Hidden, Tray, Open, Over) = (false, false, true, "");
+        }
+        public void Thin(nint ours, bool on) { }
+        public void Rest() { }
 
         public void Show(Round r, bool covered = false)
         {
@@ -359,7 +371,24 @@ public static class Snapshot
         Save(w, "51-watch-small.png");
         phone.Hidden = true;
         await Until(() => view.WaitingForTest == "minimized", "창이 내려갔을 때 안내가 안 나옴");
-        phone.Hidden = false;
+        // 내려감 · 닫힘 · 다 가려짐: 까닭이 나오고, 단추를 누르면 도로 이어짐 (원래: phone.Hidden = false)
+        Watch.StillFor = TimeSpan.FromMilliseconds(100);
+        await Settle();
+        Save(w, "60-watch-minimized.png");
+        Click(w, Button(view, "이 창 뒤에 띄우기"));
+        await Until(() => phone.Brought == 1 && view.WaitingForTest == "small", "내려간 창을 띄운 뒤 안 이어짐");
+        (phone.Open, phone.Tray) = (false, true);
+        await Until(() => view.WaitingForTest == "closed", "디스코드를 닫았을 때 안내가 안 나옴: " + view.WaitingForTest);
+        await Settle();
+        Save(w, "61-watch-closed.png");
+        Click(w, Button(view, "디스코드 열기"));
+        await Until(() => phone.Brought == 2 && view.WaitingForTest == "small", "디스코드를 연 뒤 안 이어짐");
+        phone.Over = "KSH_MEMO - Microsoft Visual Studio";
+        await Until(() => view.WaitingForTest == "covered", "다 가려졌을 때 안내가 안 나옴: " + view.WaitingForTest);
+        await Settle();
+        Save(w, "62-watch-covered.png");
+        Click(w, Button(view, "이 창 뒤에 띄우기"));
+        await Until(() => phone.Brought == 3 && view.WaitingForTest == "small", "가려진 창을 꺼낸 뒤 안 이어짐");
 
         var match = new Core.Match(11, false);
         var bot = new Bot();
@@ -411,6 +440,17 @@ public static class Snapshot
             {
                 await Settle();
                 Save(w, $"54-watch-{shot}.png");
+            }
+            if (shot == "turn")
+            {
+                // 판을 읽던 중에 다른 창이 다 가림: 판과 훈수는 그대로, 위에 한 줄
+                phone.Over = "KSH_MEMO - Microsoft Visual Studio";
+                await Until(() => Texts(view).Any(t => t.Contains("화면이 멈춤")), "판을 읽던 중에 가려졌을 때 안내가 안 나옴");
+                await Settle();
+                Check(view.NowForTest == m && view.WaitingForTest == "", "가려졌다고 판이 사라짐");
+                Save(w, "63-watch-stuck.png");
+                Click(w, Button(view, "꺼내기"));
+                await Until(() => phone.Brought == 4 && !Texts(view).Any(t => t.Contains("화면이 멈춤")), "꺼낸 뒤에도 멈췄다고 나옴");
             }
             if (ask.MyTurn && asks >= 2 && want.Remove("fix"))
             {
@@ -473,6 +513,7 @@ public static class Snapshot
         Check(Watch.Remembered() == (0, 0) && !Texts(w).Contains("작혼 화면에서 배운 것"), "배운 것이 안 지워짐");
         w.CloseSettings();
         Check(w.Showing == MainWindow.Screen.Home, "나가기가 안 됨");
+        Watch.StillFor = TimeSpan.FromSeconds(4);
         Watch.Windows = new DesktopWindows();
         Views.WatchView.Stages = 3;
     }

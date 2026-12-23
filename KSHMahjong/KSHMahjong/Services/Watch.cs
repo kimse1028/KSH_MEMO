@@ -13,8 +13,12 @@ public sealed class Watch
     public static IWindows Windows { get; set; } = new DesktopWindows();
     public static int Pace { get; set; } = 330;             // 한 번 찍고 다음까지 (밀리초)
 
-    // 한 번 본 결과. Window = null 이면 볼 창을 못 찾음
-    public sealed record Look(ScreenWindow? Window, Watched Seen, Frame? Frame, bool Minimized);
+    // 디스코드 쪽에서 화면이 안 나오는 까닭 (v3.8.1): 내려가 있음 / X 로 닫아서 창이 없음 / 다른 창에 다 가려져서 그리기를 멈춤
+    public enum Trouble { None, Minimized, Closed, Covered }
+
+    // 한 번 본 결과. Window = null 이면 볼 창을 못 찾음. By = 다 가린 창의 제목 (Covered 일 때)
+    // 원래: Look(Window, Seen, Frame, bool Minimized)
+    public sealed record Look(ScreenWindow? Window, Watched Seen, Frame? Frame, Trouble Why = Trouble.None, string By = "");
 
     private readonly Watcher _watcher;
     private CancellationTokenSource? _stop;
@@ -74,18 +78,22 @@ public sealed class Watch
     private async Task RunAsync(CancellationToken stop)
     {
         int lost = 0;
-        while (!stop.IsCancellationRequested)
+        try
         {
-            var clock = Stopwatch.StartNew();
-            Look look;
-            try { look = Once(ref lost); }
-            catch (Exception) when (!stop.IsCancellationRequested) { look = new(null, new(WatchState.Lost), null, false); }
-            Dispatcher.UIThread.Post(() => { if (!stop.IsCancellationRequested) Seen?.Invoke(look); });
-            // 못 찾은 동안은 창 전체를 훑느라 몇 초씩 걸림 -> 걸린 만큼은 쉼
-            int took = (int)clock.ElapsedMilliseconds;
-            int rest = look.Seen.State == WatchState.Lost ? Math.Max(took, Math.Min(Pace * 4, 1500)) : Math.Max(Pace / 6, Pace - took);
-            try { await Task.Delay(rest, stop); } catch (OperationCanceledException) { return; }
+            while (!stop.IsCancellationRequested)
+            {
+                var clock = Stopwatch.StartNew();
+                Look look;
+                try { look = Once(ref lost); }
+                catch (Exception) when (!stop.IsCancellationRequested) { look = new(null, new(WatchState.Lost), null); }
+                Dispatcher.UIThread.Post(() => { if (!stop.IsCancellationRequested) Seen?.Invoke(look); });
+                // 못 찾은 동안은 창 전체를 훑느라 몇 초씩 걸림 -> 걸린 만큼은 쉼
+                int took = (int)clock.ElapsedMilliseconds;
+                int rest = look.Seen.State == WatchState.Lost ? Math.Max(took, Math.Min(Pace * 4, 1500)) : Math.Max(Pace / 6, Pace - took);
+                try { await Task.Delay(rest, stop); } catch (OperationCanceledException) { return; }
+            }
         }
+        finally { Windows.Rest(); }
     }
 
     private Look Once(ref int lost)
@@ -94,31 +102,58 @@ public sealed class Watch
         {
             if (_window is { } w)
             {
-                if (Windows.Minimized(w)) return new(w, new(WatchState.Lost), null, true);
+                if (Windows.Minimized(w)) return new(w, new(WatchState.Lost), null, Trouble.Minimized);
                 var frame = Windows.Grab(w);
                 var seen = frame == null ? new Watched(WatchState.Lost) : _watcher.Look(frame);
+                if (frame != null) Windows.Tell(w, frame, seen.State != WatchState.Lost);
                 // 저절로 고른 창에서 게임이 사라졌으면 (공유를 껐다 켬) 다른 창도 찾아봄
                 lost = seen.State == WatchState.Lost ? lost + 1 : 0;
                 if (!_picked && (frame == null || lost >= 3)) _window = null;
-                return new(w, seen, frame, false);
+                if (Frozen(w, frame)) return new(w, seen, frame, Trouble.Covered, _by);
+                return new(w, seen, frame, frame == null && Windows.DiscordHidden ? Trouble.Closed : Trouble.None);
             }
             Look? best = null;
             foreach (var one in Windows.All().Where(x => x.Likely))
             {
-                if (Windows.Minimized(one)) { best ??= new(one, new(WatchState.Lost), null, true); continue; }
+                if (Windows.Minimized(one)) { best ??= new(one, new(WatchState.Lost), null, Trouble.Minimized); continue; }
                 if (Windows.Grab(one) is not { } frame) continue;
                 var seen = _watcher.Look(frame);
+                Windows.Tell(one, frame, seen.State != WatchState.Lost);
                 if (seen.State != WatchState.Lost)
                 {
                     _window = one;
                     lost = 0;
-                    return new(one, seen, frame, false);
+                    return new(one, seen, frame);
                 }
-                if (best?.Frame == null) best = new(one, seen, frame, false);
+                if (best?.Frame == null) best = new(one, seen, frame, Frozen(one, frame) ? Trouble.Covered : Trouble.None, _by);
             }
-            return best ?? new(null, new(WatchState.Lost), null, false);
+            return best ?? new(null, new(WatchState.Lost), null, Windows.DiscordHidden ? Trouble.Closed : Trouble.None);
         }
     }
+
+    // ----- 다 가려져서 멈춘 그림인지 -----
+    // 다 가려졌다고 꼭 멈추는 건 아니고 (앱마다 다름), 안 움직인다고 꼭 가려진 것도 아님 -> 둘 다일 때만
+    public static TimeSpan StillFor { get; set; } = TimeSpan.FromSeconds(4);
+    private readonly Dictionary<nint, (long Print, DateTime Since)> _same = new();
+    private string _by = "";
+
+    private bool Frozen(ScreenWindow w, Frame? f)
+    {
+        if (f == null) { _same.Remove(w.Handle); return false; }
+        long print = f.Width * 31L + f.Height;
+        for (int i = 0; i + 8 <= f.Data.Length; i += 1016) print = print * 1099511628211 + BitConverter.ToInt64(f.Data, i);    // 254점마다 하나 (줄마다 다른 자리)
+        if (!_same.TryGetValue(w.Handle, out var before) || before.Print != print)
+        {
+            _same[w.Handle] = (print, DateTime.Now);
+            return false;
+        }
+        if (DateTime.Now - before.Since < StillFor || Windows.Over(w) is not { All: true } cover) return false;
+        _by = cover.By;
+        return true;
+    }
+
+    // 안내에 있는 단추를 눌렀을 때: 디스코드를 훈수 창 바로 뒤에 띄움
+    public static void Bring(ScreenWindow? window, nint front) => Windows.Bring(window, front);
 
     // ================= 고치기 =================
     // 잘못 읽은 칸 (tile -1 = 패가 아님)

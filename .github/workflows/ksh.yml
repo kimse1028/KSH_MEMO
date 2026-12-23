@@ -110,7 +110,7 @@ jobs:
         shell: pwsh
         run: ./tools/ci/run-real.ps1 -Exe build\${{ matrix.key }}\${{ matrix.exe }} -Out snapshots-${{ matrix.key }} -Title '${{ matrix.name }} 진짜 창'
 
-      # 디스코드 창을 찍는 코드 (3.8 작혼 같이 보기): 그린 대국 화면을 창으로 띄워서 찍고 읽어 봄 (약 20초)
+      # 디스코드 창을 찍는 코드 (3.8 작혼 같이 보기): 그린 대국 화면을 창으로 띄워서 찍고 읽어 봄 (약 20초. v3.8.1 부터 Chrome 창을 가리고 내려 보는 것까지 약 1분)
       - name: Window capture (Mahjong)
         if: matrix.key == 'mahjong'
         shell: pwsh
