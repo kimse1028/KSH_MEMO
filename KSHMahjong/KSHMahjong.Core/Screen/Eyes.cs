@@ -77,7 +77,7 @@ public sealed class Eyes
 
     public Look Tile(Frame f, Fit fit, Quad q) => Top(Odds(f, fit, q));
 
-    // 이 칸이 어느 패일 확률 서른일곱에 "패가 없음"(None) 까지. 여러 칸을 한꺼번에 맞춰 볼 때 씀 (v3.9.3)
+    // 이 칸이 어느 패일 확률 서른일곱에 "패가 없음"(None) 까지. 여러 칸을 한꺼번에 맞춰 볼 때 씀 (v3.10)
     public float[] Odds(Frame f, Fit fit, Quad q)
     {
         var p = Patch(f, fit, q);
@@ -107,7 +107,7 @@ public sealed class Eyes
         {
             var shape = Normal((float[])p.Clone());
             double spread = SpreadOf(p);
-            // 대비도 비슷해야 같은 칸 (v3.9.3. 원래: 모양만 봐서, 밋밋한 칸을 한 번 알려 주면 엉뚱한 칸까지 그 패로 읽힐 수 있었음)
+            // 대비도 비슷해야 같은 칸 (v3.10. 원래: 모양만 봐서, 밋밋한 칸을 한 번 알려 주면 엉뚱한 칸까지 그 패로 읽힐 수 있었음)
             var (best, like) = taught.Select(t => (t, t.Useful && t.Spread < spread * 1.8 + 4 && spread < t.Spread * 1.8 + 4 ? Same(t.Shape, shape) : 0)).MaxBy(x => x.Item2);
             if (like > Match)
             {

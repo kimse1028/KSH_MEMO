@@ -2,7 +2,7 @@ using KshMahjong.Core.Screen;
 
 namespace KSHMahjong.Tests;
 
-// 화면이 잠깐씩 가려지거나 한두 칸을 못 읽어도 이어서 읽는지 (v3.9.3, "잘 하다가 갑자기 중간에 화면 못 읽음")
+// 화면이 잠깐씩 가려지거나 한두 칸을 못 읽어도 이어서 읽는지 (v3.10, "잘 하다가 갑자기 중간에 화면 못 읽음")
 //  원래는 버림패 한 칸만 못 읽어도 판을 통째로 버렸고, 메뉴나 결과 화면이 덮이면 새 국으로 셌고, 잘못 맞춘 칸은 끝까지 그대로였음
 public class ScreenGapTests
 {
@@ -113,8 +113,8 @@ public class ScreenGapTests
             } while (match.Next());
             Assert.True(rounds == follower.Rounds, $"판 {seed}: {rounds}국을 {follower.Rounds}국으로 셈");
         }
-        // 다른 것: 가려진 사이에 리치 선언패가 울려 나가면 다음 패를 버릴 때까지 리치인 줄 모름
-        Assert.True(asks > 3000 && blocked == 0 && wrong <= asks * 0.003, $"{asks}자리 중 막힘 {blocked}, 다름 {wrong}\n" + string.Join("\n", notes));
+        // 다른 것: 리치 선언패를 못 본 사이에 누가 울어 가면, 그 사람이 다음 패를 버릴 때까지 리치인 줄 모름 (2만 자리에 14번. 원래 0.003 까지 봐줬음)
+        Assert.True(asks > 3000 && blocked == 0 && wrong <= asks * 0.002, $"{asks}자리 중 막힘 {blocked}, 다름 {wrong}\n" + string.Join("\n", notes));
     }
 
     // 메뉴에 가려진 사이에 버렸거나 버리자마자 울려 나간 패를 아직 손에 든 것으로 보지 않음
@@ -123,7 +123,7 @@ public class ScreenGapTests
     [InlineData(true)]
     public void KnowsWhatIDiscardedBehindAMenu(bool called)
     {
-        var mine = ShotOf(Until(11, r => r.RiverOf(0).Count == 4));
+        var mine = ShotOf(Painter.Scene(11, r => r.RiverOf(0).Count == 4));
         int put = mine.Drawn!.Tile;
         var after = Copy(mine);
         (after.Drawn, after.Turn) = (null, 0);
@@ -168,20 +168,6 @@ public class ScreenGapTests
         + " | " + string.Join("/", s.Melds.Select(m => string.Join(" ", m.Select(x => $"{x.Meld.Type}{x.Meld.Kind}<{x.Meld.From}"))))
         + " | " + string.Join(" ", s.Dora.Select(t => t.Tile));
 
-    // stop 이 참이 되는 내 차례까지 둔 판
-    private static Round Until(int seed, Func<Round, bool> stop)
-    {
-        var r = new Match(seed, false).Current;
-        var bot = new Bot();
-        foreach (var step in r.Play())
-        {
-            if (step is not Ask ask) continue;
-            if (ask.Seat == 0 && ask.MyTurn && stop(r)) return r;
-            ask.Answer = bot.Choose(r.View(ask.Seat), ask);
-        }
-        throw new InvalidOperationException($"판 {seed} 에 그런 자리가 없음");
-    }
-
     // 화면 위에 네모를 덮음 (게임 좌표). dark = 0~1 로 비침
     private static Frame Cover(Frame f, Fit fit, double x, double y, double w, double h, byte shade, double solid = 1)
     {
@@ -218,7 +204,7 @@ public class ScreenGapTests
         int whites = 0;
         foreach (int seed in new[] { 1, 3, 5, 8 })
         {
-            var truth = ShotOf(Until(seed, r => r.RiverOf(0).Count >= 8), 1);
+            var truth = ShotOf(Painter.Scene(seed, r => r.RiverOf(0).Count >= 8), 1);
             whites += truth.Rivers.Sum(r => r.Count(t => t.Tile == Tiles.White));
             var frame = Painter.Draw(truth, Dora(1), 1320, 964, fit);
             foreach (var t in truth.Rivers.SelectMany(r => r)) Tint(frame, fit, t.At, blue, green, red);
@@ -234,7 +220,7 @@ public class ScreenGapTests
     public void OneHiddenTileDoesNotStopTheRest()
     {
         var fit = new Fit(700, 660, 372);
-        var truth = ShotOf(Until(3, r => r.RiverOf(0).Count == 9));
+        var truth = ShotOf(Painter.Scene(3, r => r.RiverOf(0).Count == 9));
         var hidden = truth.Rivers[0][2].At;
         var frame = Painter.Draw(truth, Dora(0), 1320, 744, fit);
         double wide = (hidden.C.X - hidden.A.X) / 4, high = (hidden.C.Y - hidden.A.Y) / 4;
@@ -251,7 +237,7 @@ public class ScreenGapTests
     public void MenusAndResultScreensAreNotNewRounds()
     {
         var fit = new Fit(560, 760, 540, 1);
-        var here = Until(3, r => r.RiverOf(0).Count == 9);
+        var here = Painter.Scene(3, r => r.RiverOf(0).Count == 9);
         var truth = ShotOf(here, 1);
         var board = Painter.Draw(truth, Dora(1), 1520, 1080, fit);
         var menu = Cover(board, fit, -0.5, -0.4, 1, 0.65, 50);
@@ -284,7 +270,7 @@ public class ScreenGapTests
         Assert.Equal((WatchState.Reading, 1), (back.State, watcher.Follower.Rounds));
         Assert.Equal(want, Seen(back.View!));
 
-        var next = Until(4, r => r.RiverOf(0).Count == 1);
+        var next = Painter.Scene(1004, r => r.RiverOf(0).Count == 1);            // here 와 다른 국
         var dealt = Until3(Painter.Draw(ShotOf(next, 1), Dora(1), 1520, 1080, fit));
         for (int i = 0; i < 3 && dealt.State != WatchState.Reading; i++) dealt = watcher.Look(Painter.Draw(ShotOf(next, 1), Dora(1), 1520, 1080, fit));
         Assert.Equal((WatchState.Reading, 2), (dealt.State, watcher.Follower.Rounds));
@@ -300,7 +286,7 @@ public class ScreenGapTests
     public void AimsAgainAfterATileInFlight(int seat)
     {
         var fit = new Fit(700, 660, 482, 1);
-        var truth = ShotOf(Until(6, r => r.RiverOf(0).Count == 1), 1);
+        var truth = ShotOf(Painter.Scene(6, r => r.RiverOf(0).Count == 1), 1);
         Assert.NotEmpty(truth.Rivers[seat]);
         var flying = Copy(truth);
         flying.Rivers[seat].RemoveRange(1, flying.Rivers[seat].Count - 1);
@@ -318,7 +304,7 @@ public class ScreenGapTests
     [Fact]
     public void FollowsTheScreenInsideTheWindow()
     {
-        var here = Until(3, r => r.RiverOf(0).Count == 9);
+        var here = Painter.Scene(3, r => r.RiverOf(0).Count == 9);
         Fit big = new(560, 760, 540, 1), small = new(420, 480, 500, 1);
         var watcher = new Watcher(new Eyes());
         foreach (var fit in new[] { big, small, big })
@@ -337,15 +323,18 @@ public class ScreenGapTests
     [InlineData(true)]
     public void SurvivesTheOnlyTileVanishing(bool counted)
     {
-        var r = new Match(6, false).Current;
         var bot = new Bot();
         Shot? shot = null;
-        foreach (var step in r.Play())
+        for (int seed = 6; shot == null; seed++)
         {
-            if (step is not Ask ask) continue;
-            int from = Enumerable.Range(1, 3).FirstOrDefault(s => r.RiverOf(s).Count == 1, -1);
-            if (from > 0 && r.RiverOf(0).Count == 0 && ask.Seat != 0) { shot = ShotOf(r); break; }
-            ask.Answer = bot.Choose(r.View(ask.Seat), ask);
+            var r = new Match(seed, false).Current;
+            foreach (var step in r.Play())
+            {
+                if (step is not Ask ask) continue;
+                if (r.RiverOf(0).Count > 0) break;
+                if (ask.Seat != 0 && Enumerable.Range(1, 3).Sum(s => r.RiverOf(s).Count) == 1) { shot = ShotOf(r); break; }
+                ask.Answer = bot.Choose(r.View(ask.Seat), ask);
+            }
         }
         var follower = new Follower();
         if (counted) shot!.Round = 1;
@@ -363,7 +352,7 @@ public class ScreenGapTests
     public void TeachingAPlainPatchDoesNotSpread()
     {
         var fit = new Fit(700, 660, 372);
-        var truth = ShotOf(Until(3, r => r.RiverOf(0).Count == 3));
+        var truth = ShotOf(Painter.Scene(3, r => r.RiverOf(0).Count == 3));
         var frame = Painter.Draw(truth, Dora(0), 1320, 744, fit);
         var eyes = new Eyes();
         eyes.Teach(Eyes.Lesson(frame, fit, fit.View.River(1, 2, 0, false), Tiles.White));
@@ -376,7 +365,7 @@ public class ScreenGapTests
     public void KeepsWhatThePersonSaid()
     {
         var fit = new Fit(700, 660, 372);
-        var truth = ShotOf(Until(3, r => r.RiverOf(0).Count == 9));
+        var truth = ShotOf(Painter.Scene(3, r => r.RiverOf(0).Count == 9));
         var frame = Painter.Draw(truth, Dora(0), 1320, 744, fit);
         var watcher = new Watcher(new Eyes());
         Watched seen = null!;
@@ -400,7 +389,7 @@ public class ScreenGapTests
     public void ReadsATableSeenFromAnotherAngle(int seed, double turn, double y, double z)
     {
         double odd = Camera.Odd(1, turn, y, z);
-        var here = Until(seed, r => r.View(0).Melds.Skip(1).Any(m => m.Count == 3));
+        var here = Painter.Scene(seed, r => r.View(0).Melds.Skip(1).Any(m => m.Count == 3));
         var truth = Painter.ShotOf(here, Dora(1), odd);
         var frame = Painter.Draw(truth, Dora(1), 1192, 894, Fit.Fill(0, 0, 1192, 894) with { Tall = odd });
         var watcher = new Watcher(new Eyes());
@@ -415,7 +404,7 @@ public class ScreenGapTests
     public void WaitsForAHalfHiddenTile()
     {
         var fit = new Fit(760, 830, 424);
-        var truth = ShotOf(Until(11, _ => true));
+        var truth = ShotOf(Painter.Scene(11, _ => true));
         var open = Painter.Draw(truth, Dora(0), 1600, 900, fit);
         foreach (var (i, part) in new[] { (0, 0.45), (8, 0.8), (13, 0.45), (13, 0.8) })
         {

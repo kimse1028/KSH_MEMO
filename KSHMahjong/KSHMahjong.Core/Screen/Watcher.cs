@@ -7,12 +7,12 @@ public enum WatchState
     Reading,        // 읽는 중 (Spot 이 있으면 내가 고를 자리)
 }
 
-// Covered = 손패도 버림패도 거의 안 보임: 국이 끝난 결과 화면이거나 뭔가가 판을 다 덮음 (v3.9.3)
+// Covered = 손패도 버림패도 거의 안 보임: 국이 끝난 결과 화면이거나 뭔가가 판을 다 덮음 (v3.10)
 public sealed record Watched(WatchState State, GameView? View = null, Shot? Shot = null, Spot? Spot = null, bool Covered = false);
 
 // 캡처한 그림이 들어올 때마다: 게임 화면 찾기 -> 읽기 -> 판 따라가기
 //  - 두 번 이어서 똑같이 읽힌 장면만 믿음 (패가 날아가는 중에 찍힌 장면을 거름)
-//  - 잠깐 가려진 곳은 앞 장면의 기억으로 채움 (Steady, v3.9.3)
+//  - 잠깐 가려진 곳은 앞 장면의 기억으로 채움 (Steady, v3.10)
 //  - 원래(v3.8 ~ v3.9.1): 국마다 이름표(Names.cs)로 상대 셋이 컴퓨터인지 확인된 다음에만 내줬음
 //    이름표를 잘못 읽으면 판을 다 읽고도 훈수가 막혀서 통째로 뺌 (2026-12-23 사용자 "AI를 찾는거 빼줘")
 public sealed class Watcher
@@ -59,7 +59,7 @@ public sealed class Watcher
 
     public string? Fault { get; private set; }              // 읽다가 난 마지막 예외 (그림 저장할 때 같이 적음)
 
-    // 한 장 보기. 안에서 예외가 나도 다음 장면부터는 다시 읽힘 (v3.9.3)
+    // 한 장 보기. 안에서 예외가 나도 다음 장면부터는 다시 읽힘 (v3.10)
     // 원래: 예외가 그대로 나가서 "못 찾음" 으로 보였고, 까닭이 기억(Follower) 쪽이면 새 패가 놓일 때까지 볼 때마다 또 났음
     public Watched Look(Frame frame)
     {
@@ -102,7 +102,7 @@ public sealed class Watcher
             // 원래: 12번 넘게 못 읽고 Reader.Trust 가 1 이 안 될 때만
             else if (_bad >= 12 && gone) Lose();
             // 손패는 보이는데 오래 안 읽힘: 자리가 조금 틀어진 것일 수 있음
-            // 아직 한 번도 못 읽은 자리면 처음 찾을 때 뭔가에 가려 잘못 맞춘 것일 수 있어서 일찍부터 (v3.9.3)
+            // 아직 한 번도 못 읽은 자리면 처음 찾을 때 뭔가에 가려 잘못 맞춘 것일 수 있어서 일찍부터 (v3.10)
             else if ((_bad is 25 or 100 || _bad % 400 == 0 || _bad is 6 or 12 or 50 && _home?.Fit != fit) && Finder.Find(frame, Eyes) is { } again) Settle(again);
             return new(WatchState.Moving, Shot: shot, Covered: covered);
         }
@@ -185,7 +185,7 @@ public sealed class Watcher
         if (Fit is not { } fit) return null;
         var lesson = Eyes.Lesson(frame, fit, at, tile);
         Eyes.Teach(lesson);
-        // 앞 장면의 기억에도 잘못 읽은 답이 들어 있음 (v3.9.3)
+        // 앞 장면의 기억에도 잘못 읽은 답이 들어 있음 (v3.10)
         if (tile >= 0) _steady.Fix(at, tile);
         else
         {

@@ -1,6 +1,6 @@
 namespace KshMahjong.Core.Screen;
 
-// 화면에서 읽은 패 한 장. At = 화면 어디인지 (눌러서 고칠 때 씀). Tile -1 = 패가 놓여 있는데 무슨 패인지 모름 (v3.9.3)
+// 화면에서 읽은 패 한 장. At = 화면 어디인지 (눌러서 고칠 때 씀). Tile -1 = 패가 놓여 있는데 무슨 패인지 모름 (v3.10)
 public sealed record Seen(int Tile, double Sure, Quad At, bool Side = false);
 
 public sealed record SeenMeld(Meld Meld, IReadOnlyList<Seen> Tiles);
@@ -20,7 +20,7 @@ public sealed class Shot
     public int Honba { get; set; } = -1;
     public int Sticks { get; set; } = -1;
     public int Turn { get; set; } = -1;                      // 노란 불이 켜진 자리
-    // 이 장면으로는 훈수를 못 하는 까닭 (움직이는 중이거나 가려짐). v3.9.3 부터는 손패, 도라, 오야처럼 꼭 있어야 하는 것만
+    // 이 장면으로는 훈수를 못 하는 까닭 (움직이는 중이거나 가려짐). v3.10 부터는 손패, 도라, 오야처럼 꼭 있어야 하는 것만
     // 원래: 버림패나 남이 운 패 한 칸만 못 읽어도 여기에 까닭이 적히고 판을 통째로 버렸음
     public string? Problem { get; set; }
 
@@ -48,7 +48,7 @@ public sealed class Reader
 
     public Pt? DoraAt { get; private set; }
 
-    // 판(버림패, 운 패, 점수판)이 놓인 자리. 보통은 화면 자리(fit)와 같고, 카메라가 재 놓은 것과 조금 다른 기기에서만 따로 맞춘 것 (v3.9.3)
+    // 판(버림패, 운 패, 점수판)이 놓인 자리. 보통은 화면 자리(fit)와 같고, 카메라가 재 놓은 것과 조금 다른 기기에서만 따로 맞춘 것 (v3.10)
     public Fit? Table { get; set; }
 
     // 판 위의 칸을 화면 자리(fit) 단위로
@@ -81,7 +81,7 @@ public sealed class Reader
         public int Used;                        // 몇 장으로 맞췄는지 (0 = 아직, 3 부터는 믿을 만함)
         public float[]? Empty;                  // 훑어도 패가 없던 그림. 그대로면 다시 안 훑음
         public int Wait;                        // 움직이는 책상 그림이면 그림이 늘 바뀜 -> 몇 장은 쉬고 다시 훑음
-        public int Bad;                         // 이 줄이 몇 번째 흐릿하게 읽히는지 (v3.9.3: 계속 그러면 다시 맞춤)
+        public int Bad;                         // 이 줄이 몇 번째 흐릿하게 읽히는지 (v3.10: 계속 그러면 다시 맞춤)
         public Pt? Moved;                       // 잘 맞던 자리 말고 다른 데서 패가 보였던 곳
         public (float[] Patch, bool Side)? Turn;    // 누운 패인지 바로 선 패인지 넓게 재 본 답
         public Pt Lean;                         // 운 패: 멀어질수록 얼마나 더 옮길지 (길이 1 마다)
@@ -169,7 +169,7 @@ public sealed class Reader
             () => { Melds(f, fit, 0, shot); Hand(f, fit, shot); },
             () => { for (int s = 1; s < 4; s++) Melds(f, fit, s, shot); if (DoraAt is { } at) Dora(f, fit, at, shot); });
         _noDora = shot.Dora.Count > 0 ? 0 : _noDora + 1;
-        // 다른 사람은 여러 장 버렸는데 이 사람 줄만 비어 있으면 자리가 많이 어긋난 것일 수 있음 -> 다음 장면에서 그 줄을 넓게 찾아봄 (v3.9.3)
+        // 다른 사람은 여러 장 버렸는데 이 사람 줄만 비어 있으면 자리가 많이 어긋난 것일 수 있음 -> 다음 장면에서 그 줄을 넓게 찾아봄 (v3.10)
         //  원래(v3.9.2): 첫 패가 0.009 넘게 어긋나 있으면 버린 패가 하나도 없는 것으로 읽었음
         int most = shot.Rivers.Max(r => r.Count);
         for (int s = 0; s < 4; s++)
@@ -184,7 +184,7 @@ public sealed class Reader
     }
 
     // 이 자리가 진짜 게임 화면인지: 왼쪽부터 이어서 뚜렷하게 읽힌 손패 장수 + 도라
-    // 한 장은 손가락에 가렸거나 들려 있어도 됨 (v3.9.3. 원래: 첫 패가 가려져 있으면 못 찾았음)
+    // 한 장은 손가락에 가렸거나 들려 있어도 됨 (v3.10. 원래: 첫 패가 가려져 있으면 못 찾았음)
     internal static double Trust(Frame f, Fit fit, Eyes eyes)
     {
         double hand = 0;
@@ -199,7 +199,7 @@ public sealed class Reader
         return hand + (reader.FindDora(f, fit) is { } at && eyes.Tile(f, fit, Camera.Dora(at, 0)) is { Face: true, Sure: > 0.8 } ? 1 : 0);
     }
 
-    // 잘 읽히던 자리에 게임이 다시 보이는지 (결과 화면이나 다른 창이 덮였다가 돌아옴, v3.9.3): 손패 두 장, 아니면 손패 한 장과 도라
+    // 잘 읽히던 자리에 게임이 다시 보이는지 (결과 화면이나 다른 창이 덮였다가 돌아옴, v3.10): 손패 두 장, 아니면 손패 한 장과 도라
     // 원래: Trust 가 2.5 를 넘어야 했음. 많이 울어서 손패가 몇 장 없거나 첫 패가 가려져 있으면 그 국 내내 "못 찾음" 이었음
     public bool Shown(Frame f, Fit fit)
     {
@@ -223,7 +223,7 @@ public sealed class Reader
             if (_wide[seat] && row == shot.Rivers[seat].Count / 6 && spot.Used < 3) (spot.Empty, spot.Wait) = (null, 0);
             Probe(f, fit, spot, Cell(default, 0, false), Cell(default, 0, true), _wide[seat] ? 6 : 2);
             var line = Read(spot.Shift);
-            // 줄이 길어지면 처음 · 가운데 · 끝 패로 한 번씩 더 맞춤. 계속 흐릿하게 읽히면 처음부터 다시 맞춤 (v3.9.3)
+            // 줄이 길어지면 처음 · 가운데 · 끝 패로 한 번씩 더 맞춤. 계속 흐릿하게 읽히면 처음부터 다시 맞춤 (v3.10)
             bool more = spot.Used > 0 && (line.Tiles.Count >= 3 && spot.Used < 3 || line.Tiles.Count >= 6 && spot.Used < 6);
             // 잘 맞은 칸은 0.95 쯤, 빈칸은 "없음" 이 0.95 쯤 나옴. 날아오는 첫 패로 맞춘 자리는 조금 어긋나서 덜 또렷함
             spot.Bad = line.Tiles.Count > 0 && (line.Tiles.Any(t => t.Sure < 0.92) || line.End < 0.8) ? spot.Bad + 1 : 0;
@@ -256,7 +256,7 @@ public sealed class Reader
         static double Worth(List<Seen> line) => line.Sum(t => t.Tile < 0 ? -0.5 : t.Sure);
     }
 
-    // 버림패 한 줄을 통째로 읽음 (v3.9.3). 누운 패(리치)는 한 사람에 하나뿐이고, 그 뒤 패들은 그만큼 밀려서 놓임
+    // 버림패 한 줄을 통째로 읽음 (v3.10). 누운 패(리치)는 한 사람에 하나뿐이고, 그 뒤 패들은 그만큼 밀려서 놓임
     //  -> 누운 패가 없을 때와 몇 번째에 있을 때를 다 놓아 보고, 칸들이 전체로 제일 말이 되는 쪽
     //  - 빈 자리는 줄 끝에만 있음. 못 읽은 칸 다음에 뚜렷한 패가 있으면 그 칸은 "패가 있는데 모름"(-1) 으로 남김
     //  원래(v3.9.2): 왼쪽부터 한 칸씩 정했고, 한 칸이라도 못 읽으면 판을 통째로 버렸음 (색이 입혀진 백 한 장에 훈수가 끊김)
@@ -391,7 +391,7 @@ public sealed class Reader
         }
         var (melds, clear, score) = Groups(f, fit, seat, spot.Shift, spot.Lean);
         if (melds.Count > 0 && spot.Used > 0) spot.Used = 3;         // 몸통으로 딱 나눠졌으면 맞게 맞춘 것
-        // 둘째, 셋째 몸통은 멀리 있어서 카메라가 조금만 달라도 칸이 어긋남 -> 아는 몸통의 제일 먼 패로 얼마나 기울었는지 재서 다시 봄 (v3.9.3)
+        // 둘째, 셋째 몸통은 멀리 있어서 카메라가 조금만 달라도 칸이 어긋남 -> 아는 몸통의 제일 먼 패로 얼마나 기울었는지 재서 다시 봄 (v3.10)
         // 원래(v3.9.2): 첫 칸에서 맞춘 만큼만 똑같이 옮김
         if (melds.Count > spot.Leaned)
         {
@@ -410,7 +410,7 @@ public sealed class Reader
         shot.Blurred[seat] = !clear;
     }
 
-    // 다음 장면에서 이 사람의 운 패를 넓게 찾아봄 (운 게 분명한데 제자리에 안 보일 때. v3.9.3)
+    // 다음 장면에서 이 사람의 운 패를 넓게 찾아봄 (운 게 분명한데 제자리에 안 보일 때. v3.10)
     public void Seek(int seat) => _hunt[seat] = true;
     private readonly bool[] _hunt = new bool[4];
 
@@ -436,7 +436,7 @@ public sealed class Reader
 
     private readonly record struct Part(double Score, double Wide, SeenMeld Meld);
 
-    // 몸통마다 놓이는 꼴이 정해져 있음 (누운 패는 꼭 하나, 치는 누운 패가 왼쪽 끝) -> 꼴을 다 대보고 확률이 전체로 제일 높은 것 (v3.9.3)
+    // 몸통마다 놓이는 꼴이 정해져 있음 (누운 패는 꼭 하나, 치는 누운 패가 왼쪽 끝) -> 꼴을 다 대보고 확률이 전체로 제일 높은 것 (v3.10)
     //  한 칸이 흐릿해도 나머지 두 장으로 무슨 몸통인지 앎. 끝까지 모르겠으면 거기까지만 돌려줌 (Clear = false)
     //  원래(v3.9.2): 칸마다 패를 먼저 정한 다음 나눠 봤고, 한 칸이라도 틀리면 "운 패를 읽는 중" 으로 판을 통째로 버렸음
     private (List<SeenMeld> Melds, bool Clear, double Score) Groups(Frame f, Fit fit, int seat, Pt shift, Pt lean)
@@ -520,7 +520,7 @@ public sealed class Reader
     }
 
     // ================= 손패 =================
-    // 몇 장인지도 손패만 보고 앎 (v3.9.3): 운 몸통마다 석 장씩 줄어서 13 · 10 · 7 · 4 · 1 장이고, 뽑은 패가 하나 더 있을 수 있음
+    // 몇 장인지도 손패만 보고 앎 (v3.10): 운 몸통마다 석 장씩 줄어서 13 · 10 · 7 · 4 · 1 장이고, 뽑은 패가 하나 더 있을 수 있음
     //  원래(v3.9.2): 13 에서 내가 운 몸통 수만큼 뺐음. 운 패를 못 읽으면 그 국이 끝날 때까지 "손패를 못 읽음" 이었음
     private void Hand(Frame f, Fit fit, Shot shot)
     {
@@ -611,7 +611,7 @@ public sealed class Reader
             if (t.Face && t.Sure > 0.6) found.Add((p, t.Tile, t.Sure));
         });
         // 같은 패로 읽힌 자리들의 가운데. 깡으로 둘째 칸도 열려 있을 수 있으니 뚜렷한 것 중 제일 왼쪽이 첫 칸
-        // 무늬 없는 데가 어렴풋이 백으로 보이는 것은 뺌 (v3.9.3. 원래: 넣어서, 도라판 왼쪽 가장자리를 첫 칸으로 잡을 수 있었음)
+        // 무늬 없는 데가 어렴풋이 백으로 보이는 것은 뺌 (v3.10. 원래: 넣어서, 도라판 왼쪽 가장자리를 첫 칸으로 잡을 수 있었음)
         var near = found.GroupBy(x => x.Tile).SelectMany(Clusters).Where(g => g[0].Tile != Tiles.White || g.Max(x => x.Sure) > 0.9)
             .Select(g => (Sum: g.Sum(x => x.Sure), g)).ToArray();
         if (near.Length == 0) return null;
@@ -619,7 +619,7 @@ public sealed class Reader
         var first = near.Where(g => g.Sum > most * 0.35).MinBy(g => g.g.Average(x => x.At.X)).g;
         double sum = first.Sum(x => x.Sure);
         var at = new Pt(first.Sum(x => x.At.X * x.Sure) / sum, first.Sum(x => x.At.Y * x.Sure) / sum);
-        // 성기게 훑은 것이라 더 촘촘히 맞춤 (v3.9.3. 백은 무늬가 없어서 그대로 둠)
+        // 성기게 훑은 것이라 더 촘촘히 맞춤 (v3.10. 백은 무늬가 없어서 그대로 둠)
         if (first[0].Tile != Tiles.White && Settle(f, fit, new[] { Camera.Dora(at, 0) }, default)?.At is { } shift) at = new(at.X + shift.X, at.Y + shift.Y);
         return at;
 

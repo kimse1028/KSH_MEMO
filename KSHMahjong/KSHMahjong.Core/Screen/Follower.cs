@@ -159,8 +159,9 @@ public sealed class Follower
                 if (m.Called < 0 || !_melds.Add($"{q} {m.Kind} {m.Run} {Tiles.Kind(m.Called)} {m.From} {shot.Melds[q].IndexOf(seen)}")) continue;
                 int d = (q + m.From) % 4;
                 int at = _rivers[d].FindLastIndex(t => !t.Called && t.Tile == m.Called);
-                // 못 읽은 버림패가 울려 나갔으면 이제 무슨 패인지 앎
-                if (at < 0 && _rivers[d].Count > 0 && _rivers[d][^1] is { Called: false, Tile: < 0 } && _rivers[d].Count(t => !t.Called) > shot.Rivers[d].Count) at = _rivers[d].Count - 1;
+                // 못 읽었거나 잘못 읽은 버림패가 울려 나갔으면 이제 무슨 패인지 앎
+                // 원래: 못 읽은 것(Tile < 0)만 이렇게 찾았음 -> 잘못 읽은 패가 울려 나가면 버린 장수가 그 국 내내 하나 모자랐음
+                if (at < 0 && _rivers[d].Count > 0 && !_rivers[d][^1].Called && _rivers[d].Count(t => !t.Called) > shot.Rivers[d].Count) at = _rivers[d].Count - 1;
                 int gone = _rivers[d].FindLastIndex(t => _taken.Contains(t.Order) && (t.Tile < 0 || Tiles.Kind(t.Tile) == Tiles.Kind(m.Called)));
                 if (gone >= 0) _taken.Remove(_rivers[d][gone].Order);          // 없어진 것만 봤던 패를 이 사람이 울었음
                 else if (at >= 0 && at == _rivers[d].Count - 1) _rivers[d][at] = _rivers[d][at] with { Tile = m.Called, Called = true };
@@ -199,7 +200,8 @@ public sealed class Follower
                     }
                     else
                     {
-                        known.RemoveRange(i, known.Count - i);                  // 잘못 봤던 패
+                        // 잘못 봤던 패. 원래(v3.9.2): 그 뒤를 다 지웠음 -> 울려 나간 것까지 없어짐
+                        for (int j = known.Count - 1; j >= i; j--) if (!known[j].Called) known.RemoveAt(j);
                         // 원래(v3.9.2): _last 를 그대로 둬서, 한 장뿐이던 버림패가 빠지면 아래에서 예외 -> 다음 패가 놓일 때까지 "못 찾음" 으로 나왔음
                         if (_last == s) _last = -1;
                     }
@@ -208,7 +210,7 @@ public sealed class Follower
                 if (known[i].Tile != seen[k].Tile || known[i].Riichi != seen[k].Side) known[i] = known[i] with { Tile = seen[k].Tile, Riichi = seen[k].Side };
                 k++;
             }
-            // 울려 나간 줄 알았는데 아무도 안 울었고 그 자리에 그대로 다시 보임: 잠깐 가려졌던 것 (v3.9.3)
+            // 울려 나간 줄 알았는데 아무도 안 울었고 그 자리에 그대로 다시 보임: 잠깐 가려졌던 것 (v3.10)
             if (k < seen.Count && known.Count > 0 && known[^1] is { Called: true } back && _taken.Contains(back.Order) && back.Tile == seen[k].Tile)
             {
                 known[^1] = back with { Called = false };

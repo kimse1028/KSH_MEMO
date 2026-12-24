@@ -226,7 +226,7 @@ public sealed class Watch
     // 찍힌 그림을 파일로 (다르게 읽을 때 보여 주기용). 이 PC 의 사진 폴더에만 둠
     public static string PictureFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "KSH Mahjong");
 
-    // note = 그때 어떻게 읽고 있었는지 (Describe). 그림 파일 안에 글로 같이 들어감 (v3.9.3)
+    // note = 그때 어떻게 읽고 있었는지 (Describe). 그림 파일 안에 글로 같이 들어감 (v3.10)
     public static string? SavePicture(Frame frame, string? note = null)
     {
         try

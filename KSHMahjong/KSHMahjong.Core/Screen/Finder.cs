@@ -1,7 +1,7 @@
 namespace KshMahjong.Core.Screen;
 
 // 캡처한 창 안에서 게임 화면이 어디 있는지 찾기 (디스코드 창은 둘레에 검은 띠와 단추가 있음)
-//  0) 검은 띠로 둘러싸인 네모가 보이면 그 자리가 곧 게임 화면임. 비율도 바로 알 수 있음 -> 맞으면 여기서 끝 (0.2초쯤)
+//  0) 검은 띠로 둘러싸인 네모가 보이면 그 자리가 곧 게임 화면임. 비율도 바로 알 수 있음 -> 맞으면 여기서 끝 (1초쯤. 훑는 것은 5초쯤)
 //  1) 작게 줄인 그림에서 가운데 점수판의 선들과 겹치는 크기·자리를 전부 훑음
 //  2) 원래 크기에서 조금씩 움직여 딱 맞춤. 손패가 보이면 손패 사이 틈까지 같이 봄 (양끝이 멀어서 크기가 정확해짐)
 public static class Finder
@@ -131,12 +131,13 @@ public static class Finder
         Found? doubtful = null;
         foreach (var box in Boxes(frame))
         {
-            var found = Refine(frame, box);
+            var (found, all) = Fitted(frame, box, false, true, 1);
             // 단추가 화면 끝에 걸쳐 있으면 네모가 조금 크게 잡혀서 비율이 틀림 -> 비율까지 맞춰 본 것이 뚜렷이 나으면 그쪽
-            if (box.Tall > 0 && Refine(frame, found.Fit, true, true, 1) is var fitted && fitted.Score > found.Score * 1.04) found = fitted;
+            // 원래(v3.9.2): 점수판의 선만 견줬음 (4% 넘게 나으면) -> 크기가 2.5% 틀린 자리도 선은 비슷하게 겹쳐서 그쪽을 고르기도 했음. 손패 틈까지 보면 갈림
+            if (box.Tall > 0 && Fitted(frame, found.Fit, true, true, 1) is var bent && bent.All > all * 1.02) found = bent.Found;
             double trust = Reader.Trust(frame, found.Fit, eyes), plain = Reader.Trust(frame, box, eyes);
             eyes.Reset();
-            // 카메라가 재 놓은 것과 조금 다른 기기: 판의 선에 맞추면 손패와 도라가 어긋남 -> 손패와 도라는 네모 그대로, 판은 선에 맞춘 자리로 (v3.9.3)
+            // 카메라가 재 놓은 것과 조금 다른 기기: 판의 선에 맞추면 손패와 도라가 어긋남 -> 손패와 도라는 네모 그대로, 판은 선에 맞춘 자리로 (v3.10)
             // 원래(v3.9.2): 이런 기기에서는 "못 찾음"
             Found? here = null;
             if (plain >= Enough && plain > trust * 1.02)
@@ -148,7 +149,7 @@ public static class Finder
             if (here?.Score >= Clear) return here;
             if (here?.Score > (doubtful?.Score ?? -1)) doubtful = here;
         }
-        // 손패는 같은 간격으로 놓여서 한 장씩 밀린 자리에서도 잘 읽힘. 점수판의 선까지 겹쳐야 그 자리임 (v3.9.3)
+        // 손패는 같은 간격으로 놓여서 한 장씩 밀린 자리에서도 잘 읽힘. 점수판의 선까지 겹쳐야 그 자리임 (v3.10)
         //  안 겹치면 (네모 한가운데가 게임 한가운데가 아니거나, 뭔가가 판을 덮음) 처음부터 훑은 자리와 견줘서 뚜렷이 나은 쪽
         //  원래: 손패만 읽히면 바로 그 자리로 정했음
         var swept = Sweep(frame, eyes);
@@ -278,7 +279,10 @@ public static class Finder
     private static readonly double[] Around = { 1, 0.984, 0.992, 1.008, 1.016 };
 
     // shape: 화면 비율도 모르니 같이 맞춤 (4:3 에서 출발해 3:2, 16:10 까지). hands = false 면 판의 선만 봄
-    private static Found Refine(Frame frame, Fit fit, bool shape, bool hands, params double[] starts)
+    private static Found Refine(Frame frame, Fit fit, bool shape, bool hands, params double[] starts) => Fitted(frame, fit, shape, hands, starts).Found;
+
+    // All = 점수판의 선에 손패 틈까지 겹친 정도
+    private static (Found Found, double All) Fitted(Frame frame, Fit fit, bool shape, bool hands, params double[] starts)
     {
         // 너무 큰 화면은 1080 쯤으로 줄여서 봄 (선이 두꺼워지지 않게)
         double k = Math.Min(1, 1080 / fit.Scale);
@@ -298,7 +302,7 @@ public static class Finder
             tops.Add((f, board, board + (tiles > 0 ? Match(slope, hand[tiles - 1], f) : 0)));
         }
         var best = tops.MaxBy(t => t.All);
-        return new(new Fit(best.Fit.Scale / k, best.Fit.X / k, best.Fit.Y / k, best.Fit.Tall), best.Board);
+        return (new(new Fit(best.Fit.Scale / k, best.Fit.X / k, best.Fit.Y / k, best.Fit.Tall), best.Board), best.All);
     }
 
     // 조금 어긋나 있어도 되게 가로로 몇 점 옮겨 본 최고

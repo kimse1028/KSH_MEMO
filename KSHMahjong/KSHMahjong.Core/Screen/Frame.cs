@@ -19,7 +19,7 @@ public sealed class Frame
         if (Data.Length < width * height * 4) throw new ArgumentException("그림 크기와 바이트 수가 안 맞음");
     }
 
-    // 그림 파일로 (8비트 RGB PNG). note = 그림 안에 같이 넣을 글 (v3.9.3: 그때 어떻게 읽고 있었는지. 그림으로는 안 보임)
+    // 그림 파일로 (8비트 RGB PNG). note = 그림 안에 같이 넣을 글 (v3.10: 그때 어떻게 읽고 있었는지. 그림으로는 안 보임)
     public byte[] Png(string? note = null)
     {
         var file = new MemoryStream();

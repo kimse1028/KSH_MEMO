@@ -123,7 +123,7 @@ public sealed class Camera
     public const double DoraStep = 0.05183, DoraWide = 0.0472, DoraHigh = 0.0700;
     public static Quad Dora(Pt at, int i) => Quad.Box(at.X + i * DoraStep, at.Y, DoraWide, DoraHigh);
     // 찾아볼 높이. 원래: -0.468 ~ -0.415 (16:9). 4:3 은 화면이 위로 더 길어서 그만큼 올라감
-    // v3.9.3: 카메라가 조금 다른 기기는 비율(Tall)이 0.8 쯤으로 맞춰지기도 하는데 도라판은 진짜 비율대로 놓임 -> 위아래로 조금 더 봄
+    // v3.10: 카메라가 조금 다른 기기는 비율(Tall)이 0.8 쯤으로 맞춰지기도 하는데 도라판은 진짜 비율대로 놓임 -> 위아래로 조금 더 봄
     //  (원래는 여유가 없어서 첫 패가 범위 끝에 걸리면 도라를 한참 못 찾았음)
     public (double From, double To) DoraRows => (Mix(-0.468, -0.634) - 0.0075 - 0.0225 * Tall * (Tall < 1 ? 1 : 0), Mix(-0.415, -0.581) + 0.0075);
 
