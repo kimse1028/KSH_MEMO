@@ -18,14 +18,15 @@ public sealed class PlayView : Grid
     private readonly HandRow _hand = new();
     private readonly Panel _side = new();
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, Spacing = 7, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _count = Ui.Text("", 12, "MutedBrush");
-    private readonly TextBlock _waiting = Ui.Text("", 14, "MutedBrush");
+    private readonly TextBlock _count = Ui.Text("", Ui.Sub, "SecondaryBrush");
+    private readonly TextBlock _name = Ui.Text("", Ui.Sub, "TextBrush", FontWeight.SemiBold);
+    private readonly TextBlock _waiting = Ui.Text("", Ui.Body, "SecondaryBrush");
     private readonly Grid _board = new();
     private readonly TimeRing _ring = new(104);
     private readonly TextBlock _seconds = Ui.Text("", 32, "TextBrush", FontWeight.SemiBold);
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private readonly Stopwatch _watch = new();
-    private readonly Button _next = new() { Height = 40, MinWidth = 132, FontSize = 14, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly Button _next;
 
     private Session? _session;
     private Problem? _problem;
@@ -34,42 +35,35 @@ public sealed class PlayView : Grid
     private Answer? _look;                       // 결과 화면에서 다시 보는 문제
     private int _turn;                           // 문제가 바뀌면 늦게 온 이유 글을 버리려고
 
+    public Grid Bar { get; }                     // 창 제목 줄에 놓는 것 (MainWindow)
+
     public PlayView(MainWindow window)
     {
         _window = window;
-        RowDefinitions = new RowDefinitions("52,*,Auto");
-        Margin = new Thickness(44, 0, 44, 22);
+        RowDefinitions = new RowDefinitions("*,Auto");
+        Margin = new Thickness(40, 0, 40, 12);
 
-        // ----- 위: 그만하기 · 진행 점 · 3 / 10 -----
-        var top = new Grid();
-        var leave = new Button { Content = "\uE72B", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(-8, 0, 0, 0), FontSize = 14, Width = 32, Height = 32 }.Themed("IconButton");
-        ToolTip.SetTip(leave, "나가기 (Esc) · 푼 문제는 저장됨");
-        leave.Click += (_, _) => _window.LeavePlay();
-        _count.HorizontalAlignment = HorizontalAlignment.Right;
-        _count.VerticalAlignment = VerticalAlignment.Center;
-        top.Children.Add(leave);
-        top.Children.Add(_dots);
-        top.Children.Add(_count);
-        Children.Add(top.At(0));
+        // ----- 제목 줄: 그만하기 · 이름 | 진행 점 · 3 / 10 -----
+        Bar = Ui.Bar("나가기 (Esc) · 푼 문제는 저장됨", _window.LeavePlay, _name, _dots, _count);
 
         // ----- 가운데: 판 + 오른쪽 -----
         _board.ColumnDefinitions = new ColumnDefinitions("Auto,*");
         _table.VerticalAlignment = VerticalAlignment.Center;
         _table.HorizontalAlignment = HorizontalAlignment.Left;
         _board.Children.Add(_table);
-        _side.Margin = new Thickness(52, 0, 0, 0);
+        _side.Margin = new Thickness(48, 12, 0, 8);
         _board.Children.Add(_side.At(0, 1));
-        Children.Add(_board.At(1));
-        _hand.Margin = new Thickness(0, 2, 0, 0);
-        Children.Add(_hand.At(2));
+        Children.Add(_board);
+        Children.Add(_hand.At(1));
 
         _waiting.HorizontalAlignment = HorizontalAlignment.Center;
         _waiting.VerticalAlignment = VerticalAlignment.Center;
-        Children.Add(_waiting.At(1));
+        Children.Add(_waiting);
 
-        _next.Themed("PrimaryButton");
-        ToolTip.SetTip(_next, "Space");
-        _next.Click += (_, _) => Next();
+        _next = Ui.Push("", Next, primary: true, tip: "Space");      // 원래: 40 높이, 글자 14
+        _next.MinWidth = 132;
+        _next.HorizontalAlignment = HorizontalAlignment.Right;
+        _next.VerticalAlignment = VerticalAlignment.Bottom;
         _seconds.HorizontalAlignment = HorizontalAlignment.Center;
         _seconds.VerticalAlignment = VerticalAlignment.Center;
         _hand.Discarded += tile => Choose(tile);
@@ -84,6 +78,7 @@ public sealed class PlayView : Grid
         Stop();
         _session = session;
         _look = null;
+        _name.Text = Ui.NameOf(session);
         _dots.Children.Clear();
         for (int i = 0; i < session.Count; i++)
         {
@@ -179,9 +174,10 @@ public sealed class PlayView : Grid
             detail = $"{Explain.SeatName(p.ThreatSeat)} {turn}순째 리치" + (detail.Length > 0 ? " · " + detail : "");
         }
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 24) };
-        stack.Children.Add(Ui.Text($"{Ui.NameOf(p.Mode)} {p.Level}단계", 13, "AccentBrush", FontWeight.SemiBold));
-        stack.Children.Add(Ui.Text(question, 34, "TextBrush", FontWeight.Bold, new Thickness(-1, 8, 0, 0)));
-        stack.Children.Add(Ui.Text(detail, 15, "SecondaryBrush", margin: new Thickness(0, 8, 0, 34)));
+        // 훈수 화면의 물음(Headline)과 같은 크기. 원래(v3.10): 13, 34, 15
+        stack.Children.Add(Ui.Text($"{Ui.NameOf(p.Mode)} {p.Level}단계", Ui.Sub, "AccentBrush", FontWeight.SemiBold));
+        stack.Children.Add(Ui.Text(question, Ui.Hero, "TextBrush", FontWeight.Bold, new Thickness(-1, 0, 0, 0)));
+        stack.Children.Add(Ui.Text(detail, Ui.Body, "SecondaryBrush", margin: new Thickness(0, 6, 0, 34)));
         var clock = new Panel { Width = 104, Height = 104, HorizontalAlignment = HorizontalAlignment.Left };
         (_ring.Parent as Panel)?.Children.Remove(_ring);
         (_seconds.Parent as Panel)?.Children.Remove(_seconds);
@@ -191,7 +187,9 @@ public sealed class PlayView : Grid
         stack.Children.Add(clock);
         _side.Children.Clear();
         _side.Children.Add(stack);
-        var hint = Ui.Text("패를 누르거나, ← → 로 고르고 Enter", 12, "WaitingBrush");
+        // 고르는 법은 묶음의 첫 문제에서만. 원래(v3.10): 문제마다, 글자 12 에 흐린 색
+        if (_session is not { Index: 0 }) return;
+        var hint = Ui.Text("패를 누르거나, ← → 로 고르고 Enter", Ui.Sub, "SecondaryBrush");
         hint.VerticalAlignment = VerticalAlignment.Bottom;
         hint.Margin = new Thickness(0, 0, 0, 10);
         _side.Children.Add(hint);
@@ -229,6 +227,7 @@ public sealed class PlayView : Grid
         Stop();
         _look = answer;
         _problem = answer.Problem;
+        _name.Text = "틀린 문제";
         _dots.Children.Clear();
         _count.Text = "";
         _waiting.IsVisible = false;
@@ -248,13 +247,15 @@ public sealed class PlayView : Grid
         var why = await Task.Run(() => Explain.For(p, chosen));      // 노리는 역을 다시 굴려 보느라 0.1초쯤 걸릴 수 있음
         if (turn != _turn) return;
 
-        var marks = why.Reasons.Where(_ => p.Mode != Mode.Attack).SelectMany(r => r.Tiles).Select(Tiles.Kind).Append(Tiles.Kind(p.Best.Tile)).Distinct();
-        _table.Mark(p.Mode == Mode.Attack ? Array.Empty<int>() : marks);
+        // 원래(v3.10): 받는 패와 정답 패까지 다 짚었음 -> 판에 놓인 게 이유인 패만 (Reason.OnTable)
+        _table.Mark(why.Reasons.Where(r => r.OnTable).SelectMany(r => r.Tiles).Select(Tiles.Kind).Distinct());
 
         _side.Children.Clear();
         var panel = new AnswerPanel(answer, why, moved);
         _side.Children.Add(panel);
         _side.Children.Add(_next);
+        UpdateLayout();
+        panel.Ready(new Size(_side.Bounds.Width, _side.Bounds.Height - _next.Height - 14));
         Tween.Run(_side, panel, "in", 180, Tween.EaseOut, t => panel.Opacity = t);
     }
 

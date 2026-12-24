@@ -13,8 +13,8 @@ public sealed class TableView : Grid
     private readonly RiverView[] _rivers = new RiverView[4];
     private readonly TextBlock[] _winds = new TextBlock[4];
     private readonly Border[] _sticks = new Border[4];
-    private readonly TextBlock _round = new() { FontSize = 15, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly TextBlock _left = new() { FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 1, 0, 7) };
+    private readonly TextBlock _round = new() { FontSize = Ui.Body, FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };      // 원래: 15
+    private readonly TextBlock _left = new() { FontSize = Ui.Foot, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 1, 0, 7) };
     private readonly StackPanel _dora = new() { Orientation = Orientation.Horizontal, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
 
     public TableView()
@@ -44,7 +44,7 @@ public sealed class TableView : Grid
 
             // 자리 바람 (가운데 판의 그 사람 쪽 변, 글자는 늘 바로) + 바깥쪽에 리치 봉
             bool upright = i is 1 or 3;
-            _winds[i] = new TextBlock { FontSize = 13, HorizontalAlignment = s.H, VerticalAlignment = s.V, Margin = new Thickness(upright ? 21 : 0, upright ? 0 : 18) };
+            _winds[i] = new TextBlock { FontSize = 16, HorizontalAlignment = s.H, VerticalAlignment = s.V, Margin = new Thickness(upright ? 21 : 0, upright ? 0 : 18) };
             _sticks[i] = new Border
             {
                 Width = upright ? 6 : 74, Height = upright ? 74 : 6, CornerRadius = new CornerRadius(3), Background = Brushes.White,
@@ -57,7 +57,7 @@ public sealed class TableView : Grid
         }
 
         _round.Res(TextBlock.ForegroundProperty, "TextBrush");
-        _left.Res(TextBlock.ForegroundProperty, "MutedBrush");
+        _left.Res(TextBlock.ForegroundProperty, "SecondaryBrush");
         var middle = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         middle.Children.Add(_round);
         middle.Children.Add(_left);
@@ -80,7 +80,7 @@ public sealed class TableView : Grid
             bool riichi = v.RiichiIndex(i) >= 0;
             _winds[i].Text = Tiles.Name(v.WindOf(i));
             _winds[i].FontWeight = riichi || i == 0 ? FontWeight.Bold : FontWeight.Normal;
-            _winds[i].Res(TextBlock.ForegroundProperty, riichi ? "HoldTextBrush" : i == 0 ? "TextBrush" : "MutedBrush");
+            _winds[i].Res(TextBlock.ForegroundProperty, riichi ? "HoldTextBrush" : i == 0 ? "TextBrush" : "SecondaryBrush");
             _sticks[i].Opacity = riichi ? 1 : 0;
         }
         _round.Text = Tiles.Name(v.RoundWind) + "장 " + v.Turn + "순";

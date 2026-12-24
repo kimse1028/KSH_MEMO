@@ -14,29 +14,36 @@ namespace KshMahjong.Views;
 //  - 두는 건 폰에서. 여기서는 보기만 함 (게임에 아무것도 안 보냄)
 //  - 폰에서 고르고 나면 훈수와 견줘서 한 줄로 알려 주고, 뚜렷하게 아쉬우면 이유까지 펼침
 //  - 패를 잘못 읽었으면 그 패를 눌러 고침. 모양을 기억해서 다음부터 맞게 읽음
+//  - 놓임새 (v3.11): 눈이 먼저 가는 왼쪽 위부터 훈수, 판은 오른쪽에 작게 (진짜 판은 태블릿에 있음), 손패는 아래.
+//    상태와 가끔 쓰는 단추는 창 제목 줄에. 원래(v3.10): 왼쪽에 큰 판, 오른쪽에 훈수, 그 위에 상태 줄이 따로
 public sealed class WatchView : Grid
 {
     public static int Stages { get; set; } = 3;             // 훈수를 얼마나 여러 번 둬 볼지. 점검 모드에선 1
 
     private readonly MainWindow _window;
-    private readonly MatchTable _table = new();
+    private readonly MatchTable _table = new(MatchTable.Small);
     private readonly HandRow _hand = new();
-    private readonly StackPanel _melds = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(26, 0, 0, 26) };
-    private readonly YakuStrip _strip = new();              // 노릴 역 (v3.10)
+    private readonly StackPanel _melds = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(26, 0, 0, HandRow.Below) };
+    private readonly CoachSide _side = new();               // 지금 할 일, 노릴 역, 비교와 이유 (v3.11)
     private readonly Aims _aims = new();
-    private readonly Panel _content = new();
-    private readonly Panel _foot = new() { VerticalAlignment = VerticalAlignment.Bottom };
     private readonly Grid _board = new() { IsVisible = false };
     private readonly StackPanel _bottom;
     private readonly Panel _wait = new();                   // 아직 판이 없을 때 가운데 안내
-    private readonly Border _dot = new() { Width = 7, Height = 7, CornerRadius = new CornerRadius(3.5) };
-    private readonly TextBlock _status = Ui.Text("", 12.5, "SecondaryBrush");
-    private readonly StackPanel _statusLine;
-    private readonly Button _bring = new Button { FontSize = 12.5, IsVisible = false, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(8, 3) }.Themed("TextButton");
-    private readonly Button _tell = new Button { FontSize = 12.5, IsVisible = false, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(8, 3) }.Themed("TextButton");
+    private readonly Border _dot = new() { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 8, 0) };
+    private readonly TextBlock _status = Ui.Text("", Ui.Sub, "SecondaryBrush");
+    private readonly Button _bring = Small("꺼내기", "디스코드를 이 창 바로 뒤에 띄움. 이 창은 가려도 됨"), _tell = Small("화면 저장", "못 읽고 있는 화면을 그림 파일로 저장 (까닭을 찾을 때 보여 주기용)");
     private readonly Dictionary<bool, RadioButton> _south = new();
     private readonly Button _keep = new Button { Content = "\uE91B", FontSize = 15, Width = 32, Height = 32, IsVisible = false }.Themed("IconButton");
     private bool _rendering;
+
+    private static Button Small(string text, string tip)
+    {
+        var b = new Button { Content = text, FontSize = Ui.Sub, IsVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(8, 4) }.Themed("TextButton").Press();
+        ToolTip.SetTip(b, tip);
+        return b;
+    }
+
+    public Grid Bar { get; }                                // 창 제목 줄에 놓는 것 (MainWindow)
 
     private Watch? _watch;
     private Watch.Look? _look;                              // 마지막으로 본 것
@@ -49,6 +56,9 @@ public sealed class WatchView : Grid
     private int _round = -1, _good, _total;
     private bool _back;                                     // 지나간 자리를 눌러서 다시 보는 중 (새 차례가 와도 저절로 안 넘어감)
     private bool _askTile;                                  // 못 읽은 패를 묻는 줄이 떠 있음
+    private bool _ended;                                    // 국 정리를 보여 주는 중
+    private string _below = "";                             // 아래 한 줄에 무엇이 있는지
+    private IReadOnlyList<int> _marks = Array.Empty<int>(); // 이유에 나온 패 (판에 테두리)
     private bool _fixing;
     private DateTime _movingSince = DateTime.MaxValue;      // 언제부터 판을 못 읽고 있는지
     private DateTime _coveredSince = DateTime.MaxValue;     // 언제부터 판이 통째로 안 보이는지 (결과 화면)
@@ -57,53 +67,40 @@ public sealed class WatchView : Grid
     public WatchView(MainWindow window)
     {
         _window = window;
-        RowDefinitions = new RowDefinitions("44,*,Auto");
-        Margin = new Thickness(44, 0, 44, 18);
+        RowDefinitions = new RowDefinitions("*,Auto");
+        Margin = new Thickness(40, 0, 40, 12);
 
-        // ----- 위: 나가기 · 상태 · 판 길이 -----
-        var top = new Grid();
-        var leave = new Button { Content = "\uE72B", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(-8, 0, 0, 0), FontSize = 14, Width = 32, Height = 32 }.Themed("IconButton");
-        ToolTip.SetTip(leave, "나가기 (Esc)");
-        leave.Click += (_, _) => _window.LeaveWatch();
-        _bring.Content = "꺼내기";
-        ToolTip.SetTip(_bring, "디스코드를 이 창 바로 뒤에 띄움. 이 창은 가려도 됨");
+        // ----- 제목 줄: 나가기 · 이름 · 상태 | 화면 저장 · 판 길이 -----
         _bring.Click += (_, _) => Bring();
-        _tell.Content = "화면 저장";
-        ToolTip.SetTip(_tell, "못 읽고 있는 화면을 그림 파일로 저장 (까닭을 찾을 때 보여 주기용)");
         _tell.Click += (_, _) => Keep();
-        _statusLine = Ui.Row(8, _dot, _status, _bring, _tell);
-        _statusLine.Margin = new Thickness(38, 0, 0, 0);
-        _statusLine.VerticalAlignment = VerticalAlignment.Center;
-        var lengths = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (bool south in new[] { false, true })
-        {
-            var radio = new RadioButton { Content = south ? "반장전" : "동풍전", GroupName = "watchLength" }.Themed("Segment");
-            ToolTip.SetTip(radio, "작혼 방을 만들 때 고른 길이. 마지막 국이 언제인지에 따라 훈수가 달라짐");
-            radio.IsCheckedChanged += (_, _) =>
-            {
-                if (_rendering || radio.IsChecked != true) return;
-                Settings.Current.South = south;
-                Settings.Save();
-                if (_watch != null) _watch.Follower.South = south;
-                _key = "";                                  // 지금 자리도 다시 계산
-            };
-            _south[south] = radio;
-            lengths.Children.Add(radio);
-        }
-        var box = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = lengths };
-        box.Res(Border.BackgroundProperty, "HoverBrush");
-        top.Children.Add(leave);
-        top.Children.Add(_statusLine);
         ToolTip.SetTip(_keep, "찍힌 화면을 그림 파일로 저장 (다르게 읽을 때 보여 주기용)");
         _keep.Click += (_, _) => Keep();
-        var right = Ui.Row(10, _keep, box);
-        right.HorizontalAlignment = HorizontalAlignment.Right;
-        right.VerticalAlignment = VerticalAlignment.Center;
-        top.Children.Add(right);
-        Children.Add(top.At(0));
+        _status.TextTrimming = TextTrimming.CharacterEllipsis;      // 창이 아주 좁을 때만
+        // 높이를 정해 둠: 옆에 단추(꺼내기, 화면 저장)가 나올 때 이름이 아래위로 움직이지 않게
+        var title = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto"), HorizontalAlignment = HorizontalAlignment.Left, Height = 32 };
+        Control[] parts = { Ui.Text("작혼 같이 보기", Ui.Sub, "TextBrush", FontWeight.SemiBold), _dot, _status, _bring, _tell };
+        for (int i = 0; i < parts.Length; i++)
+        {
+            parts[i].VerticalAlignment = VerticalAlignment.Center;
+            title.Children.Add(parts[i].At(0, i));
+        }
+        const string tip = "작혼 방을 만들 때 고른 길이. 마지막 국이 언제인지에 따라 훈수가 달라짐";
+        Bar = Ui.Bar("나가기 (Esc)", _window.LeaveWatch, title, _keep, Ui.Segments("watchLength", _south, new[] { (false, "동풍전", (string?)tip), (true, "반장전", tip) }, south =>
+        {
+            if (_rendering) return;
+            Settings.Current.South = south;
+            Settings.Save();
+            if (_watch != null) _watch.Follower.South = south;
+            _key = "";                                      // 지금 자리도 다시 계산
+        }));
 
         // ----- 가운데 -----
-        _board.ColumnDefinitions = new ColumnDefinitions("Auto,*");
+        _board.ColumnDefinitions = new ColumnDefinitions("*,Auto");
+        _side.Margin = new Thickness(0, 12, 0, 8);
+        _side.Marked += kinds => _table.Mark(_marks = kinds);
+        _aims.Changed += () => { if (!_back) _side.Strip.Show(_aims.Now); };
+        _board.Children.Add(_side);
+        _table.Margin = new Thickness(44, 0, 0, 0);
         _table.VerticalAlignment = VerticalAlignment.Center;
         _table.Tappable();
         _table.RiverTapped += (seat, i) => { if (_shown is { } s && i < s.Shot.Rivers[seat].Count) Fix(s.Shot.Rivers[seat][i].At, s.Shot.Rivers[seat][i].Tile); };
@@ -115,17 +112,12 @@ public sealed class WatchView : Grid
             if (i < s.Shot.Hand.Count) Fix(s.Shot.Hand[i]);
             else if (s.Shot.Drawn is { } d) Fix(d);
         };
-        _board.Children.Add(_table);
-        var side = new Grid { Margin = new Thickness(46, 8, 0, 4), RowDefinitions = new RowDefinitions("Auto,*") };
-        side.Children.Add(_strip);
-        side.Children.Add(new Panel { Children = { _content, _foot } }.At(1));
-        _aims.Changed += () => { if (!_back) _strip.Show(_aims.Now); };
-        _board.Children.Add(side.At(0, 1));
-        Children.Add(_board.At(1));
+        _board.Children.Add(_table.At(0, 1));
+        Children.Add(_board);
         _bottom = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, IsVisible = false, Children = { _hand, _melds } };
-        Children.Add(_bottom.At(2));
+        Children.Add(_bottom.At(1));
         SetRowSpan(_wait, 2);
-        Children.Add(_wait.At(1));
+        Children.Add(_wait);
     }
 
     // ================= 시작 · 나가기 =================
@@ -167,9 +159,11 @@ public sealed class WatchView : Grid
         _look = null;
         _keep.IsVisible = _tell.IsVisible = false;
         _movingSince = _coveredSince = DateTime.MaxValue;
-        _fixing = false;
+        _fixing = _ended = false;
+        _below = "";
+        _marks = Array.Empty<int>();
         _aims.Clear();
-        _strip.Clear();
+        _side.Clear();
     }
 
     public void Render()
@@ -239,7 +233,7 @@ public sealed class WatchView : Grid
             WatchState.Lost when !_board.IsVisible => ("", "TransparentBrush"),
             // 원래(v3.9.2): 까닭이 뭐든 "기다리는 중"
             WatchState.Lost or WatchState.Moving when late > TimeSpan.FromSeconds(2) => (Reason(look.Seen), "WaitingBrush"),
-            _ => ($"{look.Window?.Name}에서 읽는 중", "DoneBrush"),
+            _ => ("읽는 중", "DoneBrush"),                      // 원래(v3.10): "#마작 | Discord에서 읽는 중"
         };
         _status.Text = text;
         _dot.Res(Border.BackgroundProperty, brush);
@@ -278,12 +272,13 @@ public sealed class WatchView : Grid
             _now = null;
             _spot = null;
             _key = "";
+            _marks = Array.Empty<int>();
             _aims.Clear();
             if (!_back)
             {
-                _content.Children.Clear();
-                _foot.Children.Clear();
-                _strip.Clear();
+                _side.Clear();
+                _ended = false;
+                _below = "";
             }
         }
         // 폰에서 무엇을 골랐는지
@@ -308,15 +303,8 @@ public sealed class WatchView : Grid
             return;
         }
         if (changed || asked) Paint(view, spot?.Ask.From ?? -1, live: true);
-        if (asked) ShowCoach();
-        else if (_content.Children.Count == 0 || AtEnd)
-        {
-            if (_now != null) ShowCoach();
-            else Idle();
-        }
+        if (changed || asked || _ended) ShowCoach();
     }
-
-    private bool AtEnd => _content.Children.FirstOrDefault() is StackPanel { Tag: "end" };
 
     // live = 지금 판. 못 읽은 버림패도 "?" 로 그려서 눌러 고칠 수 있게 (훈수에 넣는 판에는 읽은 것만 있음)
     private void Paint(GameView v, int last, bool live = false)
@@ -332,6 +320,9 @@ public sealed class WatchView : Grid
             _melds.Children.Add(meld);
         }
         _melds.IsVisible = _melds.Children.Count > 0;
+        // 손패와 판을 새로 그렸으니 훈수 표시도 다시 붙임 (원래 v3.10: 내 차례에 판이 바뀌어 읽히면 초록 줄이 사라졌음)
+        _table.Mark(_marks);
+        if (live && _now is { Advice: not null } m) Notes(m, null, same: true);
     }
 
     private async Task ThinkAsync(Game.Moment m, CancellationToken stop)
@@ -351,75 +342,63 @@ public sealed class WatchView : Grid
         }
         if (stop.IsCancellationRequested) return;
         if (_now == m && !m.Failed) _aims.Take(m);
-        if (_now == m && !_fixing && !_back) ShowCoach();
+        if (_now == m) ShowCoach();
     }
 
-    private void Idle()
-    {
-        _strip.IsVisible = true;
-        _content.Children.Clear();
-        _content.Children.Add(new StackPanel
-        {
-            Children =
-            {
-                Ui.Text("상대 차례", 13, "MutedBrush", FontWeight.SemiBold),
-                Ui.Text("내 차례가 오면 선택별 확률과 이유가 나옴", 14, "SecondaryBrush", margin: new Thickness(0, 8, 0, 0)),
-            },
-        });
-        Foot();
-    }
-
-    // 아래 한 줄: 지난 자리를 보는 중이면 돌아가기, 아니면 방금 고른 것, 처음이면 패 고치는 법
-    private void Foot()
-    {
-        _foot.Children.Clear();
-        if (_back)
-        {
-            var back = new Button { Content = _now != null ? "내 차례가 옴 · 지금 판으로" : "지금 판으로", Height = 38, FontSize = 13.5, Padding = new Thickness(16, 0), HorizontalAlignment = HorizontalAlignment.Right }.Themed(_now != null ? "PrimaryButton" : "SecondaryButton");
-            ToolTip.SetTip(back, "Space");
-            back.Click += (_, _) => Now();
-            _foot.Children.Add(back);
-        }
-        else if (_moments.LastOrDefault() is { } last) _foot.Children.Add(Verdict(last));
-        else if (_past.Count > 0) _foot.Children.Add(Past());
-        else if (_total == 0) _foot.Children.Add(Ui.Text("패가 다르게 보이면 그 패를 눌러서 고침", 12.5, "MutedBrush"));
-    }
-
+    // 지금 자리에 맞게 훈수를 고침. 몇 번을 불러도 같음 (바뀐 것만 새로 그림)
+    //  원래(v3.10): 상대 차례에도 지난 추천이 그대로 떠 있어서, 지금 버리라는 말로 보였음
     private void ShowCoach()
     {
-        if (_now is not { } m) return;
-        _content.Children.Clear();
-        bool ready = m.Advice != null;
-        _strip.IsVisible = true;
-        var stack = new StackPanel();
-        // 원래(v3.9.2): "내 차례 3순" 이 표 머리글보다 한 줄 위에 따로 있었음
-        if (ready) stack.Children.Add(Panel(m, null, Where(m)));
+        if (_fixing || _back) return;
+        if (_ended) { _side.Show(null); _ended = false; }
+        _side.Strip.IsVisible = true;
+        if (_now is { } m)
+        {
+            // 셈하는 동안(1초 안팎) 아래쪽은 앞 선택 그대로 둠: 비었다가 다시 차면 눈이 끌려감
+            if (m.Advice == null) _side.Head.Question(Where(m), MatchView.Question(m.Ask), m.Failed ? "읽은 패가 이상함. 다르게 보이는 패를 눌러서 고침" : "끝까지 둬 보는 중");
+            else
+            {
+                _side.Head.Advise(m, Where(m));
+                _side.Compare(m, picked: false);
+                Notes(m, null);
+            }
+        }
         else
         {
-            stack.Children.Add(Ui.Text(Where(m), 13, "AccentBrush", FontWeight.SemiBold));
-            stack.Children.Add(Ui.Text(MatchView.Question(m.Ask), 30, "TextBrush", FontWeight.Bold, new Thickness(-1, 6, 0, 0)));
-            stack.Children.Add(Ui.Text(m.Failed ? "잘못 읽은 패가 있어서 셈을 못 함. 다르게 보이는 패를 눌러서 고침" : "끝까지 여러 번 둬 보는 중", 14, "SecondaryBrush", margin: new Thickness(0, 6, 0, 0)));
-            _table.Mark(Array.Empty<int>());
+            if (_shown is { } s) _side.Head.Rest(s.View);
+            if (_moments.LastOrDefault() is { } last) _side.Compare(last, picked: true, () => LookBack(last));
         }
-        _content.Children.Add(stack);
-        Notes(m, null);
         Foot();
     }
 
-    private CoachPanel Panel(Game.Moment m, Act? mine, string? title = null)
+    // 아래 한 줄: 할 일이 있거나 지나치면 아까운 것만. 잘 되고 있으면 비워 둠
+    //  원래(v3.10): 늘 마지막 선택과 "N번 중 M번 추천대로" 가 있었음 -> 마지막 선택은 비교 표 머리에, 횟수는 국이 끝났을 때
+    private void Foot()
     {
-        var panel = new CoachPanel(m, mine, title, MatchView.LinesFor(_board.Bounds.Height)) { Margin = new Thickness(0, title == null ? 8 : 0, 0, 0) };
-        panel.Marked += kinds => _table.Mark(kinds);
-        return panel.Ready();
+        var missed = _now != null && _moments.LastOrDefault() is { Miss: true } last ? last : null;
+        string what = _askTile ? "ask" : _back ? _now != null ? "back-now" : "back" : missed != null ? $"missed {_moments.Count}"
+            : _moments.Count > 0 ? "" : _past.Count > 0 ? $"past {_round}" : _total == 0 ? "hint" : "";
+        if (what == _below) return;
+        _below = what;
+        if (_askTile) return;                               // AskTile 이 놓음
+        if (_back)
+        {
+            var back = Ui.Push(_now != null ? "내 차례가 옴 · 지금 판으로" : "지금 판으로", Now, primary: _now != null, tip: "Space");
+            back.HorizontalAlignment = HorizontalAlignment.Left;
+            _side.Below(back);
+        }
+        else if (missed != null) _side.Below(Before("앞 선택", CoachSide.Said(missed), "누르면 그때 판으로 돌아가서 봄", () => LookBack(missed)));
+        else if (what.StartsWith("past")) _side.Below(Past());
+        else if (what == "hint") _side.Below(Ui.Text("패가 다르게 보이면 그 패를 눌러서 고침", Ui.Sub, "SecondaryBrush"));
+        else _side.Below(null);
     }
 
     private static string Where(Game.Moment m)
-        => m.Ask.MyTurn ? $"{m.Round} · 내 차례 {m.View.Turn}순" : $"{m.Round} · {(m.Ask.From switch { 1 => "하가", 2 => "대면", _ => "상가" })}의 {Tiles.Name(m.Ask.Tile)}";
+        => m.Ask.MyTurn ? $"내 차례 · {m.View.Turn}순" : $"{(m.Ask.From switch { 1 => "하가", 2 => "대면", _ => "상가" })}가 버린 {Tiles.Name(m.Ask.Tile)}";
 
-    private void Notes(Game.Moment m, Act? mine)
+    private void Notes(Game.Moment m, Act? mine, bool same = false)
     {
-        if (!m.Ask.MyTurn) return;
-        _hand.Note(MatchView.NoteOf(m, m.Advice != null, mine));
+        if (m.Ask.MyTurn) _hand.Note(MatchView.NoteOf(m, m.Advice != null, mine), same);
     }
 
     // ================= 폰에서 고른 뒤 =================
@@ -436,34 +415,7 @@ public sealed class WatchView : Grid
         _moments.Add(m);
         _total++;
         if (m.Good) _good++;
-        if (_back || _fixing) return;
-        if (_now == null && m.Miss) Look(m);
-        Foot();
-    }
-
-    // 방금 고른 것과 훈수 한 줄. 누르면 그 자리를 다시 봄
-    private Control Verdict(Game.Moment m)
-    {
-        bool same = m.Mine == m.Advice!.Best;
-        // 원래: "훈수와 같음", "훈수와 비슷함" -> 앞에 나온 훈수와 똑같은 훈수라는 말로 읽혔음 (2026-12-23 사용자)
-        string text = same ? $"{CoachExplain.Name(m.Act)} · 추천대로" : m.Good ? $"{CoachExplain.Name(m.Act)} · 추천과 거의 같음" : $"{CoachExplain.Name(m.Act)} 말고 {CoachExplain.Name(m.Advice.Best.Act)}";
-        var line = Ui.Row(9, KshUi.Icon(m.Good ? "\uE73E" : "\uE72A", 13, m.Good ? "DoneTextBrush" : m.Miss ? "HoldTextBrush" : "MutedBrush"), Ui.Text(text, 13.5, "TextBrush"));
-        line.HorizontalAlignment = HorizontalAlignment.Left;
-        var count = Ui.Text($"{_total}번 중 {_good}번 추천대로", 12, "MutedBrush");
-        count.HorizontalAlignment = HorizontalAlignment.Right;
-        count.VerticalAlignment = VerticalAlignment.Center;
-        var row = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 7), Margin = new Thickness(-10, 0), Child = new Panel { Children = { line, count } } };
-        ToolTip.SetTip(row, "누르면 그 자리로 돌아가서 이유를 봄");
-        return row.Clickable(() => LookBack(m));
-    }
-
-    // 고른 것과 추천을 견줌
-    private void Look(Game.Moment m)
-    {
-        _content.Children.Clear();
-        var head = Ui.Row(10, KshUi.Icon(m.Good ? "\uE73E" : "\uE711", 16, m.Good ? "DoneTextBrush" : "HoldTextBrush"), Ui.Text(m.Miss ? KshVoice.Say("mahjong.wrong") : Where(m), 18, "TextBrush", FontWeight.Bold));
-        _content.Children.Add(new StackPanel { Children = { head, Panel(m, m.Act) } });
-        _strip.IsVisible = true;
+        ShowCoach();
     }
 
     // 눌러서 지나간 자리로: 판과 손패도 그때 것으로. [지금 판으로] 를 누를 때까지 그대로 있음
@@ -471,9 +423,12 @@ public sealed class WatchView : Grid
     {
         if (_fixing) return;
         _back = true;
+        _ended = false;
         Paint(m.View, m.Ask.From);
-        Look(m);
-        _strip.Show(m.Advice!.Best.Outlook);                // 그때 추천대로 두면 노릴 역
+        _side.Head.Advise(m, $"{m.Round} · {(m.Ask.MyTurn ? $"{m.View.Turn}순" : Where(m))}", "SecondaryBrush");
+        _side.Strip.IsVisible = true;
+        _side.Strip.Show(m.Advice!.Best.Outlook);           // 그때 추천대로 두면 노릴 역
+        _side.Compare(m, picked: true);
         Notes(m, m.Act);
         Foot();
     }
@@ -481,11 +436,9 @@ public sealed class WatchView : Grid
     private void Now()
     {
         _back = false;
-        _strip.Show(_aims.Now);
-        _strip.IsVisible = true;
+        _side.Strip.Show(_aims.Now);
         if (_shown is { } s) Paint(s.View, _now?.Ask.From ?? -1, live: true);
-        if (_now != null) ShowCoach();
-        else Idle();
+        ShowCoach();
     }
 
     public bool OnKey(Key key)
@@ -498,34 +451,29 @@ public sealed class WatchView : Grid
     // 판이 통째로 안 보이는 동안 (국이 끝난 화면, 다음 국 기다리기)
     private void ShowRoundEnd()
     {
-        if (_back || _moments.Count == 0 || AtEnd) return;
+        if (_back || _moments.Count == 0 || _ended) return;
         if (_now != null && _now.Ask.MyTurn && _shown is { } s && _now.View.Hand.Count == s.View.Hand.Count && DateTime.Now - _coveredSince < TimeSpan.FromSeconds(6)) return;
         Summary(_moments, _moments[0].Round + " · 지금까지");      // 정말 끝난 건지는 모름 (폰에서 다른 앱을 켰을 수도 있음)
-        _foot.Children.Clear();                             // 같은 숫자를 두 번 안 보여 줌
+        _below = "";
+        _side.Below(null);
     }
 
     private void Summary(IReadOnlyList<Game.Moment> moments, string title)
     {
-        var stack = new StackPanel { Tag = "end" };
-        stack.Children.Add(Ui.Text(title, 13, "MutedBrush", FontWeight.SemiBold));
-        stack.Children.Add(Ui.Text($"{moments.Count}번 중 {moments.Count(m => m.Good)}번 추천대로", 24, "TextBrush", FontWeight.Bold, new Thickness(0, 6, 0, 0)));
-        var missed = moments.Where(m => m.Miss).OrderByDescending(m => m.Mine!.Behind).Take(4).ToList();
-        if (missed.Count > 0) stack.Children.Add(Ui.Text("이 국에서 아까운 선택", 12, "MutedBrush", FontWeight.SemiBold, new Thickness(0, 22, 0, 4)));
-        foreach (var m in missed) stack.Children.Add(RoundPanel.Miss(m, () => LookBack(m)));
-        _content.Children.Clear();
-        _content.Children.Add(stack);
-        _strip.IsVisible = false;
+        _ended = true;
+        var missed = moments.Where(m => m.Miss).OrderByDescending(m => m.Mine!.Behind).Take(5).ToList();
+        _side.Head.Say(title, $"{moments.Count}번 중 {moments.Count(m => m.Good)}번 추천대로", missed.Count == 0 ? "아까운 선택 없음" : $"아까운 선택 {moments.Count(m => m.Miss)}번. 누르면 그때 판으로");
+        _side.Strip.IsVisible = false;
+        var list = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
+        foreach (var m in missed) list.Children.Add(RoundPanel.Miss(m, () => LookBack(m)));
+        _side.Show(list);
     }
 
     // 앞 국 정리 한 줄 (v3.10). 결과 화면을 금방 넘겨서 못 봤어도 여기서 펼쳐 봄
     private Control Past()
     {
         int missed = _past.Count(m => m.Miss);
-        var line = Ui.Row(9, Ui.Text(_past[0].Round, 13.5, "TextBrush", FontWeight.SemiBold), Ui.Text($"{_past.Count}번 중 {_past.Count(m => m.Good)}번 추천대로" + (missed > 0 ? $" · 아까운 선택 {missed}" : ""), 13.5, "SecondaryBrush"));
-        line.HorizontalAlignment = HorizontalAlignment.Left;
-        var row = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 7), Margin = new Thickness(-10, 0), Child = line };
-        ToolTip.SetTip(row, "누르면 앞 국에서 아까웠던 선택을 봄");
-        return row.Clickable(() =>
+        return Before(_past[0].Round, $"{_past.Count}번 중 {_past.Count(m => m.Good)}번 추천대로" + (missed > 0 ? $" · 아까운 선택 {missed}" : ""), "누르면 앞 국에서 아까웠던 선택을 봄", () =>
         {
             if (_fixing || _past.Count == 0) return;
             _back = true;
@@ -534,16 +482,24 @@ public sealed class WatchView : Grid
         });
     }
 
+    // 지나간 것 한 줄: 언제 · 어땠는지 >
+    private static Control Before(string when, string what, string tip, Action look)
+    {
+        var line = Ui.Row(9, Ui.Text(when, Ui.Sub, "SecondaryBrush"), Ui.Text(what, Ui.Sub, "TextBrush", FontWeight.SemiBold), KshUi.Icon("\uE76C", 10, "SecondaryBrush"));
+        var row = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 8), Margin = new Thickness(-10, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = line };
+        ToolTip.SetTip(row, tip);
+        return row.Clickable(look);
+    }
+
     // ================= 잘못 읽은 패 고치기 =================
     private void AskTile(Frame frame, Quad at)
     {
         if (_askTile || _back) return;
         _askTile = true;
-        var line = Ui.Row(9, KshUi.Icon("\uE946", 13, "AccentBrush"), Ui.Text("못 읽은 패가 하나 있음. 눌러서 알려 주기", 13.5));
-        line.HorizontalAlignment = HorizontalAlignment.Left;
-        var row = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 7), Margin = new Thickness(-10, 0), Child = line };
-        _foot.Children.Clear();
-        _foot.Children.Add(row.Clickable(() => Fix(at, -1, frame)));
+        Foot();
+        var line = Ui.Row(9, KshUi.Icon("\uE946", 15, "AccentBrush"), Ui.Text("못 읽은 패가 하나 있음. 눌러서 알려 주기", Ui.Sub, "TextBrush", FontWeight.SemiBold));
+        var row = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(10, 8), Margin = new Thickness(-10, 0), HorizontalAlignment = HorizontalAlignment.Left, Child = line };
+        _side.Below(row.Clickable(() => Fix(at, -1, frame)));
     }
 
     private void Fix(Seen seen) => Fix(seen.At, seen.Tile);
@@ -561,13 +517,14 @@ public sealed class WatchView : Grid
             Done();
         };
         picker.Cancelled += Done;
-        _content.Children.Clear();
-        _content.Children.Add(picker);
-        _foot.Children.Clear();
+        _side.Cover(picker);
+        _side.Below(null);
+        _below = "";
 
         void Done()
         {
             _fixing = false;
+            _side.Cover(null);
             _movingSince = _coveredSince = DateTime.MaxValue;
             _key = "";                                      // 다음에 읽은 것으로 다시
             Now();
@@ -624,46 +581,46 @@ public sealed class WatchView : Grid
         var (title, line) = what switch
         {
             // 원래: "창을 띄워 두어야 읽을 수 있음. 다른 창에 다 가려지지 않게 옆에 둠"
-            "minimized" => ("디스코드가 내려가 있음", "내려가 있는 동안은 디스코드가 화면을 안 그림. 이 창 뒤에 가려져 있는 건 괜찮음"),
-            "closed" => ("디스코드 창이 닫혀 있음", "X 로 닫으면 소리만 남고 화면이 없어짐. 이 창 뒤에 가려져 있는 건 괜찮음"),
-            "covered" => ("디스코드가 다 가려져 있음", $"{Covering(_look?.By ?? "")}에 다 가려져서 디스코드가 그리기를 멈춤. 이 창은 가려도 괜찮음"),
+            "minimized" => ("디스코드가 내려가 있음", "내려가 있는 동안은 디스코드가 화면을 안 그림.\n이 창 뒤에 가려져 있는 건 괜찮음"),
+            "closed" => ("디스코드 창이 닫혀 있음", "X 로 닫으면 소리만 남고 화면이 없어짐.\n이 창 뒤에 가려져 있는 건 괜찮음"),
+            "covered" => ("디스코드가 다 가려져 있음", $"{Covering(_look?.By ?? "")}에 다 가려져서 디스코드가 그리기를 멈춤.\n이 창은 가려도 괜찮음"),
             "small" => ("작혼 화면을 찾는 중", "디스코드 창은 찾았음. 공유 화면을 눌러서 크게 띄우면 이어짐"),
             "found" => ("작혼 화면을 찾았음", "패를 읽는 중"),
             _ => ("작혼 화면을 찾는 중", "켜 두면 저절로 이어짐"),
         };
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Width = 560, Margin = new Thickness(0, 0, 0, 40) };
+        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Width = 660, Margin = new Thickness(0, 0, 0, 40) };
         void Middle(Control c) { c.HorizontalAlignment = HorizontalAlignment.Center; stack.Children.Add(c); }
         TextBlock Center(TextBlock t) { t.TextAlignment = TextAlignment.Center; return t.Wrap(); }
-        Middle(Center(Ui.Text(title, 32, "TextBrush", FontWeight.Bold)));
-        Middle(Center(Ui.Text(line, 14.5, "SecondaryBrush", margin: new Thickness(0, 12, 0, 0))));
+        Middle(Center(Ui.Text(title, Ui.Large, "TextBrush", FontWeight.Bold)));
+        Middle(Center(Ui.Text(line, Ui.Body, "SecondaryBrush", margin: new Thickness(0, 12, 0, 0))));
         if (what == "seek")
         {
-            var steps = new StackPanel { Spacing = 14, Margin = new Thickness(0, 34, 0, 0) };
-            foreach (var (n, text) in new[] { ("1", "폰: 작혼 친선전에서 방을 만들고 AI 를 셋 넣음"), ("2", "폰: 디스코드 음성 채널에서 화면 공유를 켬"), ("3", "PC: 디스코드에서 그 화면을 눌러 크게 띄움") })
+            var steps = new StackPanel { Spacing = 16, Margin = new Thickness(0, 36, 0, 0) };
+            foreach (var (n, text) in new[] { ("1", "폰·태블릿: 작혼 친선전에서 방을 만들고 AI를 셋 넣음"), ("2", "폰·태블릿: 디스코드 음성 채널에서 화면 공유를 켬"), ("3", "PC: 디스코드에서 그 화면을 눌러 크게 띄움") })
             {
-                var number = Ui.Text(n, 14, "AccentBrush", FontWeight.Bold);
-                number.Width = 22;
-                steps.Children.Add(Ui.Row(6, number, Ui.Text(text, 15)));
+                var number = Ui.Text(n, Ui.Title3, "AccentBrush", FontWeight.Bold);
+                number.Width = 26;
+                steps.Children.Add(Ui.Row(6, number, Ui.Text(text, Ui.Title3)));
             }
             Middle(steps);
-            Middle(Ui.Text("디스코드는 이 창에 가려져도 됨. 내리거나 닫지만 않으면 됨", 12.5, "MutedBrush", margin: new Thickness(0, 26, 0, 0)));
+            Middle(Ui.Text("디스코드는 이 창에 가려져도 됨. 내리거나 닫지만 않으면 됨", Ui.Sub, "SecondaryBrush", margin: new Thickness(0, 32, 0, 0)));
         }
         if (what is "minimized" or "closed" or "covered")
         {
-            var bring = new Button { Content = what == "closed" ? "디스코드 열기" : "이 창 뒤에 띄우기", Height = 42, FontSize = 14.5, Padding = new Thickness(22, 0), Margin = new Thickness(0, 28, 0, 0) }.Themed("PrimaryButton");
-            bring.Click += (_, _) => Bring();
+            var bring = Ui.Push(what == "closed" ? "디스코드 열기" : "이 창 뒤에 띄우기", Bring, primary: true);
+            bring.Margin = new Thickness(0, 30, 0, 0);
             Middle(bring);
         }
         if (picture && _look?.Frame is { } frame)
         {
-            _preview = new Image { Width = 320, Stretch = Stretch.Uniform };
+            _preview = new Image { Width = 420, Stretch = Stretch.Uniform };
             Preview(frame.Shrink(Watch.PreviewWidth));
             Middle(new Border { CornerRadius = new CornerRadius(12), ClipToBounds = true, Margin = new Thickness(0, 30, 0, 0), Child = _preview });
-            Middle(Ui.Text("지금 이렇게 보임", 12, "MutedBrush", margin: new Thickness(0, 8, 0, 0)));
+            Middle(Ui.Text("지금 이렇게 보임", Ui.Sub, "SecondaryBrush", margin: new Thickness(0, 10, 0, 0)));
         }
         if (what is "seek" or "small" or "minimized" or "closed" or "covered")
         {
-            var other = new Button { Content = "창 직접 고르기", FontSize = 13, Margin = new Thickness(0, 26, 0, 0) }.Themed("TextButton");
+            var other = new Button { Content = "창 직접 고르기", FontSize = Ui.Sub, Padding = new Thickness(10, 6), Margin = new Thickness(0, 24, 0, 0) }.Themed("TextButton");
             other.Click += (_, _) => ShowWindows();
             Middle(other);
         }
@@ -678,20 +635,20 @@ public sealed class WatchView : Grid
     {
         _waiting = "windows";
         _watch?.Preview(null);
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Width = 460, Margin = new Thickness(0, 0, 0, 40) };
-        stack.Children.Add(Ui.Text("어느 창에 작혼이 보임?", 26, "TextBrush", FontWeight.Bold, new Thickness(0, 0, 0, 16)));
+        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Width = 600, Margin = new Thickness(0, 0, 0, 40) };
+        stack.Children.Add(Ui.Text("어느 창에 작혼이 보임?", Ui.Large, "TextBrush", FontWeight.Bold, new Thickness(0, 0, 0, 18)));
         var all = Watch.Windows.All();
         foreach (var w in all.Take(9))
         {
-            var name = Ui.Text(w.Title, 14.5);
+            var name = Ui.Text(w.Title, Ui.Body);
             name.TextTrimming = TextTrimming.CharacterEllipsis;
-            var app = Ui.Text(w.App, 12, "MutedBrush", margin: new Thickness(14, 0, 0, 0));
+            var app = Ui.Text(w.App, Ui.Sub, "SecondaryBrush", margin: new Thickness(14, 0, 0, 0));
             app.VerticalAlignment = VerticalAlignment.Center;
             var line = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { name, app.At(0, 1) } };
             stack.Children.Add(new Border { Child = line, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 9), Margin = new Thickness(-12, 0) }.Clickable(() => { _watch?.Pick(w); ShowWait("found"); }));
         }
-        if (all.Count == 0) stack.Children.Add(Ui.Text(OperatingSystem.IsWindows() ? "떠 있는 창이 없음" : "Windows 에서만 됨", 14, "SecondaryBrush"));
-        var back = new Button { Content = "저절로 찾기", FontSize = 13, Margin = new Thickness(-8, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Left }.Themed("TextButton");
+        if (all.Count == 0) stack.Children.Add(Ui.Text(OperatingSystem.IsWindows() ? "떠 있는 창이 없음" : "Windows 에서만 됨", Ui.Body, "SecondaryBrush"));
+        var back = new Button { Content = "저절로 찾기", FontSize = Ui.Sub, Padding = new Thickness(10, 6), Margin = new Thickness(-10, 14, 0, 0), HorizontalAlignment = HorizontalAlignment.Left }.Themed("TextButton");
         back.Click += (_, _) => { _waiting = ""; ShowWait("seek"); };
         stack.Children.Add(back);
         _wait.Children.Clear();
@@ -705,14 +662,12 @@ public sealed class WatchView : Grid
     public string WaitingForTest => _wait.IsVisible ? _waiting : "";
     public GameView? ViewForTest => _shown?.View;
     public bool FixingForTest => _fixing;
-    public bool AtEndForTest => AtEnd;
+    public bool AtEndForTest => _ended;
     public int GoodForTest => _good;
     public int TotalForTest => _total;
     public HandRow HandForTest => _hand;
     public MatchTable TableForTest => _table;
-    public Panel ContentForTest => _content;
-    public Panel FootForTest => _foot;
-    public YakuStrip StripForTest => _strip;
+    public CoachSide SideForTest => _side;
     public Button KeepForTest => _keep;
     public Button TellForTest => _tell;
     public string StatusForTest => _status.Text ?? "";

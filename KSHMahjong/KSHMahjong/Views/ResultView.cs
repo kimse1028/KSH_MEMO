@@ -7,6 +7,7 @@ using KshMahjong.Services;
 namespace KshMahjong.Views;
 
 // 한 묶음 결과: 몇 개 맞혔는지 크게 + 틀린 문제 목록 (누르면 정답 화면으로)
+//  원래(v3.10): 큰 숫자 말고는 12 ~ 16, 머리글은 흐린 색
 public sealed class ResultView : Grid
 {
     private readonly MainWindow _window;
@@ -16,7 +17,7 @@ public sealed class ResultView : Grid
     {
         _window = window;
         Margin = new Thickness(64, 0, 64, 40);
-        ColumnDefinitions = new ColumnDefinitions("400,*");
+        ColumnDefinitions = new ColumnDefinitions("410,*");
     }
 
     public void Show(Session session)
@@ -29,23 +30,14 @@ public sealed class ResultView : Grid
 
         // ----- 왼쪽: 점수 -----
         var left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 30) };
-        left.Children.Add(Ui.Text(session.IsReview ? "틀린 문제 다시 풀기" : session.Only is { } only ? Ui.NameOf(only) : "오늘의 순간판단", 14, "AccentBrush", FontWeight.SemiBold));
-        var score = Ui.Row(12, Ui.Text($"{right}", 92, "TextBrush", FontWeight.Bold), Ui.Text($"/ {answers.Count}", 30, "MutedBrush"));
-        score.Children[1].VerticalAlignment = VerticalAlignment.Bottom;
-        ((Control)score.Children[1]).Margin = new Thickness(0, 0, 0, 20);
-        left.Children.Add(score);
+        left.Children.Add(Ui.Text(Ui.NameOf(session), Ui.Body, "AccentBrush", FontWeight.SemiBold));
+        left.Children.Add(Ui.Big($"{right}", $"/ {answers.Count}"));
         string say = KshVoice.Say(session.IsReview && share >= 0.8 ? "mahjong.done.review"
             : share >= 0.8 ? "mahjong.done.high" : share >= 0.5 ? "mahjong.done.mid" : "mahjong.done.low");
-        left.Children.Add(Ui.Text(say, 16, "TextBrush", FontWeight.SemiBold).Wrap());
+        left.Children.Add(Ui.Text(say, Ui.Title3, "TextBrush", FontWeight.SemiBold).Wrap());
         if (answers.Count > 0)
-            left.Children.Add(Ui.Text($"한 문제에 평균 {Ui.Seconds(answers.Average(a => a.Seconds))}", 13, "SecondaryBrush", margin: new Thickness(0, 6, 0, 0)));
-        var again = new Button { Content = "10문제 더", Height = 44, FontSize = 15, Padding = new Thickness(26, 0) }.Themed("PrimaryButton");
-        again.Click += (_, _) => _window.StartSet(session.Only);
-        var home = new Button { Content = "처음으로", Height = 44, FontSize = 14, Margin = new Thickness(10, 0, 0, 0) }.Themed("SecondaryButton");
-        home.Click += (_, _) => _window.ShowHome();
-        var buttons = Ui.Row(0, again, home);
-        buttons.Margin = new Thickness(0, 30, 0, 0);
-        left.Children.Add(buttons);
+            left.Children.Add(Ui.Text($"한 문제에 평균 {Ui.Seconds(answers.Average(a => a.Seconds))}", Ui.Body, "SecondaryBrush", margin: new Thickness(0, 6, 0, 0)));
+        left.Children.Add(Ui.Choices("10문제 더", () => _window.StartSet(session.Only), "처음으로", _window.ShowHome));
         Children.Add(left);
 
         // ----- 오른쪽: 틀린 문제 -----
@@ -60,7 +52,7 @@ public sealed class ResultView : Grid
         }
         else
         {
-            list.Children.Add(Ui.Text("틀린 문제", 13, "MutedBrush", FontWeight.SemiBold, new Thickness(18, 0, 0, 8)));
+            list.Children.Add(Ui.Text("틀린 문제", Ui.Sub, "SecondaryBrush", FontWeight.SemiBold, new Thickness(18, 0, 0, 8)));
             foreach (var a in wrong) list.Children.Add(Line(a));
         }
         Children.Add(new ScrollViewer { Content = list, VerticalContentAlignment = VerticalAlignment.Center, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled }.At(0, 1));
@@ -69,23 +61,24 @@ public sealed class ResultView : Grid
     // [고른 패] > [정답]  스지 보기 / 기억할 것 ...... >
     private Control Line(Answer a)
     {
-        Control mine = a.Chosen != null ? new TileView(a.Chosen.Tile, 30) { Opacity = 0.75 } : Empty();
+        Control mine = a.Chosen != null ? new TileView(a.Chosen.Tile, 34) { Opacity = 0.75 } : Empty();
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 12, 0) };
-        text.Children.Add(Ui.Text(Explain.SkillName(a.Problem.Skill), 14, "TextBrush", FontWeight.SemiBold));
-        var lesson = Ui.Text(Explain.Lesson(a.Problem.Skill), 12, "SecondaryBrush", margin: new Thickness(0, 2, 0, 0));
+        text.Children.Add(Ui.Text(Explain.SkillName(a.Problem.Skill), Ui.Body, "TextBrush", FontWeight.SemiBold));
+        // 한 줄에 들어가게 첫 문장만. 다 적은 것은 누르면 나오는 정답 화면에. 원래(v3.10): 12 크기로 다 적음
+        var lesson = Ui.Text(Explain.Lesson(a.Problem.Skill).Split(". ")[0], Ui.Sub, "SecondaryBrush", margin: new Thickness(0, 2, 0, 0));
         lesson.TextTrimming = TextTrimming.CharacterEllipsis;
         text.Children.Add(lesson);
         var line = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
-        line.Children.Add(Ui.Row(9, mine, KshUi.Icon("\uE72A", 12, "WaitingBrush"), new TileView(a.Problem.Best.Tile, 30)));
+        line.Children.Add(Ui.Row(9, mine, KshUi.Icon("\uE72A", 13, "SecondaryBrush"), new TileView(a.Problem.Best.Tile, 34)));
         line.Children.Add(text.At(0, 1));
-        line.Children.Add(KshUi.Icon("\uE76C", 11).At(0, 2));
+        line.Children.Add(KshUi.Icon("\uE76C", 11, "SecondaryBrush").At(0, 2));
         return new Border { Child = line, CornerRadius = new CornerRadius(12), Padding = new Thickness(18, 9, 14, 9) }.Clickable(() => _window.Look(a));
     }
 
     // 시간 안에 못 고른 자리
     private static Control Empty()
     {
-        var box = new Border { Width = 30, Height = 40, CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1.2), Child = new Panel { Children = { KshUi.Icon("\uE823", 13, "WaitingBrush") } } };
+        var box = new Border { Width = 34, Height = 45, CornerRadius = new CornerRadius(4.5), BorderThickness = new Thickness(1.2), Child = new Panel { Children = { KshUi.Icon("\uE823", 15, "SecondaryBrush") } } };
         ((Panel)box.Child!).Children[0].HorizontalAlignment = HorizontalAlignment.Center;
         box.Res(Border.BorderBrushProperty, "LineBrush");
         return box;

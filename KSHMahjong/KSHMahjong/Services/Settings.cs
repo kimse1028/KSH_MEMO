@@ -15,6 +15,10 @@ public sealed class Settings
     public bool South { get; set; } = true;                 // 대국 길이: 반장전 / 동풍전
     public bool CoachAfter { get; set; }                    // 대국 훈수: 고른 뒤 보기 (아니면 바로 보기)
 
+    // 창을 마지막으로 둔 자리 (v3.11): 위치는 화면 픽셀, 크기는 논리 크기. null = 아직 (화면에 맞춰 엶)
+    public WindowPlace? Place { get; set; }
+    public sealed record WindowPlace(int X, int Y, double Width, double Height, bool Maximized);
+
     public static readonly int[] SecondChoices = { 5, 10, 20, 0 };
     public const int DefaultSeconds = 10;
 
