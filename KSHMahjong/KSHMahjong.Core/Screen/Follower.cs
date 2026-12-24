@@ -1,7 +1,8 @@
 namespace KshMahjong.Core.Screen;
 
 // 지금 내가 골라야 하는 자리 하나 (훈수에 넣을 것)
-public sealed record Spot(GameView View, Ask Ask, Shot Shot, string Round, int Rounds)
+//  Put = 그때까지 내가 버린 장수 (못 읽은 패까지)
+public sealed record Spot(GameView View, Ask Ask, Shot Shot, string Round, int Rounds, int Put)
 {
     // 같은 자리인지 (점수를 늦게 읽는 것 정도로는 다시 계산하지 않음)
     public string Key => Shot.Key + "|" + Ask.From + "|" + Ask.Tile + "|" + string.Join(',', Ask.Acts);
@@ -20,6 +21,8 @@ public sealed class Follower
     private int[] _scores = { 25000, 25000, 25000, 25000 };
     private int _sticks;                                // 놓인 리치봉: 10만 점에서 모자란 만큼
     private bool _started;
+    private int? _round;                                // 앞 장면이 몇 번째 국이었는지 (Shot.Round)
+    private readonly HashSet<int> _taken = new();       // 울려 나갔는데 누가 울었는지 아직 못 본 버림패 (RiverTile.Order)
     public bool ScoresKnown { get; private set; }       // 점수판을 한 번이라도 제대로 읽었는지 (아니면 25,000점씩으로 어림)
 
     public bool South { get; set; } = true;             // 반장전인지 (화면에 남장이 보이면 저절로 반장전)
@@ -39,6 +42,15 @@ public sealed class Follower
         _sticks = 0;
         ScoresKnown = false;
         View = null;
+        _round = null;
+    }
+
+    // 이 국을 지금 보이는 판으로 처음부터 다시 따라감 (점수와 국 이름은 그대로). 버린 순서는 어림이 됨
+    public void Restart()
+    {
+        Clear();
+        _started = true;
+        View = null;
     }
 
     private void Clear()
@@ -46,6 +58,7 @@ public sealed class Follower
         foreach (var r in _rivers) r.Clear();
         _melds.Clear();
         _kans.Clear();
+        _taken.Clear();
         _order = _shown = 0;
         _last = _next = -1;
         _dora = -1;
@@ -57,15 +70,24 @@ public sealed class Follower
     public Spot? Feed(Shot shot)
     {
         if (!shot.Ok) return null;
-        if (NewRound(shot))
+        // 원래(v3.9.2): 늘 NewRound 로만. 이어서 읽을 때는 이제 Steady 가 셈
+        if (shot.Round is { } round ? round != _round : NewRound(shot))
         {
             Clear();
+            _dealer = -1;                               // 원래: 앞 국 오야를 그대로 뒀음 (새 국에서 못 읽으면 바람이 틀림)
             // 모두 25,000점으로 돌아갔으면 새 대국: 첫 오야부터 다시 셈
             if (_scores.Any(s => s != 25000) && shot.Scores.All(s => s == 25000)) (_firstDealer, _wind, _number, _honba) = (-1, Tiles.East, 0, 0);
         }
+        _round = shot.Round;
         _dora = shot.Dora[0].Tile;
         if (shot.Dealer >= 0) _dealer = shot.Dealer;
-        if (_dealer < 0) return null;
+        // 오야 칸은 못 읽었어도 "동3국" 은 읽었으면 앎
+        else if (_dealer < 0 && _firstDealer >= 0 && shot.RoundNumber > 0) _dealer = (_firstDealer + shot.RoundNumber - 1) % 4;
+        if (_dealer < 0)
+        {
+            View = null;
+            return null;
+        }
         Name(shot);
         Calls(shot);
         Discards(shot);
@@ -80,13 +102,13 @@ public sealed class Follower
         if (!mine)
         {
             // 불이 켜진 사람 = 방금 버린 사람. 다음 사람이 뽑으면 불이 넘어가고 그 패는 못 부름
-            if (_last > 0 && (shot.Turn < 0 || shot.Turn == _last) && !_rivers[_last][^1].Called) (from, tile) = (_last, _rivers[_last][^1].Tile);
+            if (_last > 0 && (shot.Turn < 0 || shot.Turn == _last) && _rivers[_last].LastOrDefault() is { Called: false, Tile: >= 0 } put) (from, tile) = (_last, put.Tile);
         }
         bool called = mine && _myCallAt == _rivers[0].Count, kan = mine && _myKanAt == _rivers[0].Count;
         View = Build(shot, mine, called, from);
         if (!mine && from < 0) return null;
         var ask = Round.AskFor(View, tile, from, mine ? 0 : Passed(0, View.Riichi[0], skipLast: true), kan);
-        return ask == null ? null : new Spot(View, ask, shot, RoundName, Rounds);
+        return ask == null ? null : new Spot(View, ask, shot, RoundName, Rounds, _rivers[0].Count);
     }
 
     private bool NewRound(Shot shot)
@@ -137,7 +159,11 @@ public sealed class Follower
                 if (m.Called < 0 || !_melds.Add($"{q} {m.Kind} {m.Run} {Tiles.Kind(m.Called)} {m.From} {shot.Melds[q].IndexOf(seen)}")) continue;
                 int d = (q + m.From) % 4;
                 int at = _rivers[d].FindLastIndex(t => !t.Called && t.Tile == m.Called);
-                if (at >= 0 && at == _rivers[d].Count - 1) _rivers[d][at] = _rivers[d][at] with { Called = true };
+                // 못 읽은 버림패가 울려 나갔으면 이제 무슨 패인지 앎
+                if (at < 0 && _rivers[d].Count > 0 && _rivers[d][^1] is { Called: false, Tile: < 0 } && _rivers[d].Count(t => !t.Called) > shot.Rivers[d].Count) at = _rivers[d].Count - 1;
+                int gone = _rivers[d].FindLastIndex(t => _taken.Contains(t.Order) && (t.Tile < 0 || Tiles.Kind(t.Tile) == Tiles.Kind(m.Called)));
+                if (gone >= 0) _taken.Remove(_rivers[d][gone].Order);          // 없어진 것만 봤던 패를 이 사람이 울었음
+                else if (at >= 0 && at == _rivers[d].Count - 1) _rivers[d][at] = _rivers[d][at] with { Tile = m.Called, Called = true };
                 else
                 {
                     // 버리는 걸 못 보고 이미 울려 나간 패: 리치 앞에, 아니면 끝에
@@ -162,8 +188,32 @@ public sealed class Follower
             for (int i = 0; i < known.Count; i++)
             {
                 if (known[i].Called) continue;
-                if (k >= seen.Count) { known.RemoveRange(i, known.Count - i); break; }          // 잘못 봤던 패
+                if (k >= seen.Count)
+                {
+                    // 끝 패 하나만 없어졌으면 누가 울어 간 것 (운 패를 아직 못 읽었을 뿐). 원래(v3.9.2): 늘 잘못 봤던 패로 보고 뺐음
+                    if (shot.Round != null && i == known.Count - 1 && known[i].Tile >= 0)
+                    {
+                        known[i] = known[i] with { Called = true };
+                        _taken.Add(known[i].Order);
+                        if (_last == s) _last = -1;
+                    }
+                    else
+                    {
+                        known.RemoveRange(i, known.Count - i);                  // 잘못 봤던 패
+                        // 원래(v3.9.2): _last 를 그대로 둬서, 한 장뿐이던 버림패가 빠지면 아래에서 예외 -> 다음 패가 놓일 때까지 "못 찾음" 으로 나왔음
+                        if (_last == s) _last = -1;
+                    }
+                    break;
+                }
                 if (known[i].Tile != seen[k].Tile || known[i].Riichi != seen[k].Side) known[i] = known[i] with { Tile = seen[k].Tile, Riichi = seen[k].Side };
+                k++;
+            }
+            // 울려 나간 줄 알았는데 아무도 안 울었고 그 자리에 그대로 다시 보임: 잠깐 가려졌던 것 (v3.9.3)
+            if (k < seen.Count && known.Count > 0 && known[^1] is { Called: true } back && _taken.Contains(back.Order) && back.Tile == seen[k].Tile)
+            {
+                known[^1] = back with { Called = false };
+                _taken.Remove(back.Order);
+                if (back.Order == _order) (_last, _next) = (s, (s + 1) % 4);
                 k++;
             }
             for (; k < seen.Count; k++) fresh[s].Enqueue(new RiverTile(seen[k].Tile, seen[k].Side));
@@ -196,7 +246,7 @@ public sealed class Follower
         for (int q = 0; q < 4; q++)
             if (q != seat)
                 foreach (var t in _rivers[q])
-                    if (t.Order > since && !(skipLast && t.Order == _order)) passed |= 1UL << Tiles.Kind(t.Tile);
+                    if (t.Tile >= 0 && t.Order > since && !(skipLast && t.Order == _order)) passed |= 1UL << Tiles.Kind(t.Tile);
         return passed;
     }
 
@@ -215,7 +265,8 @@ public sealed class Follower
         return new GameView
         {
             Hand = hand,
-            Rivers = _rivers.Select(r => (IReadOnlyList<RiverTile>)r.ToArray()).ToArray(),
+            // 못 읽은 버림패(-1)는 훈수에는 안 넣음 (장수를 세는 데는 넣음)
+            Rivers = _rivers.Select(r => (IReadOnlyList<RiverTile>)r.Where(t => t.Tile >= 0).ToArray()).ToArray(),
             Melds = melds,
             DoraIndicators = shot.Dora.Select(t => t.Tile).ToArray(),
             RoundWind = _wind, SeatWind = Tiles.East + (4 - _dealer) % 4,
@@ -249,11 +300,20 @@ public sealed class Follower
             act = spot.Ask.Acts.Where(a => a.Kind == ActKind.AddedKan && Tiles.Kind(a.Tile) == added.Kind).Cast<Act?>().FirstOrDefault();
         else if (spot.Ask.MyTurn)
         {
-            if (now.Rivers[0].Count <= was.Rivers[0].Count) return null;
-            var t = now.Rivers[0][was.Rivers[0].Count];
-            act = new Act(t.Riichi ? ActKind.Riichi : ActKind.Discard, t.Tile);
+            if (_rivers[0].Count <= spot.Put) return null;
+            var t = _rivers[0][spot.Put];
+            // 버린 패를 못 읽었으면 손에서 나간 패로 앎
+            int tile = t.Tile >= 0 ? t.Tile : Gone(was.Hand, now.Hand) is { Count: 1 } gone ? gone[0] : -1;
+            act = new Act(t.Riichi ? ActKind.Riichi : ActKind.Discard, tile);
         }
         else if (now.Hand.Count % 3 == 2 || now.Rivers.Sum(r => r.Count) > was.Rivers.Sum(r => r.Count) || now.Melds.Sum(m => m.Count) > was.Melds.Sum(m => m.Count)) act = new Act(ActKind.Pass);
         return act is { } done && spot.Ask.Acts.Contains(done) ? done : null;
+
+        static List<int> Gone(IEnumerable<int> before, IEnumerable<int> after)
+        {
+            var left = before.ToList();
+            foreach (int id in after) left.Remove(id);
+            return left;
+        }
     }
 }

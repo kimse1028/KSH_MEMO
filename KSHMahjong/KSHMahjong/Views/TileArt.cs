@@ -16,6 +16,7 @@ public static class TileArt
     private static readonly IBrush LightFace = Solid("#FFFEFA"), DarkFace = Solid("#EAE3D4");
     private static readonly IBrush LightDora = Solid("#FFF1C9"), DarkDora = Solid("#F3DDA0");
     private static readonly IImmutableBrush WhiteFrame = new ImmutableSolidColorBrush(Color.Parse("#2B45A5"));
+    private static readonly IBrush Unknown = Solid("#9A9284");
     private static readonly IBrush Shade = new ImmutableSolidColorBrush(Color.FromArgb(0x1E, 0x2A, 0x20, 0x10));
     private static readonly IPen Edge = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromArgb(0x26, 0, 0, 0)), 0.8);
 
@@ -29,6 +30,7 @@ public static class TileArt
     }
 
     // at: 옆면까지 넣은 패 전체 자리. shaded = 쯔모기리(뽑자마자 버린 패)처럼 살짝 어둡게
+    // id -1 = 놓여 있는데 못 읽은 패 (작혼 화면 읽기): 빈 앞면에 물음표
     public static void Draw(DrawingContext dc, Rect at, int id, bool dora = false, bool shaded = false)
     {
         bool dark = Services.ThemeManager.IsDark;
@@ -42,6 +44,11 @@ public static class TileArt
         var inner = new Rect(face.X + (face.Width - w) / 2, face.Y + (face.Height - h) / 2, w, h);
         // 백: 무늬가 없는 패라 아무것도 안 그려진 것처럼 보였음 -> 파란 테두리 (예전: 그림 파일 그대로 = 빈 패)
         if (id == Tiles.White) dc.DrawRectangle(null, new ImmutablePen(WhiteFrame, Math.Max(1, at.Width * 0.055)), new RoundedRect(inner.Deflate(new Thickness(w * 0.06, h * 0.05)), r * 0.7));
+        else if (id < 0)
+        {
+            var text = new FormattedText("?", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default, weight: FontWeight.SemiBold), face.Width * 0.6, Unknown);
+            dc.DrawText(text, new Point(face.X + (face.Width - text.Width) / 2, face.Y + (face.Height - text.Height) / 2));
+        }
         else dc.DrawImage(Glyph(id), inner);
         if (shaded) dc.DrawRectangle(Shade, null, new RoundedRect(at, r));
     }

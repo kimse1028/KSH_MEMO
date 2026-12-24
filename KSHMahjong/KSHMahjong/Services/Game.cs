@@ -193,6 +193,6 @@ public static class MatchLog
         var last = All.TakeLast(10).ToList();
         if (last.Count == 0) return null;
         int total = last.Sum(r => r.Total);
-        return $"최근 대국 {last.Count}판 평균 {last.Average(r => r.Rank):0.0}위" + (total >= 20 ? $", 훈수와 같은 선택 {last.Sum(r => r.Good) * 100.0 / total:0}%" : "");
+        return $"최근 대국 {last.Count}판 평균 {last.Average(r => r.Rank):0.0}위" + (total >= 20 ? $", 추천대로 둔 것 {last.Sum(r => r.Good) * 100.0 / total:0}%" : "");
     }
 }

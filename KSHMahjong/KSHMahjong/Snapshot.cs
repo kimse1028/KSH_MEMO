@@ -333,11 +333,21 @@ public static class Snapshot
         public void Thin(nint ours, bool on) { }
         public void Rest() { }
 
-        public void Show(Round r, bool covered = false)
+        // finger = 왼쪽에서 몇 번째 손패가 손가락에 가렸는지
+        public void Show(Round r, bool covered = false, int finger = -1)
         {
             var f = _painter.Draw(Painter.ShotOf(r, DoraAt), DoraAt, 1600, 900, _fit, "AI(Easy)", "KIM", "LEO");       // 이름은 무엇이든 상관없어야 함
             // 국 결과 창이 가운데를 덮은 것처럼
             if (covered) for (int y = 500; y < 860; y++) for (int x = 200; x < 1500; x++) f.Data[(y * 1600 + x) * 4 + 1] = f.Data[(y * 1600 + x) * 4 + 2] = 40;
+            if (finger >= 0)
+            {
+                var at = _fit.View.Hand(finger, false).Center;
+                var (cx, cy) = ((int)(_fit.X + at.X * _fit.Scale), (int)(_fit.Y + at.Y * _fit.Scale));
+                for (int y = cy - 70; y < Math.Min(900, cy + 90); y++)
+                    for (int x = cx - 36; x < cx + 36; x++)
+                        if (Math.Pow((x - cx) / 36.0, 2) + (y < cy ? Math.Pow((y - cy) / 70.0, 2) : 0) < 1)
+                            (f.Data[(y * 1600 + x) * 4], f.Data[(y * 1600 + x) * 4 + 1], f.Data[(y * 1600 + x) * 4 + 2]) = (132, 166, 214);
+            }
             _frame = f;
         }
 
@@ -487,10 +497,32 @@ public static class Snapshot
             }
         } while (Next());
         phone.Show(match.Current, covered: true);
-        await Until(() => Texts(view).Any(t => t.Contains("훈수와 같음") && t.Contains($"{view.TotalForTest}번 중")) && view.AtEndForTest, "국이 끝난 뒤 정리가 안 나옴");
+        await Until(() => Texts(view).Any(t => t.Contains("추천대로") && t.Contains($"{view.TotalForTest}번 중")) && view.AtEndForTest, "국이 끝난 뒤 정리가 안 나옴");
         await Settle();
         Save(w, "58-watch-round-end.png");
-        Note("watch", $"고른 자리 {asks}, 알아챈 것 {judged}, 훈수와 같음 {view.GoodForTest}/{view.TotalForTest}, 남은 캡처 {string.Join(",", want)}");
+        Note("watch", $"고른 자리 {asks}, 알아챈 것 {judged}, 추천대로 {view.GoodForTest}/{view.TotalForTest}, 남은 캡처 {string.Join(",", want)}");
+
+        // 다음 국이 시작됐는데 손패 한 장이 손가락에 가렸음: 까닭이 위에 한 줄로 나오고, 치우면 저절로 이어짐. 앞 국 정리는 아래 한 줄로 남음 (v3.9.3)
+        int past = view.TotalForTest;
+        Views.WatchView.TellAfter = TimeSpan.FromSeconds(3);
+        Check(match.Next(), "다음 국이 없음");
+        steps = match.Current.Play().GetEnumerator();
+        while (Next() && !ask!.MyTurn) ask.Answer = ask.Acts.First(a => a.Kind == ActKind.Pass);
+        phone.Show(match.Current, finger: 4);
+        await Until(() => view.StatusForTest.StartsWith("손패를 못 읽음") && view.TellForTest.IsVisible, "못 읽는 까닭이 안 나옴: " + view.StatusForTest);
+        await Settle();
+        Save(w, "64-watch-blocked.png");
+        phone.Show(match.Current);
+        await Until(() => view.ReadyForTest && !view.AtEndForTest && !view.TellForTest.IsVisible, "가렸던 것이 치워져도 안 이어짐: " + view.StatusForTest);
+        await Settle();
+        Check(Texts(view.FootForTest).Any(t => t.Contains($"{past}번 중")), "앞 국 정리가 아래에 안 남음");
+        Save(w, "65-watch-past.png");
+        Click(w, view.FootForTest.Children[0]);
+        await Settle();
+        Check(view.AtEndForTest && Texts(view).Contains("내 차례가 옴 · 지금 판으로"), "앞 국 정리가 안 펼쳐짐");
+        Press(w, Key.Space, true);
+        Check(!view.AtEndForTest && view.ReadyForTest, "지금 판으로 안 돌아감");
+
         // 찍힌 화면 저장, 고쳐 준 것 지우기
         Watch.PictureFolder = Path.Combine(Settings.FolderPath, "pictures");
         Check(view.KeepForTest.IsVisible, "화면 저장 단추가 안 보임");
@@ -509,6 +541,7 @@ public static class Snapshot
         Watch.StillFor = TimeSpan.FromSeconds(4);
         Watch.Windows = new DesktopWindows();
         Views.WatchView.Stages = 3;
+        Views.WatchView.TellAfter = TimeSpan.FromSeconds(8);
     }
 
     private static string Name(this int tile) => Tiles.Name(tile);

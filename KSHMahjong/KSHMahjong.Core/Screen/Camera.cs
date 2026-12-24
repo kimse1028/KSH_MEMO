@@ -63,13 +63,20 @@ public sealed class Camera
     public double Tall { get; }
     public double Half => 0.5 * (1 + Tall / 3);         // 화면 가운데에서 위 끝까지
 
-    private Camera(double tall)
+    // 점검용: 카메라가 재 놓은 것과 조금 다른 기기. 돌려준 숫자를 Tall 로 주면 그 카메라로 그림
+    internal static double Odd(double tall, double turn, double y, double z)
+    {
+        Made[120] = new Camera(tall, turn, y, z);
+        return 1.2;
+    }
+
+    private Camera(double tall, double turn = 0, double y = 0, double z = 0)
     {
         Tall = tall;
-        double pitch = Mix(Pitch, TallPitch);
+        double pitch = Mix(Pitch, TallPitch) + turn;
         (_cos, _sin) = (Math.Cos(pitch), Math.Sin(pitch));
         _focal = Focal * (1 + tall / 3);
-        (_eyeY, _eyeZ) = (Mix(EyeY, TallEyeY), Mix(EyeZ, TallEyeZ));
+        (_eyeY, _eyeZ) = (Mix(EyeY, TallEyeY) + y, Mix(EyeZ, TallEyeZ) + z);
         _outline = new(() => Lines().ToArray());
     }
     private double Mix(double wide, double tall) => wide + (tall - wide) * Tall;
@@ -116,7 +123,9 @@ public sealed class Camera
     public const double DoraStep = 0.05183, DoraWide = 0.0472, DoraHigh = 0.0700;
     public static Quad Dora(Pt at, int i) => Quad.Box(at.X + i * DoraStep, at.Y, DoraWide, DoraHigh);
     // 찾아볼 높이. 원래: -0.468 ~ -0.415 (16:9). 4:3 은 화면이 위로 더 길어서 그만큼 올라감
-    public (double From, double To) DoraRows => (Mix(-0.468, -0.634), Mix(-0.415, -0.581));
+    // v3.9.3: 카메라가 조금 다른 기기는 비율(Tall)이 0.8 쯤으로 맞춰지기도 하는데 도라판은 진짜 비율대로 놓임 -> 위아래로 조금 더 봄
+    //  (원래는 여유가 없어서 첫 패가 범위 끝에 걸리면 도라를 한참 못 찾았음)
+    public (double From, double To) DoraRows => (Mix(-0.468, -0.634) - 0.0075 - 0.0225 * Tall * (Tall < 1 ? 1 : 0), Mix(-0.415, -0.581) + 0.0075);
 
     // 상대 이름표 자리: 대면은 글자 한 줄, 옆 둘은 화면 끝에 붙어 있어서 높이만 (v3.9.2 부터는 안 읽음. 점검용 그림에 이름을 그릴 때만 씀)
     public Quad NameTop => Quad.Box(0.335, Mix(-0.3555, -0.3905), 0.184, Mix(0.028, 0.033));
