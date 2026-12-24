@@ -191,17 +191,17 @@ public static class Explain
 
     private static Reason WhySafe(Problem p, int id) => WhySafe(p.View, p.Danger!, p.ThreatSeat, id);
 
-    // seat: 리치한 사람. map: 그 사람의 위험 지도
-    internal static Reason WhySafe(HandView view, DangerMap map, int seat, int id)
+    // seat: 리치한 사람. map: 그 사람의 위험 지도. whose: 누구에게 안전한지도 적고 짧게 (뒤에 다른 사람 이야기가 이어질 때)
+    internal static Reason WhySafe(HandView view, DangerMap map, int seat, int id, bool whose = false)
     {
         int k = Tiles.Kind(id);
-        string name = N(id);
+        string name = N(id), to = whose ? SeatNames[seat] + "에게 " : "";
         if (map.IsSafe(k))
         {
             bool own = view.Rivers[seat].Any(t => Tiles.Kind(t.Tile) == k);
-            return new($"{Tiles.Particle(name, "은", "는")} 현물", own
+            return new($"{Tiles.Particle(name, "은", "는")} {to}현물", own
                 ? $"{Tiles.Particle(SeatNames[seat], "이", "가")} 직접 버린 패라 이걸로는 론을 못 함 (후리텐)"
-                : "리치 뒤에 다른 사람이 버려서 그냥 지나간 패. 이걸로는 론을 못 함", new[] { k });
+                : whose ? "리치 뒤에 지나간 패라 론을 못 함" : "리치 뒤에 다른 사람이 버려서 그냥 지나간 패. 이걸로는 론을 못 함", new[] { k });
         }
         if (Tiles.IsHonor(k))
         {
@@ -220,14 +220,14 @@ public static class Explain
         {
             var passed = new[] { -3, 3 }.Where(d => number + d is >= 0 and <= 8 && map.IsSafe(k + d)).Select(d => k + d).ToArray();
             string who = string.Join("·", passed.Select(N));
-            return new($"{Tiles.Particle(name, "은", "는")} 스지", $"{Tiles.Particle(who, "이", "가")} 이미 지나가서, 같은 줄인 {N(k)} 양면 대기는 없음 (후리텐)", passed);
+            return new($"{Tiles.Particle(name, "은", "는")} {to}스지", $"{Tiles.Particle(who, "이", "가")} 이미 지나가서, 같은 줄인 {N(k)} 양면 대기는 없음 (후리텐)", passed);
         }
         if (WallTiles(map, k) is { Length: > 0 } wall && map.RateOf(k, DangerMap.Shape.Ryanmen) == 0)
             return new($"{Tiles.Particle(string.Join("·", wall.Select(N)), "이", "가")} 벽", $"네 장이 다 보여서 {N(k)}에 걸리는 양면을 만들 수 없음", wall);
         if (map.SujiOf(k) == DangerMap.Suji.Half)
         {
             int side = number >= 3 && map.IsSafe(k - 3) ? k - 3 : k + 3;
-            return new("한쪽 줄은 막힘", $"{Tiles.Particle(N(side), "이", "가")} 지나가서 양면 두 줄 중 한 줄에만 걸림", new[] { side });
+            return new($"{to}한쪽 줄은 막힘", $"{Tiles.Particle(N(side), "이", "가")} 지나가서 양면 두 줄 중 한 줄에만 걸림", new[] { side });
         }
         if (Tiles.IsTerminal(k))
             return new($"{Tiles.Particle(name, "은", "는")} 끝패", "걸리는 양면이 한 줄뿐이라 가운데 패보다 훨씬 덜 걸림", new[] { k });

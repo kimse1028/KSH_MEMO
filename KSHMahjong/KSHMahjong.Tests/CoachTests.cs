@@ -88,6 +88,60 @@ public class CoachTests
         Assert.True(asked >= 5, $"치를 물은 자리가 {asked}번뿐");
     }
 
+    // 한 사람에게 현물이어도 다른 사람에게는 쏘일 수 있음 -> 나머지에게는 어떤지 다 적혀 있어야 손패 밑의 위험 숫자와 말이 맞음
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void SafeAgainstOneStillTellsAboutTheOthers(int riichis)
+    {
+        int told = 0;
+        foreach (var (v, a) in Enumerable.Range(1, 3000).SelectMany(s => Spots(s, (v, a) => a.MyTurn && Enumerable.Range(1, 3).Count(q => v.Riichi[q]) == riichis)))
+        {
+            var coach = new Coach(v, a);
+            var advice = coach.Solve(stages: 1);
+            var best = advice.Best;
+            if (!best.Act.IsDiscard) continue;
+            int kind = Tiles.Kind(best.Act.Tile);
+            foreach (var other in advice.Choices.Skip(1).Where(c => c.Act.IsDiscard))
+                foreach (var why in CoachExplain.For(coach, advice, other).Where(r => r.Title.EndsWith("현물")))
+                {
+                    double rest = 1;            // 글에 안 적힌 사람이 있으면 여기서 어긋남
+                    foreach (int q in Enumerable.Range(1, 3).Where(q => v.Riichi[q] && !coach.Danger(q)!.IsSafe(kind)))
+                    {
+                        Assert.Contains($"{Explain.SeatName(q)}에게는 {Explain.Percent(coach.Danger(q)!.Rate(kind))}", why.Detail);
+                        rest *= 1 - coach.Danger(q)!.Rate(kind);
+                    }
+                    if (best.Quiet.Rate >= 0.005) Assert.EndsWith($"리치 안 한 {Explain.SeatName(best.Quiet.Seat)}에게는 {Explain.Percent(best.Quiet.Rate)}", why.Detail);
+                    Assert.InRange(1 - (1 - best.FirstRisk) / rest, best.Quiet.Rate - 1e-9, best.Quiet.Rate * 2 + 0.005);         // 리치 안 한 사람은 둘까지
+                    if (why.Detail.Contains("에게는")) told++;
+                }
+            if (told >= 5) return;
+        }
+        Assert.Fail($"다른 사람 이야기까지 한 자리가 {told}번뿐");
+    }
+
+    // 추천이 더 비싼 까닭이 역이면 그 역 이름을 댐. 말한 역은 진짜로 추천 쪽에 뚜렷이 더 자주 붙어 있어야 함
+    [Fact]
+    public void NamesTheYakuThatMakesTheHandWorthMore()
+    {
+        int named = 0;
+        foreach (var (v, a) in Enumerable.Range(200, 40).SelectMany(s => Spots(s, (v, a) => a.MyTurn && v.Closed && v.Turn is >= 3 and <= 7)))
+        {
+            var coach = new Coach(v, a);
+            var advice = coach.Solve(stages: 1);
+            foreach (var other in advice.Choices.Skip(1).Take(5).Where(c => c.Act.IsDiscard && advice.Best.Act.IsDiscard))
+                foreach (var why in CoachExplain.For(coach, advice, other).Where(r => r.Title.EndsWith("더 자주 붙음")))
+                {
+                    var yaku = advice.Best.Outlook.Yaku.Single(y => why.Title.StartsWith(Tiles.Particle(y.Name, "이", "가") + " "));
+                    Assert.True(yaku.Rate - other.Outlook.Rate(yaku.Name) >= 0.15, why.Title);
+                    Assert.True(advice.Best.WinPoints > other.WinPoints);
+                    named++;
+                }
+            if (named >= 5) return;
+        }
+        Assert.Fail($"역을 이유로 댄 자리가 {named}번뿐");
+    }
+
     // 이유 글: 어떤 자리에서도 한 줄 이상, 세 줄 이하, 빈 자리({0} 같은 것)나 NaN 이 안 남음
     [Fact]
     public void ReasonsAreAlwaysReadable()

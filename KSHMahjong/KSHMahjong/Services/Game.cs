@@ -16,6 +16,7 @@ public sealed class Game
         public required string Round { get; init; }
         public Act Act { get; set; }
         public Advice? Advice { get; set; }                 // 계산이 끝나기 전에 고르면 나중에 채워짐
+        public bool Failed { get; set; }                    // 셈하다 막힘 (화면을 잘못 읽어서 있을 수 없는 판)
         public Choice? Mine => Advice?.Of(Act);
         public bool Good => Advice is { } a && Mine is { } m && a.IsGood(m);
         public bool Miss => Advice is { } a && Mine is { } m && a.IsMiss(m);

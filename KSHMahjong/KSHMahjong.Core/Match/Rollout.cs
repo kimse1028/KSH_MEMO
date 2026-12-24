@@ -12,6 +12,7 @@ internal sealed class Rollout
         public bool Ready;                      // 끝났을 때 내가 텐파이였는지 (났으면 true)
         public int AtOnce;                      // 첫 버림패로 바로 쏘였으면 그 자리, 아니면 0
         public int D0, D1, D2, D3;              // 자리마다 점수 이동 (나 기준 0~3)
+        public ulong Yaku;                      // 내가 났으면 붙은 역 (YakuBits)
     }
 
     private readonly Player[] _seats = { new(), new(), new(), new() };
@@ -70,8 +71,9 @@ internal sealed class Rollout
             case ActKind.NineKinds:
                 over = true;
                 break;
-            default:     // 넘기기
-                if ((me.Waits >> Tiles.Kind(act.Tile) & 1) != 0) me.Missed = true;
+            default:     // 넘기기. 패가 없으면(-1) 고를 것 없이 상대 차례를 기다리는 자리
+                if (act.Tile < 0) me.Dama = me.Closed && me.Waits != 0;
+                else if ((me.Waits >> Tiles.Kind(act.Tile) & 1) != 0) me.Missed = true;
                 over = Next((from + 1) % 4);
                 break;
         }
@@ -252,6 +254,7 @@ internal sealed class Rollout
         _out.Winner = p;
         _out.Loser = loser;
         _out.Points = r.Total;
+        if (p == 0) _out.Yaku = YakuBits.Of(r);
         int sticks = _board.Bonus - _honba * 300;
         if (tsumo)
             for (int i = 1; i < 4; i++)

@@ -23,6 +23,7 @@ public static class Snapshot
             CheckIconFont();
             CheckThemes();
             Session.Factory.Seed = mode => Next[mode]++;
+            Aims.Runs = 200;
             Settings.Current.Seconds = 10;
             await Settle();
 
@@ -169,7 +170,7 @@ public static class Snapshot
     private static async Task MatchAsync(MainWindow w)
     {
         Views.MatchView.Pace = 0;
-        MainWindow.MatchSeed = () => 49;            // 처음 두 국 안에 울기·리치·리치 앞이 다 나오고 네 국 만에 끝나는 판
+        MainWindow.MatchSeed = () => 311;           // 처음 두 국 안에 울기·리치·리치 앞이 다 나오고 네 국 만에 끝나는 판 (원래: 49. 컴퓨터가 두는 법이 바뀌면 다시 고를 것)
         Settings.Current.South = false;
         Settings.Current.CoachAfter = false;
         var view = w.MatchForTest;
@@ -204,6 +205,7 @@ public static class Snapshot
                 // 국 끝
                 rounds++;
                 await Settle();
+                Check(!view.StripForTest.IsVisible, "국이 끝났는데 노릴 역이 남아 있음");
                 var result = view.Game!.Round.Result!;
                 Save(w, $"3{Math.Min(rounds, 9)}-match-round-{rounds}-{result.Kind.ToString().ToLowerInvariant()}.png");
                 Check(view.ButtonForTest("다음") != null, "국이 끝났는데 다음 단추가 없음");
@@ -221,7 +223,12 @@ public static class Snapshot
                 }
                 w.MouseMove(new Point(4, 400));
                 Press(w, Key.Space, true);
-                if (rounds == 2) Settings.Current.CoachAfter = true;
+                if (rounds == 2)
+                {
+                    // 원래: Settings.Current.CoachAfter = true. 진짜 단추를 눌러야 지금 자리의 훈수와 노릴 역도 숨음
+                    Click(w, Button(view, "고른 뒤 보기"));
+                    Check(Settings.Current.CoachAfter, "고른 뒤 보기로 안 바뀜");
+                }
                 w.MatchForTest.Render();
                 continue;
             }
@@ -245,6 +252,8 @@ public static class Snapshot
                 }
                 await Advised();
                 await Settle();
+                var strip = view.StripForTest;
+                Check(strip is { IsVisible: true, Opacity: 1 } && strip.Shown == m.Advice!.Best.Outlook, "노릴 역이 훈수와 다름");
                 Save(w, $"30-match-{shot}.png");
                 if (shot == "turn")
                 {
@@ -272,6 +281,7 @@ public static class Snapshot
             {
                 // 고른 뒤 보기: 일부러 제일 나쁜 걸 골라서 멈추는지
                 await Settle();
+                Check(view.StripForTest.Opacity == 0, "혼자 고르는 중인데 노릴 역이 보임");
                 Save(w, "41-match-after-ask.png");
                 await Advised();
                 var worst = m.Advice!.Choices.MaxBy(c => c.Behind)!;
@@ -280,6 +290,7 @@ public static class Snapshot
                 {
                     view.PickForTest(worst.Act);
                     await Settle();
+                    Check(view.StripForTest is { IsVisible: true, Opacity: 1, Shown.Clear: true }, "고른 뒤에 노릴 역이 안 보임");
                     Save(w, "42-match-after-miss.png");
                     w.SetTheme(ThemeManager.Current.Key, true);
                     await Settle();
@@ -402,7 +413,7 @@ public static class Snapshot
         Click(w, Button(view, "이 창 뒤에 띄우기"));
         await Until(() => phone.Brought == 3 && view.WaitingForTest == "small", "가려진 창을 꺼낸 뒤 안 이어짐");
 
-        var match = new Core.Match(11, false);
+        var match = new Core.Match(36, false);          // 첫 국에 찍을 것이 다 나오는 판 (원래: 11)
         var bot = new Bot();
         var steps = match.Current.Play().GetEnumerator();
         // 다음에 내가 고를 자리까지. false = 국이 끝남
@@ -439,6 +450,7 @@ public static class Snapshot
             if (shot != null)
             {
                 await Settle();
+                Check(view.StripForTest.IsVisible && view.StripForTest.Shown.Yaku.Count > 0, "노릴 역이 안 보임");
                 Save(w, $"54-watch-{shot}.png");
             }
             if (shot == "turn")
@@ -478,9 +490,18 @@ public static class Snapshot
             // 내가 버린 바로 뒤의 화면을 한 번 보여 줌 (폰에서 고른 것을 알아채는지)
             if (ask.MyTurn && act.IsDiscard && steps.MoveNext())
             {
+                var aims = view.StripForTest.Shown;
                 phone.Show(match.Current);
                 await Until(() => view.TotalForTest == before + 1, "고른 것을 못 알아챔");
                 judged++;
+                // 상대 차례: 남은 13장으로 노릴 역을 새로 셈
+                await Until(() => view.StripForTest.Shown != aims, "상대 차례에 노릴 역을 새로 안 셈");
+                if (!wrong && want.Add("theirShot"))
+                {
+                    await Settle();
+                    Check(view.StripForTest.IsVisible, "상대 차례에 노릴 역이 안 보임");
+                    Save(w, "66-watch-their-turn.png");
+                }
                 if (wrong && !want.Contains("missShot"))
                 {
                     want.Add("missShot");
@@ -499,10 +520,11 @@ public static class Snapshot
         phone.Show(match.Current, covered: true);
         await Until(() => Texts(view).Any(t => t.Contains("추천대로") && t.Contains($"{view.TotalForTest}번 중")) && view.AtEndForTest, "국이 끝난 뒤 정리가 안 나옴");
         await Settle();
+        Check(!view.StripForTest.IsVisible, "국이 끝났는데 노릴 역이 남아 있음");
         Save(w, "58-watch-round-end.png");
-        Note("watch", $"고른 자리 {asks}, 알아챈 것 {judged}, 추천대로 {view.GoodForTest}/{view.TotalForTest}, 남은 캡처 {string.Join(",", want)}");
+        Note("watch", $"고른 자리 {asks}, 알아챈 것 {judged}, 추천대로 {view.GoodForTest}/{view.TotalForTest}, 남은 캡처 {string.Join(",", want.Where(x => !x.EndsWith("Shot")))}");
 
-        // 다음 국이 시작됐는데 손패 한 장이 손가락에 가렸음: 까닭이 위에 한 줄로 나오고, 치우면 저절로 이어짐. 앞 국 정리는 아래 한 줄로 남음 (v3.9.3)
+        // 다음 국이 시작됐는데 손패 한 장이 손가락에 가렸음: 까닭이 위에 한 줄로 나오고, 치우면 저절로 이어짐. 앞 국 정리는 아래 한 줄로 남음 (v3.10)
         int past = view.TotalForTest;
         Views.WatchView.TellAfter = TimeSpan.FromSeconds(3);
         Check(match.Next(), "다음 국이 없음");

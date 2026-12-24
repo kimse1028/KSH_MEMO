@@ -22,6 +22,8 @@ public sealed class WatchView : Grid
     private readonly MatchTable _table = new();
     private readonly HandRow _hand = new();
     private readonly StackPanel _melds = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(26, 0, 0, 26) };
+    private readonly YakuStrip _strip = new();              // 노릴 역 (v3.10)
+    private readonly Aims _aims = new();
     private readonly Panel _content = new();
     private readonly Panel _foot = new() { VerticalAlignment = VerticalAlignment.Bottom };
     private readonly Grid _board = new() { IsVisible = false };
@@ -114,7 +116,10 @@ public sealed class WatchView : Grid
             else if (s.Shot.Drawn is { } d) Fix(d);
         };
         _board.Children.Add(_table);
-        var side = new Panel { Margin = new Thickness(46, 8, 0, 4), Children = { _content, _foot } };
+        var side = new Grid { Margin = new Thickness(46, 8, 0, 4), RowDefinitions = new RowDefinitions("Auto,*") };
+        side.Children.Add(_strip);
+        side.Children.Add(new Panel { Children = { _content, _foot } }.At(1));
+        _aims.Changed += () => { if (!_back) _strip.Show(_aims.Now); };
         _board.Children.Add(side.At(0, 1));
         Children.Add(_board.At(1));
         _bottom = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, IsVisible = false, Children = { _hand, _melds } };
@@ -163,6 +168,8 @@ public sealed class WatchView : Grid
         _keep.IsVisible = _tell.IsVisible = false;
         _movingSince = _coveredSince = DateTime.MaxValue;
         _fixing = false;
+        _aims.Clear();
+        _strip.Clear();
     }
 
     public void Render()
@@ -224,7 +231,7 @@ public sealed class WatchView : Grid
         bool stuck = _board.IsVisible && look.Why == Watch.Trouble.Covered;
         _bring.IsVisible = stuck;
         var late = DateTime.Now - _movingSince;                                 // 읽는 중이면 0 보다 작음
-        // 가려진 것도 아닌데 오래 못 읽으면 저장 단추를 까닭 옆에 (v3.9.3)
+        // 가려진 것도 아닌데 오래 못 읽으면 저장 단추를 까닭 옆에 (v3.10)
         _tell.IsVisible = !stuck && _board.IsVisible && !look.Seen.Covered && look.Frame != null && late > TellAfter;
         var (text, brush) = look.Seen.State switch
         {
@@ -271,10 +278,12 @@ public sealed class WatchView : Grid
             _now = null;
             _spot = null;
             _key = "";
+            _aims.Clear();
             if (!_back)
             {
                 _content.Children.Clear();
                 _foot.Children.Clear();
+                _strip.Clear();
             }
         }
         // 폰에서 무엇을 골랐는지
@@ -289,8 +298,10 @@ public sealed class WatchView : Grid
             _now = new Game.Moment { View = spot.View, Ask = spot.Ask, Coach = new Coach(spot.View, spot.Ask, spot.Key.Aggregate(17, (h, c) => h * 31 + c)), Round = spot.Round };
             _stop.Cancel();
             _stop = new CancellationTokenSource();
+            _aims.Pause();
             _ = ThinkAsync(_now, _stop.Token);
         }
+        else if (_now == null) _aims.See(view);             // 상대 차례: 버림패가 놓일 때마다 노릴 역을 새로
         if (_back)
         {
             if (asked) Foot();                              // "내 차례가 옴"
@@ -333,12 +344,19 @@ public sealed class WatchView : Grid
         {
             return;
         }
+        catch (Exception)
+        {
+            // 잘못 읽은 패가 섞여 있을 수 없는 판. 원래(v3.9.2): "둬 보는 중" 에서 안 넘어갔음
+            m.Failed = true;
+        }
         if (stop.IsCancellationRequested) return;
+        if (_now == m && !m.Failed) _aims.Take(m);
         if (_now == m && !_fixing && !_back) ShowCoach();
     }
 
     private void Idle()
     {
+        _strip.IsVisible = true;
         _content.Children.Clear();
         _content.Children.Add(new StackPanel
         {
@@ -372,12 +390,15 @@ public sealed class WatchView : Grid
         if (_now is not { } m) return;
         _content.Children.Clear();
         bool ready = m.Advice != null;
-        var stack = new StackPanel { Children = { Ui.Text(Where(m), 13, "AccentBrush", FontWeight.SemiBold) } };
-        if (ready) stack.Children.Add(Panel(m, null));
+        _strip.IsVisible = true;
+        var stack = new StackPanel();
+        // 원래(v3.9.2): "내 차례 3순" 이 표 머리글보다 한 줄 위에 따로 있었음
+        if (ready) stack.Children.Add(Panel(m, null, Where(m)));
         else
         {
+            stack.Children.Add(Ui.Text(Where(m), 13, "AccentBrush", FontWeight.SemiBold));
             stack.Children.Add(Ui.Text(MatchView.Question(m.Ask), 30, "TextBrush", FontWeight.Bold, new Thickness(-1, 6, 0, 0)));
-            stack.Children.Add(Ui.Text("끝까지 여러 번 둬 보는 중", 14, "SecondaryBrush", margin: new Thickness(0, 6, 0, 0)));
+            stack.Children.Add(Ui.Text(m.Failed ? "잘못 읽은 패가 있어서 셈을 못 함. 다르게 보이는 패를 눌러서 고침" : "끝까지 여러 번 둬 보는 중", 14, "SecondaryBrush", margin: new Thickness(0, 6, 0, 0)));
             _table.Mark(Array.Empty<int>());
         }
         _content.Children.Add(stack);
@@ -385,9 +406,9 @@ public sealed class WatchView : Grid
         Foot();
     }
 
-    private CoachPanel Panel(Game.Moment m, Act? mine)
+    private CoachPanel Panel(Game.Moment m, Act? mine, string? title = null)
     {
-        var panel = new CoachPanel(m, mine) { Margin = new Thickness(0, 8, 0, 0) };
+        var panel = new CoachPanel(m, mine, title, MatchView.LinesFor(_board.Bounds.Height)) { Margin = new Thickness(0, title == null ? 8 : 0, 0, 0) };
         panel.Marked += kinds => _table.Mark(kinds);
         return panel.Ready();
     }
@@ -442,6 +463,7 @@ public sealed class WatchView : Grid
         _content.Children.Clear();
         var head = Ui.Row(10, KshUi.Icon(m.Good ? "\uE73E" : "\uE711", 16, m.Good ? "DoneTextBrush" : "HoldTextBrush"), Ui.Text(m.Miss ? KshVoice.Say("mahjong.wrong") : Where(m), 18, "TextBrush", FontWeight.Bold));
         _content.Children.Add(new StackPanel { Children = { head, Panel(m, m.Act) } });
+        _strip.IsVisible = true;
     }
 
     // 눌러서 지나간 자리로: 판과 손패도 그때 것으로. [지금 판으로] 를 누를 때까지 그대로 있음
@@ -451,6 +473,7 @@ public sealed class WatchView : Grid
         _back = true;
         Paint(m.View, m.Ask.From);
         Look(m);
+        _strip.Show(m.Advice!.Best.Outlook);                // 그때 추천대로 두면 노릴 역
         Notes(m, m.Act);
         Foot();
     }
@@ -458,6 +481,8 @@ public sealed class WatchView : Grid
     private void Now()
     {
         _back = false;
+        _strip.Show(_aims.Now);
+        _strip.IsVisible = true;
         if (_shown is { } s) Paint(s.View, _now?.Ask.From ?? -1, live: true);
         if (_now != null) ShowCoach();
         else Idle();
@@ -489,9 +514,10 @@ public sealed class WatchView : Grid
         foreach (var m in missed) stack.Children.Add(RoundPanel.Miss(m, () => LookBack(m)));
         _content.Children.Clear();
         _content.Children.Add(stack);
+        _strip.IsVisible = false;
     }
 
-    // 앞 국 정리 한 줄 (v3.9.3). 결과 화면을 금방 넘겨서 못 봤어도 여기서 펼쳐 봄
+    // 앞 국 정리 한 줄 (v3.10). 결과 화면을 금방 넘겨서 못 봤어도 여기서 펼쳐 봄
     private Control Past()
     {
         int missed = _past.Count(m => m.Miss);
@@ -524,7 +550,7 @@ public sealed class WatchView : Grid
 
     private void Fix(Quad at, int read, Frame? from = null)
     {
-        // 화면에서 못 읽고 손패로 알아낸 몸통은 자리가 없음 (v3.9.3)
+        // 화면에서 못 읽고 손패로 알아낸 몸통은 자리가 없음 (v3.10)
         if (at == default || _watch is not { } watch || _back || (from ?? _shown?.Frame) is not { } frame || watch.Picture(frame, at) is not { } cut) return;
         _fixing = true;
         _askTile = false;
@@ -686,6 +712,7 @@ public sealed class WatchView : Grid
     public MatchTable TableForTest => _table;
     public Panel ContentForTest => _content;
     public Panel FootForTest => _foot;
+    public YakuStrip StripForTest => _strip;
     public Button KeepForTest => _keep;
     public Button TellForTest => _tell;
     public string StatusForTest => _status.Text ?? "";

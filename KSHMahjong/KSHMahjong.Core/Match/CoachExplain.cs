@@ -157,7 +157,7 @@ public static class CoachExplain
             {
                 bool fold = best.WinRate < 0.08;
                 if (fold) list.Add(new("지금은 접을 손", $"{(sb == 0 ? "텐파이지만" : sb >= NoWay ? "만들 수 있는 역이 없어서" : $"텐파이까지 {sb}장 남아서")} 밀어도 화료 {Explain.Percent(Math.Max(best.WinRate, other.WinRate))}뿐. 쏘이면 {(v.WindOf(threat) == Tiles.East ? "오야라 평균 8,800점" : "평균 5,900점")}쯤 잃음", Array.Empty<int>()));
-                list.Add(Explain.WhySafe(v, map, threat, b));
+                list.Add(Safe(coach, best, threat));
                 list.Add(Explain.WhyDanger(map, o, threat));
                 return;
             }
@@ -182,6 +182,8 @@ public static class CoachExplain
         int db = v.DoraCount(b), dO = v.DoraCount(o);
         if (dO > db && best.WinPoints > other.WinPoints * 1.03)
             list.Add(new($"{Tiles.Particle(Explain.N(o), "은", "는")} {(Tiles.IsRed(o) && dO == 1 ? "적도라" : "도라")}", $"버리면 {dO - db}판이 사라짐. 났을 때 평균 {Explain.Points(best.WinPoints)}점, {Explain.Drop(o)} {Explain.Points(other.WinPoints)}점", Array.Empty<int>()));
+        else if (best.WinPoints > other.WinPoints * 1.05 && other.WinPoints > 0 && MoreOften(best, other) is { } yaku)
+            list.Add(new($"{Tiles.Particle(yaku.Name, "이", "가")} 더 자주 붙음", $"났을 때 {Explain.Percent(yaku.Mine)}, {Explain.Drop(o)} {Explain.Percent(yaku.Theirs)}. 평균 {Explain.Points(best.WinPoints)}점과 {Explain.Points(other.WinPoints)}점", Array.Empty<int>()));
         else if (best.WinPoints > other.WinPoints * 1.1 && other.WinPoints > 0)
             list.Add(new("났을 때 점수가 더 높음", $"평균 {Explain.Points(best.WinPoints)}점, {Explain.Drop(o)} {Explain.Points(other.WinPoints)}점", Array.Empty<int>()));
 
@@ -190,6 +192,30 @@ public static class CoachExplain
         if (list.Count < 2 && other.FirstRisk - best.FirstRisk >= 0.02)
             list.Add(new($"{Tiles.Particle(Explain.N(o), "이", "가")} 바로 쏘일 확률 {Explain.Percent(other.FirstRisk)}", $"{Tiles.Particle(Explain.N(b), "은", "는")} {Explain.Percent(best.FirstRisk)}. 리치 안 한 사람도 텐파이일 수 있음", Array.Empty<int>()));
         if (list.Count < 3 && best.WinRate - other.WinRate >= 0.02) list.Add(Outcome(best, other));
+    }
+
+    // 추천대로 두면 났을 때 뚜렷이 더 자주 붙는 역. 난 횟수가 적어서 생긴 차이(오차 세 배 안)는 뺌
+    private static (string Name, double Mine, double Theirs)? MoreOften(Choice best, Choice other)
+    {
+        Outlook a = best.Outlook, b = other.Outlook;
+        if (!a.Clear || !b.Clear) return null;
+        var (name, mine) = a.Yaku.MaxBy(y => y.Rate - b.Rate(y.Name));
+        double theirs = b.Rate(name), noise = Math.Sqrt(mine * (1 - mine) / a.Wins + theirs * (1 - theirs) / b.Wins);
+        return mine - theirs >= Math.Max(0.15, 3 * noise) ? (name, mine, theirs) : null;
+    }
+
+    // 버릴 패가 덜 위험한 까닭. 위험 지도는 리치한 사람 하나씩이라, 나머지에게는 어떤지도 이어서 적음
+    //  원래(v3.9.2): 한 사람 것만 적었음 -> "론을 못 함" 이라는데 손패 밑에는 2.9% 로 나오는 자리가 있었음 (리치 안 하고 두 번 운 오야 몫)
+    private static Reason Safe(Coach coach, Choice best, int threat)
+    {
+        var v = coach.View;
+        int k = Tiles.Kind(best.Act.Tile);
+        var more = new List<string>();
+        foreach (int q in Enumerable.Range(1, 3).Where(q => q != threat && v.Riichi[q]))
+            more.Add(coach.Danger(q)!.IsSafe(k) ? $"{Explain.SeatName(q)}에게도 현물" : $"{Explain.SeatName(q)}에게는 {Explain.Percent(coach.Danger(q)!.Rate(k))}");
+        if (best.Quiet.Rate >= 0.005) more.Add($"리치 안 한 {Explain.SeatName(best.Quiet.Seat)}에게는 {Explain.Percent(best.Quiet.Rate)}");
+        var why = Explain.WhySafe(v, coach.Danger(threat)!, threat, best.Act.Tile, more.Count > 0);
+        return more.Count == 0 ? why : why with { Detail = $"{why.Detail}. {string.Join(", ", more)}" };
     }
 
     private const int NoWay = 9;            // 역이 남는 길이 없음 (Policy.Settle)

@@ -185,7 +185,7 @@ public sealed class MatchTable : Grid
     }
 
     // last: 지금 막 버린 자리 (그 패에 테두리), scores = false: 점수를 아직 모름 (작혼 화면에서 못 읽음)
-    // rivers: 버림패를 따로 줌 (못 읽은 패 -1 까지, v3.9.3). 없으면 v 의 것
+    // rivers: 버림패를 따로 줌 (못 읽은 패 -1 까지, v3.10). 없으면 v 의 것
     public void Show(GameView v, int last = -1, bool scores = true, IReadOnlyList<IReadOnlyList<RiverTile>>? rivers = null)
     {
         bool Dora(int id) => id >= 0 && v.DoraCount(id) > 0;
