@@ -64,7 +64,8 @@ public sealed class ResultView : Grid
         Control mine = a.Chosen != null ? new TileView(a.Chosen.Tile, 34) { Opacity = 0.75 } : Empty();
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(18, 0, 12, 0) };
         text.Children.Add(Ui.Text(Explain.SkillName(a.Problem.Skill), Ui.Body, "TextBrush", FontWeight.SemiBold));
-        var lesson = Ui.Text(Explain.Lesson(a.Problem.Skill), Ui.Sub, "SecondaryBrush", margin: new Thickness(0, 2, 0, 0));
+        // 한 줄에 들어가게 첫 문장만. 다 적은 것은 누르면 나오는 정답 화면에. 원래(v3.10): 12 크기로 다 적음
+        var lesson = Ui.Text(Explain.Lesson(a.Problem.Skill).Split(". ")[0], Ui.Sub, "SecondaryBrush", margin: new Thickness(0, 2, 0, 0));
         lesson.TextTrimming = TextTrimming.CharacterEllipsis;
         text.Children.Add(lesson);
         var line = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };

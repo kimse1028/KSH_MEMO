@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Chrome;
+using Avalonia.Controls.Documents;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using KshMahjong.Core.Screen;
@@ -626,6 +628,32 @@ public static class Snapshot
         Check(last <= bar.Bounds.Width - 140, "제목 줄 단추가 창 단추 자리를 덮음");
         (w.Width, w.Height) = (wide, high);
         await Settle();
+    }
+
+    // 찍을 때마다 글자도 봄. SnapshotKit.Save 자리에 이것이 불림
+    private static void Save(MainWindow w, string name)
+    {
+        CheckText(w, name);
+        SnapshotKit.Save(w, name);
+    }
+
+    // 글자끼리 붙거나 겹친 곳, 낱말 가운데서 바뀐 줄, 끝이 … 로 잘린 글 (v3.11)
+    //  Windows 글꼴(맑은 고딕)은 Linux 글꼴보다 8% 쯤 넓어서 Windows 점검에서만 나오는 것이 있음: "삼색동순35%"
+    private static void CheckText(MainWindow w, string screen)
+    {
+        var seen = new List<(string Text, Rect At)>();
+        foreach (var t in w.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Bounds.Width > 0))
+        {
+            string text = string.IsNullOrEmpty(t.Text) ? string.Concat(t.Inlines?.OfType<Run>().Select(r => r.Text) ?? []) : t.Text;
+            if (string.IsNullOrWhiteSpace(text) || t.TransformToVisual(w) is not { } where) continue;
+            var lines = t.TextLayout.TextLines;
+            Check(!lines.Any(l => l.HasCollapsed), $"{screen}: 글 끝이 잘림: {text}");
+            Check(t.TextWrapping == TextWrapping.NoWrap || Views.KeepWords.Broken(t.TextLayout, text) < 0, $"{screen}: 낱말 가운데서 줄이 바뀜: {text}");
+            double left = lines.Min(l => l.Start), right = lines.Max(l => l.Start + l.Width), slack = t.TextLayout.Height * 0.2;      // 줄 위아래 여백은 겹쳐도 됨
+            var at = new Rect(left, slack, right - left, t.TextLayout.Height - slack * 2).TransformToAABB(where);
+            foreach (var (other, place) in seen) Check(!at.Inflate(new Thickness(1.5, 0)).Intersects(place), $"{screen}: 글자가 붙어 있음: {other} | {text}");
+            seen.Add((text, at));
+        }
     }
 
     // 창 제목 줄에 있는 단추는 모두 "누르는 것" 으로 적혀 있어야 함. 빠뜨리면 Windows 에서는 눌러도 창만 끌림 (여기서는 눌러지므로 따로 봄)

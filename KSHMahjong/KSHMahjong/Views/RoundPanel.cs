@@ -31,7 +31,7 @@ public sealed class RoundPanel : StackPanel, IFits
                 var head = new StackPanel { Margin = new Thickness(0, Children.Count == 0 ? 0 : 16, 0, 0), Children = { title, Ui.Text(size + by, Ui.Body, w.From == 0 ? "HoldTextBrush" : "SecondaryBrush", margin: new Thickness(0, 2, 0, 0)) } };
                 Children.Add(head);
                 Children.Add(Hand(w.Hand, w.Tile, w.Melds, Dora, two ? 25 : 28));
-                Children.Add(Ui.Text(string.Join(" · ", res.Yaku.Select(y => res.Yakuman ? y.Name : $"{y.Name} {y.Han}")), Ui.Body, "TextBrush", margin: new Thickness(0, two ? 8 : 12, 0, 0)).Wrap());
+                Children.Add(Ui.Text(string.Join("\u00A0· ", res.Yaku.Select(y => res.Yakuman ? y.Name : $"{y.Name} {y.Han}")), Ui.Body, "TextBrush", margin: new Thickness(0, two ? 8 : 12, 0, 0)).Wrap());
             }
         else
         {

@@ -10,6 +10,7 @@ namespace KshMahjong.Views;
 //  - 추천 바로 밑 한자리에 계속 있음 (원래 v3.10: 맨 위). 패가 바뀌면 숫자와 줄만 바뀌고, 자리는 뚜렷이 앞설 때만 바뀜
 //  - 진한 것 = 지금 노릴 역 (Outlook.Aims)
 //  - 원래(v3.10): 이름 14.5, 확률 12.5, 줄 3
+//  - 이름이 길어도("삼색동순 100%") 확률과 안 붙게, 칸이 모자랄 때만 이름을 조금 줄임
 public sealed class YakuStrip : Grid
 {
     public const int Slots = 4;
@@ -31,8 +32,8 @@ public sealed class YakuStrip : Grid
 
     public YakuStrip()
     {
-        ColumnDefinitions = new ColumnDefinitions("62,*,*,*,*");
-        ColumnSpacing = 16;
+        ColumnDefinitions = new ColumnDefinitions("56,*,*,*,*");
+        ColumnSpacing = 14;
         Height = 40;
         var title = Ui.Text("노릴 역", Ui.Sub, "SecondaryBrush", FontWeight.SemiBold, new Thickness(0, 3, 0, 0));
         title.HorizontalAlignment = HorizontalAlignment.Left;
@@ -42,16 +43,16 @@ public sealed class YakuStrip : Grid
         for (int i = 0; i < Slots; i++)
         {
             var name = Ui.Text("", 18);
-            name.HorizontalAlignment = HorizontalAlignment.Left;
-            name.VerticalAlignment = VerticalAlignment.Top;
-            var rate = Ui.Text("", Ui.Sub, "SecondaryBrush", margin: new Thickness(0, 3, 0, 0));
-            rate.HorizontalAlignment = HorizontalAlignment.Right;
-            rate.VerticalAlignment = VerticalAlignment.Top;
+            var fit = new Viewbox { Child = name, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom };
+            var rate = Ui.Text("", Ui.Sub, "SecondaryBrush", margin: new Thickness(7, 0, 0, 1));
+            rate.VerticalAlignment = VerticalAlignment.Bottom;
             var bar = new Border { Height = 5, CornerRadius = new CornerRadius(2.5), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
             bar.Transitions = new Transitions { new DoubleTransition { Property = WidthProperty, Duration = TimeSpan.FromMilliseconds(220) } };
             var track = new Border { Height = 5, CornerRadius = new CornerRadius(2.5), VerticalAlignment = VerticalAlignment.Bottom, Child = bar };
             track.Res(Border.BackgroundProperty, "HoverBrush");
-            var slot = new Slot { Name = name, Rate = rate, Track = track, Bar = bar, Panel = new Panel { Children = { name, rate, track }, IsVisible = false } };
+            SetColumnSpan(track, 2);
+            var cell = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), RowDefinitions = new RowDefinitions("Auto,*"), IsVisible = false, Children = { fit, rate.At(0, 1), track.At(1) } };
+            var slot = new Slot { Name = name, Rate = rate, Track = track, Bar = bar, Panel = cell };
             track.SizeChanged += (_, _) => bar.Width = slot.Value * track.Bounds.Width;
             _slots[i] = slot;
             Children.Add(slot.Panel.At(0, i + 1));

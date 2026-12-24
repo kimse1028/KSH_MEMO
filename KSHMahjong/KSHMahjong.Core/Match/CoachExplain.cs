@@ -181,7 +181,7 @@ public static class CoachExplain
             }
             if (rb - ro >= 0.012 && sb < NoWay)
                 list.Add(new($"{Tiles.Particle(Explain.N(b), "은", "는")} {Explain.Percent(rb)} 위험하지만 밀 값어치가 있음",
-                    sb == 0 ? $"텐파이라 {tb}장 대기. 화료 확률 {Explain.Percent(best.WinRate)}, 났을 때 평균 {Explain.Points(best.WinPoints)}점" : $"텐파이까지 {sb}장, 받는 패 {tb}장. 났을 때 평균 {Explain.Points(best.WinPoints)}점",
+                    sb == 0 ? $"텐파이라 {tb}장 대기. 화료 확률 {Explain.Percent(best.WinRate)}, 났을 때 평균 {Explain.Points(best.WinPoints)}점" : $"텐파이까지 {sb}장, 받는 패 {tb}장, 났을 때 {Explain.Points(best.WinPoints)}점",      // 옆에 패가 아홉 장까지 놓여서 짧게
                     Explain.Kinds(ab).Where(k => unseen[k] > 0).Take(9).ToArray()));
         }
 

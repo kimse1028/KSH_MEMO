@@ -5,6 +5,7 @@ using Avalonia.Controls.Documents;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.TextFormatting;
 using KshMahjong.Services;
 
 namespace KshMahjong.Views;
@@ -30,7 +31,7 @@ internal static class Ui
 
     public static TextBlock Text(string text, double size, string brush = "TextBrush", FontWeight weight = FontWeight.Normal, Thickness margin = default)
     {
-        var t = new TextBlock { Text = text, FontSize = size, FontWeight = weight, Margin = margin };
+        var t = new KeepWords { Text = text, FontSize = size, FontWeight = weight, Margin = margin };
         t.Res(TextBlock.ForegroundProperty, brush);
         return t;
     }
@@ -48,6 +49,7 @@ internal static class Ui
         return t;
     }
 
+    // 칸보다 길면 다음 줄로 (낱말 사이에서만. KeepWords)
     public static TextBlock Wrap(this TextBlock t)
     {
         t.TextWrapping = TextWrapping.Wrap;
@@ -164,6 +166,41 @@ internal static class Ui
         c.InvalidateMeasure();
         c.Measure(new Size(width, double.PositiveInfinity));
         return c.DesiredSize.Height;
+    }
+}
+
+// 줄을 낱말 사이에서만 바꾸는 글 (v3.11). Avalonia 는 한글을 글자마다 끊어서 "괜 / 찮음" 처럼 낱말 가운데서 줄이 바뀌었음
+//  낱말 가운데서 끊긴 줄이 있으면 그 앞 빈칸에서 줄을 바꿔 다시 놓음. Text 는 안 건드림
+internal sealed class KeepWords : TextBlock
+{
+    protected override Type StyleKeyOverride => typeof(TextBlock);
+
+    protected override TextLayout CreateTextLayout(string? text)
+    {
+        var layout = base.CreateTextLayout(text);
+        if (TextWrapping == TextWrapping.NoWrap || string.IsNullOrEmpty(text)) return layout;
+        var room = GetMaxSizeFromConstraint();
+        for (int gap; (gap = Broken(layout, text)) >= 0;)
+        {
+            text = text[..gap] + "\n" + text[(gap + 1)..];
+            layout.Dispose();
+            layout = new TextLayout(text, new Typeface(FontFamily, FontStyle, FontWeight, FontStretch), FontSize, Foreground, TextAlignment, TextWrapping, TextTrimming,
+                maxWidth: room.Width, maxHeight: room.Height, lineHeight: LineHeight, letterSpacing: LetterSpacing, maxLines: MaxLines);
+        }
+        return layout;
+    }
+
+    // 낱말 가운데서 끊긴 첫 줄에서 대신 끊을 빈칸 자리. 없으면 -1 (한 낱말이 한 줄보다 길면 어쩔 수 없음)
+    internal static int Broken(TextLayout layout, string text)
+    {
+        foreach (var line in layout.TextLines.SkipLast(1))
+        {
+            int start = line.FirstTextSourceIndex, end = start + line.Length;
+            if (end <= start || end >= text.Length || char.IsWhiteSpace(text[end - 1])) continue;
+            int gap = text.LastIndexOf(' ', end - 1, end - start);
+            if (gap > start) return gap;
+        }
+        return -1;
     }
 }
 
