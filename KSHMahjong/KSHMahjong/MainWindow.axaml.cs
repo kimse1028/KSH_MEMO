@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private readonly SettingsView _settings;
     private readonly MatchView _match;
     private readonly WatchView _watch;
+    private readonly Dictionary<Screen, Control> _bars;     // 화면마다 제목 줄에 놓는 것
     private Screen _before = Screen.Home;       // 설정에서 돌아갈 화면
     private Session? _finished;
     private DateTime _lastUpdateCheck = DateTime.MinValue;
@@ -46,6 +47,9 @@ public partial class MainWindow : Window
         Stage.Children.Add(_settings = new SettingsView(this));
         Stage.Children.Add(_match = new MatchView(this));
         Stage.Children.Add(_watch = new WatchView(this));
+        _bars = new() { [Screen.Play] = _play.Bar, [Screen.Settings] = _settings.Bar, [Screen.Match] = _match.Bar, [Screen.Watch] = _watch.Bar };
+        foreach (var bar in _bars.Values) BarHost.Children.Add(bar);
+        RestorePlace();
         Go(Screen.Home, animate: false);
 
         UpdatePill.PointerPressed += (_, e) =>
@@ -57,6 +61,9 @@ public partial class MainWindow : Window
         Deactivated += (_, _) => _held = Key.None;
         AddHandler(KeyUpEvent, (_, e) => { if (e.Key == _held) _held = Key.None; }, RoutingStrategies.Tunnel);
         KshVoice.Changed += RenderCurrent;
+        PositionChanged += (_, _) => NotePlace();
+        SizeChanged += (_, _) => NotePlace();
+        Closing += (_, _) => RememberPlace();
         Closed += (_, _) => { _play.Stop(); _match.Stop(); _watch.Stop(); };
         Activated += (_, _) =>
         {
@@ -73,22 +80,53 @@ public partial class MainWindow : Window
                 _ = Snapshot.RunAsync(this);
                 return;
             }
-            FitToScreen();
+            if (!_placed) FitToScreen();
             _ = Session.Factory.WarmUpAsync();
         };
     }
 
-    // 작은 화면(노트북)에서 창이 작업 영역보다 크면 줄임
+    // ================= 창 자리 =================
+    private const double StageWidth = 1160, StageHeight = 716, BarHeight = 44;
+    private bool _placed;                                   // 지난번에 두었던 자리로 열었음
+    private (PixelPoint At, double Width, double Height)? _normal;      // 최대화하기 전 자리
+
+    // 처음 켬: 모니터에 맞춰 화면 높이의 8할쯤으로. 화면이 통째로 커지는 앱이라 창이 크면 글자도 큼
+    //  원래(v3.10): 늘 1160x760 으로 열고, 그보다 작은 화면(노트북)에서만 줄였음 -> 큰 모니터에선 글자가 작게 시작했음
     private void FitToScreen()
     {
         var area = KshUi.WorkArea(this);
         double w = area.Width / DesktopScaling, h = area.Height / DesktopScaling;
-        if (Width <= w - 24 && Height <= h - 40) return;
-        double k = Math.Min((w - 24) / Width, (h - 40) / Height);
-        Width = Math.Max(MinWidth, Width * k);
-        Height = Math.Max(MinHeight, Height * k);
+        double k = Math.Min(Math.Min(w * 0.82 / StageWidth, (h * 0.84 - BarHeight) / StageHeight), 1.5);
+        if (k < 1) k = Math.Min(1, Math.Min((w - 24) / StageWidth, (h - 40 - BarHeight) / StageHeight));       // 작은 화면은 되도록 꽉 차게
+        Width = Math.Max(MinWidth, Math.Round(StageWidth * k));
+        Height = Math.Max(MinHeight, Math.Round(StageHeight * k + BarHeight));
         Position = new PixelPoint(area.X + (area.Width - KshUi.Px(this, Width)) / 2, area.Y + (area.Height - KshUi.Px(this, Height)) / 2);
     }
+
+    // 창을 옮기거나 키워 두면 다음에도 그 자리에 그 크기로 (v3.11). 모니터를 뺐으면 처음처럼
+    private void RestorePlace()
+    {
+        if (App.SnapshotDir != null || Settings.Current.Place is not { } p || p.Width < MinWidth || p.Height < MinHeight || !KshUi.OnSomeScreen(this, new PixelPoint(p.X, p.Y))) return;
+        _placed = true;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        (Width, Height, Position) = (p.Width, p.Height, new PixelPoint(p.X, p.Y));
+        if (p.Maximized) WindowState = WindowState.Maximized;
+    }
+
+    private void RememberPlace()
+    {
+        if (App.SnapshotDir != null) return;
+        if (WindowState == WindowState.Normal) _normal = (Position, Width, Height);
+        if (_normal is not { } n) return;
+        Settings.Current.Place = new Settings.WindowPlace(n.At.X, n.At.Y, n.Width, n.Height, WindowState == WindowState.Maximized);
+        Settings.Save();
+    }
+
+    // 최대화하면 크기가 먼저 바뀌고 상태가 나중에 바뀜 (Windows) -> 한숨 돌린 뒤에 봐서, 최대화한 크기를 원래 크기로 적지 않게
+    private void NotePlace() => Dispatcher.UIThread.Post(() =>
+    {
+        if (WindowState == WindowState.Normal && IsVisible) _normal = (Position, Width, Height);
+    }, DispatcherPriority.Background);
 
     // ================= 화면 =================
     private void Go(Screen screen, bool animate = true)
@@ -96,7 +134,9 @@ public partial class MainWindow : Window
         Showing = screen;
         Control[] all = { _home, _play, _result, _settings, _match, _watch };
         for (int i = 0; i < all.Length; i++) all[i].IsVisible = i == (int)screen;
-        SettingsButton.IsVisible = screen is Screen.Home or Screen.Result;     // 푸는 동안은 판만
+        // 앱 이름과 설정은 처음·결과 화면에만. 나머지는 그 화면의 줄 (원래: 앱 이름은 늘, 화면 안에 또 한 줄)
+        SettingsButton.IsVisible = AppBadge.IsVisible = !_bars.ContainsKey(screen);
+        foreach (var (key, bar) in _bars) bar.IsVisible = key == screen;
         RenderCurrent();
         var now = all[(int)screen];
         if (animate) Tween.Run(this, now, "in", 160, Tween.EaseOut, t => now.Opacity = t);
@@ -241,10 +281,10 @@ public partial class MainWindow : Window
             Screen.Result => _result.OnKey(e.Key),
             Screen.Match => _match.OnKey(e.Key),
             Screen.Watch => _watch.OnKey(e.Key),
-            Screen.Home when e.Key == Key.Enter => Start(),
+            Screen.Home when e.Key == Key.Enter => Start(),      // 첫 화면의 큰 단추. 원래(v3.10): 10문제 시작
             _ => false,
         };
-        bool Start() { StartSet(null); return true; }
+        bool Start() { StartWatch(); return true; }
     }
 
     // ================= 테마 · 말투 =================

@@ -10,7 +10,8 @@ namespace KshMahjong.Views;
 // 답을 고른 뒤에는 패마다 아래에 값을 적음 (받는 패 수 / 쏘일 확률 / 평균 점수). 자리는 안 움직임
 public sealed class HandRow : StackPanel
 {
-    private const double TileWidth = 58, Lift = 12;
+    private const double TileWidth = 58, Lift = 16;         // 들어 올리는 높이 (원래 v3.10: 12)
+    public const double Below = 32;                         // 패 밑에 줄과 글자가 놓이는 높이 (원래 v3.10: 26)
 
     private sealed class Cell : Panel
     {
@@ -19,9 +20,13 @@ public sealed class HandRow : StackPanel
         public required TextBlock Note;
         public required Border Dot;
         public readonly TranslateTransform Up = new();
+        public double Rest;                         // 가만히 있을 때 높이 (추천한 패는 들려 있음)
     }
 
     private readonly List<Cell> _cells = new();
+    // 패 밑 숫자가 무엇인지 (v3.11). 원래: 숫자만 있어서 "3.8%" 가 화료인지 쏘임인지 알 수 없었음
+    //  첫 패 왼쪽에 걸쳐 놓음. 자리를 안 차지하므로 나타나도 패가 안 밀림
+    private readonly TextBlock _legend = Ui.Text("", Ui.Sub, "SecondaryBrush");
     private int _cursor = -1;
     private bool _open;
 
@@ -52,9 +57,10 @@ public sealed class HandRow : StackPanel
             int tile = hand[i];
             var view = new TileView(tile, TileWidth, v.DoraCount(tile) > 0) { VerticalAlignment = VerticalAlignment.Top };
             ToolTip.SetTip(view, null);
-            var note = new TextBlock { FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Opacity = 0 };
-            var dot = new Border { Height = 3, Width = 26, CornerRadius = new CornerRadius(1.5), VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 18), Opacity = 0 };
-            var cell = new Cell { Tile = tile, View = view, Note = note, Dot = dot, Width = TileWidth, Height = view.Height + Lift + 26, Background = Brushes.Transparent, Cursor = open || TileTapped != null ? KshUi.Hand : Cursor.Default };
+            // 원래(v3.10): 글자 11, 줄 26x3
+            var note = new TextBlock { FontSize = Ui.Sub, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Opacity = 0 };
+            var dot = new Border { Height = 5, Width = 44, CornerRadius = new CornerRadius(2.5), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, view.Height + Lift + 4, 0, 0), Opacity = 0 };
+            var cell = new Cell { Tile = tile, View = view, Note = note, Dot = dot, Width = TileWidth, Height = view.Height + Lift + Below, Background = Brushes.Transparent, Cursor = open || TileTapped != null ? KshUi.Hand : Cursor.Default };
             view.Margin = new Thickness(0, Lift, 0, 0);
             view.RenderTransform = cell.Up;
             cell.Children.Add(view);
@@ -75,6 +81,12 @@ public sealed class HandRow : StackPanel
             _cells.Add(cell);
             Children.Add(cell);
         }
+        _legend.Text = "";
+        if (_cells.Count == 0) return;
+        (_legend.Parent as Canvas)?.Children.Remove(_legend);
+        Canvas.SetRight(_legend, 12);
+        Canvas.SetBottom(_legend, 0);
+        _cells[0].Children.Add(new Canvas { Width = 0, Height = 0, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Children = { _legend } });
     }
 
     // 버릴 수 있는 패만 (쿠이카에, 리치 선언패 고르기). null = 전부
@@ -93,24 +105,32 @@ public sealed class HandRow : StackPanel
 
     private bool Can(int index) => _allowed == null || _allowed(_cells[index].Tile);
 
-    // 패 밑에 글자와 줄 (대국 훈수). 자리는 안 움직임
-    public void Note(Func<int, (string Text, string Brush, string? Line)> note)
+    // 패 밑에 글자와 줄 (대국 훈수). up = 들어 올릴 패 (추천한 패. v3.11: 줄 색만으로는 멀리서 안 보였음)
+    // same = 방금 전과 같은 표시를 새로 그린 손패에 다시 붙임 (움직임 없이)
+    public void Note(Func<int, (string Text, string Brush, string? Line, bool Up)> note, bool same = false)
     {
-        foreach (var c in _cells)
+        var marked = new HashSet<int>();                    // 같은 패가 두 장이면 하나만
+        foreach (var c in Enumerable.Reverse(_cells))       // 방금 뽑은 패부터 (그대로 버리는 게 자연스러움)
         {
-            var (text, brush, line) = note(c.Tile);
+            var (text, brush, line, up) = note(c.Tile);
+            if (line != null && !marked.Add(c.Tile)) (line, up) = (null, false);
             c.Note.Text = text;
             c.Note.Opacity = 1;
             c.Note.Res(TextBlock.ForegroundProperty, brush);
+            c.Note.FontWeight = line != null ? FontWeight.Bold : FontWeight.SemiBold;
             c.Dot.Opacity = line == null ? 0 : 1;
             if (line != null) c.Dot.Res(Border.BackgroundProperty, line);
+            c.Rest = up ? -Lift + 2 : 0;
+            if (same) c.Up.Y = c.Rest;
+            else Raise(c, c.Rest, 160);
         }
+        _legend.Text = _cells.Any(c => c.Note.Text is { Length: > 0 }) ? "쏘일 확률" : "";
     }
 
     private void Point(int index)
     {
         _cursor = index;
-        for (int i = 0; i < _cells.Count; i++) Raise(_cells[i], i == index ? -Lift + 2 : 0, 90);
+        for (int i = 0; i < _cells.Count; i++) Raise(_cells[i], i != index ? _cells[i].Rest : _cells[i].Rest < 0 ? -Lift : -Lift + 4, 90);
     }
 
     private void Raise(Cell c, double y, double ms)
@@ -158,14 +178,16 @@ public sealed class HandRow : StackPanel
             c.Cursor = Cursor.Default;
             c.Note.Text = Caption(p, o);
             c.Note.Opacity = 1;
-            string color = best || o.Grade == Grade.Good ? "DoneTextBrush" : mine ? "HoldTextBrush" : "MutedBrush";
+            string color = best || o.Grade == Grade.Good ? "DoneTextBrush" : mine ? "HoldTextBrush" : "SecondaryBrush";     // 원래: MutedBrush
             c.Note.Res(TextBlock.ForegroundProperty, color);
             c.Note.FontWeight = best || mine ? FontWeight.Bold : FontWeight.Normal;
             c.Dot.Opacity = best || mine ? 1 : 0;
             c.Dot.Res(Border.BackgroundProperty, best || o.Grade == Grade.Good ? "DoneBrush" : "HoldBrush");
-            Raise(c, best ? -Lift + 2 : 0, 160);
+            c.Rest = best ? -Lift + 2 : 0;
+            Raise(c, c.Rest, 160);
             c.View.Opacity = best || mine || chosen == null && best ? 1 : 0.62;
         }
+        _legend.Text = p.Mode switch { Mode.Attack => "받는 패", Mode.Defense => "쏘일 확률", _ => "평균 점수" };
     }
 
     // 패 밑에 적는 값
@@ -177,10 +199,12 @@ public sealed class HandRow : StackPanel
     };
 
     public static string Percent(double v) => v < 0.0005 ? "0%" : v < 0.0995 ? $"{v * 100:0.0}%" : $"{v * 100:0}%";
-    private static string Score(double v) => v <= -1e9 ? "" : (v > 0 ? "+" : "") + (Math.Round(v / 10) * 10).ToString("#,0");
+    private static string Score(double v) => v <= -1e9 ? "" : (v > 0 ? "+" : "") + (Math.Round(v / 10) * 10).ToString("#,0").Replace('-', '−');
 
     public int CellCount => _cells.Count;
     public int CellIndexForTest(int tile) => _cells.FindIndex(c => c.Tile == tile);
     public Control CellForTest(int tile) => _cells.First(c => c.Tile == tile);
+    public int RaisedForTest => _cells.Find(c => c.Rest < 0)?.Tile ?? -1;       // 들려 있는 패 (추천)
     public IEnumerable<string> NotesForTest => _cells.Select(c => c.Note.Text ?? "");
+    public string LegendForTest => _legend.Text ?? "";
 }

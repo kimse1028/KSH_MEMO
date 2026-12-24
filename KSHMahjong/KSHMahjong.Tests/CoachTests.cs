@@ -142,6 +142,96 @@ public class CoachTests
         Assert.Fail($"역을 이유로 댄 자리가 {named}번뿐");
     }
 
+    // 상대 차례에 보여 주는 "텐파이까지 n장 · 받는 패": 안 운 손은 모양 그대로 센 것과 같아야 함
+    // (3.10 까지는 돌아가는 길까지 섞여서 열 번에 한 번은 한 장 더 멀다고 나왔음)
+    [Fact]
+    public void StandingCountsTheHandAsItIs()
+    {
+        int closed = 0, called = 0, stuck = 0;
+        foreach (var (v, _) in Enumerable.Range(1, 200).SelectMany(s => Spots(s, (_, a) => !a.MyTurn)))
+        {
+            var (shanten, kinds, tiles) = CoachExplain.Standing(v);
+            var unseen = v.UnseenKinds();
+            Assert.Equal(kinds.Sum(k => unseen[k]), tiles);
+            Assert.All(kinds, k => Assert.True(unseen[k] > 0));
+            var counts = Tiles.Counts(v.Hand);
+            int melds = 4 - v.Melds[0].Count;
+            int At() => melds == 4 ? Shanten.Of(counts) : Shanten.Normal(counts, melds);
+            int shape = At();
+            if (!v.Closed)
+            {
+                called++;
+                if (shanten < 0) stuck++;
+                else Assert.True(shanten >= shape);         // 역까지 있어야 하니 모양보다 가까울 수는 없음
+                continue;
+            }
+            closed++;
+            Assert.Equal(shape, shanten);
+            for (int k = 0; k < Tiles.Kinds; k++)           // 받는 패를 하나씩 더해 봄: 가까워지는 것만 적혀 있어야 함
+            {
+                if (counts[k] == 4 || unseen[k] == 0) continue;
+                counts[k]++;
+                bool closer = At() < shape;
+                counts[k]--;
+                Assert.Equal(closer, kinds.Contains(k));
+            }
+        }
+        Assert.True(closed >= 300 && called >= 40, $"안 운 손 {closed}, 운 손 {called} (역 없음 {stuck})");
+    }
+
+    // "텐파이가 멀어짐": 어느 패를 버렸을 때인지 제목에 있고, 장수가 손 모양과 맞아야 함
+    [Fact]
+    public void SaysWhichDiscardMovesAwayFromTenpai()
+    {
+        int told = 0;
+        foreach (var (v, a) in Enumerable.Range(300, 40).SelectMany(s => Spots(s, (v, a) => a.MyTurn && v.Closed && v.Turn is >= 4 and <= 10)))
+        {
+            var coach = new Coach(v, a);
+            var advice = coach.Solve(stages: 1);
+            if (!advice.Best.Act.IsDiscard) continue;
+            int After(Act act)
+            {
+                var c = Tiles.Counts(v.Hand);
+                c[Tiles.Kind(act.Tile)]--;
+                return v.Melds[0].Count == 0 ? Shanten.Of(c) : Shanten.Normal(c, 4 - v.Melds[0].Count);
+            }
+            int near = After(advice.Best.Act);
+            foreach (var other in advice.Choices.Skip(1).Where(c => c.Act.IsDiscard))
+                foreach (var why in CoachExplain.For(coach, advice, other).Where(r => r.Title.Contains("텐파이가")))
+                {
+                    Assert.StartsWith(Explain.Drop(other.Act.Tile), why.Title);
+                    Assert.True(After(other.Act) > near);
+                    if (near == 0) Assert.EndsWith("풀림", why.Title);
+                    else Assert.Contains($"{near}장이면 되는데 {After(other.Act)}장", why.Detail);
+                    told++;
+                }
+            if (told >= 20) return;
+        }
+        Assert.Fail($"텐파이 이야기를 한 자리가 {told}번뿐");
+    }
+
+    // 판에 테두리로 짚어 주는 이유(OnTable)는 그 패가 정말 보이는 자리에 있어야 함
+    [Fact]
+    public void PointsOnlyAtTilesThatAreThere()
+    {
+        int pointed = 0;
+        foreach (var (v, a) in Enumerable.Range(1, 3000).SelectMany(s => Spots(s, (v, a) => a.MyTurn && v.Riichi.Skip(1).Any(r => r))))
+        {
+            var coach = new Coach(v, a);
+            var advice = coach.Solve(stages: 1);
+            var unseen = v.UnseenKinds();
+            foreach (var other in advice.Choices.Skip(1).Where(c => c.Act.IsDiscard))
+                foreach (var why in CoachExplain.For(coach, advice, other).Where(r => r.OnTable))
+                {
+                    Assert.NotEmpty(why.Tiles);
+                    Assert.All(why.Tiles, t => Assert.True(unseen[Tiles.Kind(t)] < 4, why.Title));
+                    pointed++;
+                }
+            if (pointed >= 30) return;
+        }
+        Assert.Fail($"판을 짚은 이유가 {pointed}번뿐");
+    }
+
     // 이유 글: 어떤 자리에서도 한 줄 이상, 세 줄 이하, 빈 자리({0} 같은 것)나 NaN 이 안 남음
     [Fact]
     public void ReasonsAreAlwaysReadable()

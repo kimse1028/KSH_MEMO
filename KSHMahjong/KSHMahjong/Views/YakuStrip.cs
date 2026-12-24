@@ -7,8 +7,9 @@ using Avalonia.Media;
 namespace KshMahjong.Views;
 
 // 노릴 역: 이대로 가면 어떤 역으로 나게 되는지 넷까지. 이름 · 났을 때 붙어 있을 확률 · 그만큼 찬 가는 줄
-//  - 오른쪽 맨 위 한자리에 계속 있음. 패가 바뀌면 숫자와 줄만 바뀌고, 자리는 뚜렷이 앞설 때만 바뀜
+//  - 추천 바로 밑 한자리에 계속 있음 (원래 v3.10: 맨 위). 패가 바뀌면 숫자와 줄만 바뀌고, 자리는 뚜렷이 앞설 때만 바뀜
 //  - 진한 것 = 지금 노릴 역 (Outlook.Aims)
+//  - 원래(v3.10): 이름 14.5, 확률 12.5, 줄 3
 public sealed class YakuStrip : Grid
 {
     public const int Slots = 4;
@@ -23,33 +24,32 @@ public sealed class YakuStrip : Grid
     }
 
     private readonly Slot[] _slots = new Slot[Slots];
-    private readonly TextBlock _none = Ui.Text("", 13.5, "SecondaryBrush");
+    private readonly TextBlock _none = Ui.Text("", Ui.Body, "SecondaryBrush");
     private List<string> _order = new();
 
     public Outlook Shown { get; private set; } = Outlook.None;
 
     public YakuStrip()
     {
-        ColumnDefinitions = new ColumnDefinitions("58,*,*,*,*");
+        ColumnDefinitions = new ColumnDefinitions("62,*,*,*,*");
         ColumnSpacing = 16;
-        Height = 30;
-        Margin = new Thickness(0, 0, 0, 20);
-        var title = Ui.Text("노릴 역", 13, "MutedBrush", FontWeight.SemiBold, new Thickness(0, 2, 0, 0));
+        Height = 40;
+        var title = Ui.Text("노릴 역", Ui.Sub, "SecondaryBrush", FontWeight.SemiBold, new Thickness(0, 3, 0, 0));
         title.HorizontalAlignment = HorizontalAlignment.Left;
         title.VerticalAlignment = VerticalAlignment.Top;
         ToolTip.SetTip(title, "이대로 가서 났을 때 그 역이 붙어 있을 확률. 여러 역이 같이 붙기도 함");
         Children.Add(title);
         for (int i = 0; i < Slots; i++)
         {
-            var name = Ui.Text("", 14.5);
+            var name = Ui.Text("", 18);
             name.HorizontalAlignment = HorizontalAlignment.Left;
             name.VerticalAlignment = VerticalAlignment.Top;
-            var rate = Ui.Text("", 12.5, "SecondaryBrush", margin: new Thickness(0, 2, 0, 0));
+            var rate = Ui.Text("", Ui.Sub, "SecondaryBrush", margin: new Thickness(0, 3, 0, 0));
             rate.HorizontalAlignment = HorizontalAlignment.Right;
             rate.VerticalAlignment = VerticalAlignment.Top;
-            var bar = new Border { Height = 3, CornerRadius = new CornerRadius(1.5), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+            var bar = new Border { Height = 5, CornerRadius = new CornerRadius(2.5), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
             bar.Transitions = new Transitions { new DoubleTransition { Property = WidthProperty, Duration = TimeSpan.FromMilliseconds(220) } };
-            var track = new Border { Height = 3, CornerRadius = new CornerRadius(1.5), VerticalAlignment = VerticalAlignment.Bottom, Child = bar };
+            var track = new Border { Height = 5, CornerRadius = new CornerRadius(2.5), VerticalAlignment = VerticalAlignment.Bottom, Child = bar };
             track.Res(Border.BackgroundProperty, "HoverBrush");
             var slot = new Slot { Name = name, Rate = rate, Track = track, Bar = bar, Panel = new Panel { Children = { name, rate, track }, IsVisible = false } };
             track.SizeChanged += (_, _) => bar.Width = slot.Value * track.Bounds.Width;
@@ -92,6 +92,7 @@ public sealed class YakuStrip : Grid
             s.Name.FontWeight = aim ? FontWeight.Bold : FontWeight.Normal;
             s.Rate.Text = now.Fixed.Contains(pick[i].Name) ? "확정" : $"{pick[i].Rate * 100:0}%";
             s.Rate.Res(TextBlock.ForegroundProperty, aim ? "TextBrush" : "SecondaryBrush");
+            s.Rate.FontWeight = aim ? FontWeight.SemiBold : FontWeight.Normal;
             s.Bar.Res(Border.BackgroundProperty, aim ? "AccentBrush" : "WaitingBrush");
         }
     }

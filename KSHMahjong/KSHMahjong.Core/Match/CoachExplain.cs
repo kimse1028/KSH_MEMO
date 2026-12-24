@@ -17,6 +17,24 @@ public static class CoachExplain
         _ => "깡",
     };
 
+    // 표에 적는 짧은 이름 (v3.11): 옆에 패 그림이 있고 다 같은 "버리기" 라서 그 말은 뺌. "7만", "7만 리치", "3·4만 치", "넘기기"
+    public static string Short(Act a) => a.Kind switch
+    {
+        ActKind.Discard => Explain.N(a.Tile),
+        ActKind.Riichi => Explain.N(a.Tile) + " 리치",
+        ActKind.Chi => Pair(a) + " 치",
+        ActKind.NineKinds => "구종구패",
+        _ => Name(a),
+    };
+
+    // 이미 고른 것 (v3.11): "7만 버림", "넘김". 나머지는 짧은 이름 그대로
+    public static string Did(Act a) => a.Kind switch
+    {
+        ActKind.Discard => Explain.N(a.Tile) + " 버림",
+        ActKind.Pass => "넘김",
+        _ => Short(a),
+    };
+
     // "3·4만" (적5 가 끼면 "4만·적5만")
     private static string Pair(Act a) => Tiles.IsRed(a.A) || Tiles.IsRed(a.B) ? $"{Explain.N(a.A)}·{Explain.N(a.B)}" : $"{Tiles.Number(a.A)}·{Explain.N(a.B)}";
 
@@ -80,8 +98,8 @@ public static class CoachExplain
         else if (other.Act.IsKan)
             list.Add(new("깡은 상대 도라도 늘림", $"깡하면 쏘일 확률 {Explain.Percent(other.DealInRate)}, {If(best.Act)} {Explain.Percent(best.DealInRate)}", Array.Empty<int>()));
         if (rank != null && !forRank && v.RoundIndex >= v.LastRound && list.Count < 3) list.Add(rank);
-        bool won = best.Act.Kind is ActKind.Tsumo or ActKind.Ron;
-        if (list.Count < (won ? 1 : 2) && Outcome(best, other) is var end && list.All(r => r.Title != end.Title)) list.Add(end);
+        // 원래(v3.10): 이유가 하나뿐이면 늘 "끝까지 두면 더 자주 남 · 화료 19%, 쏘임 14% ..." 를 덧붙였음 -> 바로 위 표의 숫자를 되풀이할 뿐이라 뺌
+        if (list.Count == 0) list.Add(Outcome(best, other));
         return list.Take(3).ToList();
     }
 
@@ -170,7 +188,7 @@ public static class CoachExplain
         if (so >= NoWay && sb < NoWay)
             list.Add(new($"{Explain.Drop(o)} 역이 없어짐", "한 번 울었으니 역이 있어야 나는데, 남은 패로 만들 수 있는 역이 없음", Array.Empty<int>()));
         else if (so > sb)
-            list.Add(new("텐파이에서 한 걸음 멀어짐", sb == 0 ? $"지금 텐파이인데 {Explain.Drop(o)} 풀림" : $"지금은 {sb}장만 더 맞으면 텐파이인데, {Explain.Drop(o)} {so}장이 필요해짐", Array.Empty<int>()));
+            list.Add(Explain.Back(b, sb, tb, o, so));
         else if (sb == so && tb - to >= 2)
         {
             var lost = Explain.Kinds(ab & ~ao).Where(k => unseen[k] > 0).ToArray();
@@ -191,7 +209,6 @@ public static class CoachExplain
             list.Add(new($"{Tiles.Particle(Explain.N(b), "은", "는")} 외톨이", Tiles.IsHonor(Tiles.Kind(b)) ? "자패는 옆 숫자가 없어서 같은 패가 와야만 쓸모가 생김" : "옆에 이어지는 패가 없어서 몸통이 되려면 두 장이 더 와야 함", Array.Empty<int>()));
         if (list.Count < 2 && other.FirstRisk - best.FirstRisk >= 0.02)
             list.Add(new($"{Tiles.Particle(Explain.N(o), "이", "가")} 바로 쏘일 확률 {Explain.Percent(other.FirstRisk)}", $"{Tiles.Particle(Explain.N(b), "은", "는")} {Explain.Percent(best.FirstRisk)}. 리치 안 한 사람도 텐파이일 수 있음", Array.Empty<int>()));
-        if (list.Count < 3 && best.WinRate - other.WinRate >= 0.02) list.Add(Outcome(best, other));
     }
 
     // 추천대로 두면 났을 때 뚜렷이 더 자주 붙는 역. 난 횟수가 적어서 생긴 차이(오차 세 배 안)는 뺌
@@ -220,15 +237,36 @@ public static class CoachExplain
 
     private const int NoWay = 9;            // 역이 남는 길이 없음 (Policy.Settle)
 
-    // 버린 뒤 샹텐과 받는 패 (울었으면 역이 남는 길로만 셈)
-    private static (int Shanten, ulong Accepts) Reach(GameView v, int discard)
+    // 버린 뒤 샹텐과 받는 패 (울었으면 역이 남는 길로만 셈). discard -1 = 버릴 것 없이 지금 손 13장 그대로
+    internal static (int Shanten, ulong Accepts) Reach(GameView v, int discard)
     {
+        // 안 운 손은 모양 그대로: 역은 리치로 됨
+        //  원래(v3.10): 두는 법(Settle)이 쓰는 값을 그대로 썼음 -> 혼일색처럼 돌아가는 길까지 섞여서, 열 번에 한 번은 텐파이까지 한 장 더 멀다고 나왔음
+        if (v.Closed)
+        {
+            var c = Tiles.Counts(v.Hand);
+            if (discard >= 0) c[Tiles.Kind(discard)]--;
+            ulong shape = Shanten.Accepts(c, out int sh, 4 - v.Melds[0].Count);
+            return (sh, shape);
+        }
         var seats = new Player[] { new(), new(), new(), new() };
         var board = new Board();
         Bot.Load(v, seats, board);
-        seats[0].Remove(discard);
+        if (discard >= 0) seats[0].Remove(discard);
         new Policy().Settle(seats[0], board);
         return (seats[0].Shanten, seats[0].Accepts);
+    }
+
+    // 상대 차례에 보여 줄 내 손 13장 (v3.11): 텐파이까지 몇 장, 어떤 패가 오면 한 걸음 가까워지는지(텐파이면 대기), 그 패가 안 보이는 곳에 몇 장 남았는지
+    //  Shanten -1 = 남은 패로 만들 수 있는 역이 없음
+    public static (int Shanten, IReadOnlyList<int> Kinds, int Tiles) Standing(GameView v)
+    {
+        if (v.Hand.Count % 3 != 1) throw new ArgumentException("내 차례의 손");
+        var (sh, accepts) = Reach(v, -1);
+        if (sh >= NoWay) return (-1, Array.Empty<int>(), 0);
+        var unseen = v.UnseenKinds();
+        var kinds = Explain.Kinds(accepts).Where(k => unseen[k] > 0).ToArray();
+        return (sh, kinds, kinds.Sum(k => unseen[k]));
     }
 
     // ================= 울기 =================

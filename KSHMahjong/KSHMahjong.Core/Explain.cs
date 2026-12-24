@@ -3,7 +3,9 @@ using System.Globalization;
 namespace KshMahjong.Core;
 
 // 이유 한 줄: 굵은 제목 + 풀이 + (있으면) 같이 보여 줄 패
-public sealed record Reason(string Title, string Detail, IReadOnlyList<int> Tiles);
+//  OnTable: 그 패들이 판에 놓여 있는 게 이유임 (현물, 스지, 벽) -> 판에서도 테두리로 짚어 줌
+//   원래(v3.10): 받는 패처럼 아직 안 나온 패도 똑같이 짚어서, 방금 버린 패에 두르는 테두리와 헷갈렸음
+public sealed record Reason(string Title, string Detail, IReadOnlyList<int> Tiles, bool OnTable = false);
 
 // 정답과 비교할 값 하나 (막대로 그림). Best/Other 는 0~1 로 맞춘 길이
 public sealed record CompareRow(string Label, string BestText, string OtherText, double Best, double Other, bool BestWins);
@@ -75,8 +77,7 @@ public static class Explain
         bool back = o.Shanten > b.Shanten;
 
         if (back)
-            reasons.Add(new("텐파이에서 한 걸음 멀어짐",
-                $"지금은 {b.Shanten}장만 더 맞으면 텐파이인데, {Drop(other.Tile)} {o.Shanten}장이 필요해짐", Array.Empty<int>()));
+            reasons.Add(Back(best.Tile, b.Shanten, b.AcceptTiles, other.Tile, o.Shanten));
 
         // 받는 패
         ulong lost = b.Accepts & ~o.Accepts;
@@ -142,6 +143,12 @@ public static class Explain
         return (reasons, rows);
     }
 
+    // 다른 패를 버리면 텐파이가 더 멀어짐. shanten, tiles: 추천대로 버렸을 때 텐파이까지 몇 장과 받는 패(텐파이면 대기) 장수
+    //  원래(v3.10): "텐파이에서 한 걸음 멀어짐 · 지금은 2장만 더 맞으면 텐파이인데 ..." -> 어느 쪽이 멀어지는지 제목만 보고는 몰랐음
+    internal static Reason Back(int best, int shanten, int tiles, int other, int otherShanten) => shanten == 0
+        ? new($"{Drop(other)} 텐파이가 풀림", $"{Drop(best)} 바로 텐파이, {tiles}장 대기", Array.Empty<int>())
+        : new($"{Drop(other)} 텐파이가 멀어짐", $"텐파이까지 {shanten}장이면 되는데 {otherShanten}장이 필요해짐", Array.Empty<int>());
+
     // 두 선택에서 붙는 비율 차이가 제일 큰 역 (판수까지 곱해서). 뚜렷하지 않으면 null
     private static (string Name, double Best, double Other)? MainYaku(Problem p, int best, int other)
     {
@@ -201,7 +208,7 @@ public static class Explain
             bool own = view.Rivers[seat].Any(t => Tiles.Kind(t.Tile) == k);
             return new($"{Tiles.Particle(name, "은", "는")} {to}현물", own
                 ? $"{Tiles.Particle(SeatNames[seat], "이", "가")} 직접 버린 패라 이걸로는 론을 못 함 (후리텐)"
-                : whose ? "리치 뒤에 지나간 패라 론을 못 함" : "리치 뒤에 다른 사람이 버려서 그냥 지나간 패. 이걸로는 론을 못 함", new[] { k });
+                : whose ? "리치 뒤에 지나간 패라 론을 못 함" : "리치 뒤에 다른 사람이 버려서 그냥 지나간 패. 이걸로는 론을 못 함", new[] { k }, OnTable: true);
         }
         if (Tiles.IsHonor(k))
         {
@@ -213,21 +220,21 @@ public static class Explain
                     1 => "남은 한 장으로 단기 대기일 때만 걸림. 거의 안전함",
                     2 => "샤보나 단기일 때만 걸림. 자패는 양면·간짱이 없음",
                     _ => "많이 안 보였지만 자패라 양면·간짱에는 안 걸림",
-                }, new[] { k });
+                }, new[] { k }, OnTable: true);
         }
         int number = k % 9;
         if (map.SujiOf(k) == DangerMap.Suji.Full)
         {
             var passed = new[] { -3, 3 }.Where(d => number + d is >= 0 and <= 8 && map.IsSafe(k + d)).Select(d => k + d).ToArray();
             string who = string.Join("·", passed.Select(N));
-            return new($"{Tiles.Particle(name, "은", "는")} {to}스지", $"{Tiles.Particle(who, "이", "가")} 이미 지나가서, 같은 줄인 {N(k)} 양면 대기는 없음 (후리텐)", passed);
+            return new($"{Tiles.Particle(name, "은", "는")} {to}스지", $"{Tiles.Particle(who, "이", "가")} 이미 지나가서, 같은 줄인 {N(k)} 양면 대기는 없음 (후리텐)", passed, OnTable: true);
         }
         if (WallTiles(map, k) is { Length: > 0 } wall && map.RateOf(k, DangerMap.Shape.Ryanmen) == 0)
-            return new($"{Tiles.Particle(string.Join("·", wall.Select(N)), "이", "가")} 벽", $"네 장이 다 보여서 {N(k)}에 걸리는 양면을 만들 수 없음", wall);
+            return new($"{Tiles.Particle(string.Join("·", wall.Select(N)), "이", "가")} 벽", $"네 장이 다 보여서 {N(k)}에 걸리는 양면을 만들 수 없음", wall, OnTable: true);
         if (map.SujiOf(k) == DangerMap.Suji.Half)
         {
             int side = number >= 3 && map.IsSafe(k - 3) ? k - 3 : k + 3;
-            return new($"{to}한쪽 줄은 막힘", $"{Tiles.Particle(N(side), "이", "가")} 지나가서 양면 두 줄 중 한 줄에만 걸림", new[] { side });
+            return new($"{to}한쪽 줄은 막힘", $"{Tiles.Particle(N(side), "이", "가")} 지나가서 양면 두 줄 중 한 줄에만 걸림", new[] { side }, OnTable: true);
         }
         if (Tiles.IsTerminal(k))
             return new($"{Tiles.Particle(name, "은", "는")} 끝패", "걸리는 양면이 한 줄뿐이라 가운데 패보다 훨씬 덜 걸림", new[] { k });
@@ -249,7 +256,7 @@ public static class Explain
     {
         int k = Tiles.Kind(id);
         string name = N(id);
-        if (map.IsSafe(k)) return new($"{Tiles.Particle(name, "도", "도")} 현물", "이것도 안 쏘임. 다만 도라·필요한 패는 나중에 버리는 게 나음", new[] { k });
+        if (map.IsSafe(k)) return new($"{Tiles.Particle(name, "도", "도")} 현물", "이것도 안 쏘임. 다만 도라·필요한 패는 나중에 버리는 게 나음", new[] { k }, OnTable: true);
         var threats = map.Threats(k).OrderByDescending(t => t.Weight).ToArray();
         var ryanmen = threats.Where(t => t.Shape == DangerMap.Shape.Ryanmen).ToArray();
         string title = $"{Tiles.Particle(name, "이", "가")} {(seat > 0 ? SeatNames[seat] + "에게 " : "")}쏘일 확률 {Percent(map.Rate(k))}";

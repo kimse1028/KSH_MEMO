@@ -1,7 +1,9 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using KshMahjong.Core.Screen;
 using KshMahjong.Services;
@@ -22,6 +24,7 @@ public static class Snapshot
             File.WriteAllText(Path.Combine(Dir, "version.txt"), AppInfo.OneLine);
             CheckIconFont();
             CheckThemes();
+            CheckTitleBar(w);
             Session.Factory.Seed = mode => Next[mode]++;
             Aims.Runs = 200;
             Settings.Current.Seconds = 10;
@@ -205,7 +208,7 @@ public static class Snapshot
                 // 국 끝
                 rounds++;
                 await Settle();
-                Check(!view.StripForTest.IsVisible, "국이 끝났는데 노릴 역이 남아 있음");
+                Check(!view.SideForTest.Strip.IsVisible, "국이 끝났는데 노릴 역이 남아 있음");
                 var result = view.Game!.Round.Result!;
                 Save(w, $"3{Math.Min(rounds, 9)}-match-round-{rounds}-{result.Kind.ToString().ToLowerInvariant()}.png");
                 Check(view.ButtonForTest("다음") != null, "국이 끝났는데 다음 단추가 없음");
@@ -226,7 +229,7 @@ public static class Snapshot
                 if (rounds == 2)
                 {
                     // 원래: Settings.Current.CoachAfter = true. 진짜 단추를 눌러야 지금 자리의 훈수와 노릴 역도 숨음
-                    Click(w, Button(view, "고른 뒤 보기"));
+                    Click(w, Button(w, "고른 뒤 보기"));      // 창 제목 줄에 있음 (v3.11)
                     Check(Settings.Current.CoachAfter, "고른 뒤 보기로 안 바뀜");
                 }
                 w.MatchForTest.Render();
@@ -252,9 +255,13 @@ public static class Snapshot
                 }
                 await Advised();
                 await Settle();
-                var strip = view.StripForTest;
+                var strip = view.SideForTest.Strip;
                 Check(strip is { IsVisible: true, Opacity: 1 } && strip.Shown == m.Advice!.Best.Outlook, "노릴 역이 훈수와 다름");
+                CheckAdvised(view.SideForTest, view.HandForTest, m);
+                bool risks = m.Ask.MyTurn && Enumerable.Range(1, 3).Any(q => v.Riichi[q]);
+                Check(view.HandForTest.LegendForTest == (risks ? "쏘일 확률" : ""), "손패 밑 숫자가 무엇인지 안 적힘: " + view.HandForTest.LegendForTest);
                 Save(w, $"30-match-{shot}.png");
+                if (shot == "threat") await CheckCompare(w, view.SideForTest);
                 if (shot == "turn")
                 {
                     // 진짜 마우스로 버리기
@@ -281,7 +288,7 @@ public static class Snapshot
             {
                 // 고른 뒤 보기: 일부러 제일 나쁜 걸 골라서 멈추는지
                 await Settle();
-                Check(view.StripForTest.Opacity == 0, "혼자 고르는 중인데 노릴 역이 보임");
+                Check(view.SideForTest.Strip.Opacity == 0 && view.SideForTest.PanelForTest == null && view.HandForTest.RaisedForTest < 0, "혼자 고르는 중인데 답이나 노릴 역이 보임");
                 Save(w, "41-match-after-ask.png");
                 await Advised();
                 var worst = m.Advice!.Choices.MaxBy(c => c.Behind)!;
@@ -290,7 +297,7 @@ public static class Snapshot
                 {
                     view.PickForTest(worst.Act);
                     await Settle();
-                    Check(view.StripForTest is { IsVisible: true, Opacity: 1, Shown.Clear: true }, "고른 뒤에 노릴 역이 안 보임");
+                    Check(view.SideForTest.Strip is { IsVisible: true, Opacity: 1, Shown.Clear: true }, "고른 뒤에 노릴 역이 안 보임");
                     Save(w, "42-match-after-miss.png");
                     w.SetTheme(ThemeManager.Current.Key, true);
                     await Settle();
@@ -377,7 +384,9 @@ public static class Snapshot
         Watch.Pace = 30;
         Settings.Current.South = false;
         var view = w.WatchForTest;
-        w.StartWatch();
+        w.ShowHome();
+        await Settle(3);
+        Press(w, Key.Enter, true);                      // 첫 화면의 큰 단추 (v3.11). 원래: w.StartWatch()
         Check(w.Showing == MainWindow.Screen.Watch, "작혼 같이 보기가 안 열림");
         await Settle();
         Check(view.WaitingForTest == "seek", "처음 안내가 아님: " + view.WaitingForTest);
@@ -450,19 +459,22 @@ public static class Snapshot
             if (shot != null)
             {
                 await Settle();
-                Check(view.StripForTest.IsVisible && view.StripForTest.Shown.Yaku.Count > 0, "노릴 역이 안 보임");
+                Check(view.SideForTest.Strip.IsVisible && view.SideForTest.Strip.Shown.Yaku.Count > 0, "노릴 역이 안 보임");
+                CheckAdvised(view.SideForTest, view.HandForTest, m);
                 Save(w, $"54-watch-{shot}.png");
             }
             if (shot == "turn")
             {
+                await CheckCompare(w, view.SideForTest);
                 // 판을 읽던 중에 다른 창이 다 가림: 판과 훈수는 그대로, 위에 한 줄
                 phone.Over = "KSH_MEMO - Microsoft Visual Studio";
-                await Until(() => Texts(view).Any(t => t.Contains("화면이 멈춤")), "판을 읽던 중에 가려졌을 때 안내가 안 나옴");
+                await Until(() => view.StatusForTest.Contains("화면이 멈춤"), "판을 읽던 중에 가려졌을 때 안내가 안 나옴");
                 await Settle();
                 Check(view.NowForTest == m && view.WaitingForTest == "", "가려졌다고 판이 사라짐");
                 Save(w, "63-watch-stuck.png");
-                Click(w, Button(view, "꺼내기"));
-                await Until(() => phone.Brought == 4 && !Texts(view).Any(t => t.Contains("화면이 멈춤")), "꺼낸 뒤에도 멈췄다고 나옴");
+                await CheckNarrow(w, "67-watch-narrow.png");
+                Click(w, Button(w, "꺼내기"));                // 창 제목 줄에 있음 (v3.11)
+                await Until(() => phone.Brought == 4 && !view.StatusForTest.Contains("화면이 멈춤"), "꺼낸 뒤에도 멈췄다고 나옴");
             }
             if (ask.MyTurn && asks >= 2 && want.Remove("fix"))
             {
@@ -474,7 +486,7 @@ public static class Snapshot
                     await Settle();
                     Check(view.FixingForTest, "패를 눌러도 고치기가 안 열림");
                     if (to == other) Save(w, "55-watch-fix.png");
-                    Click(w, ((Views.TilePicker)view.ContentForTest.Children[0]).CellForTest(to));
+                    Click(w, ((Views.TilePicker)view.SideForTest.CoverForTest.Children[0]).CellForTest(to));
                     await Until(() => !view.FixingForTest && view.ReadyForTest && view.NowForTest!.View.Hand.Contains(to) && !view.NowForTest.View.Hand.Contains(from), "알려 준 패로 안 읽힘");
                 }
                 Check(Watch.Remembered() == 1, "고쳐 준 패가 하나로 안 남음: " + Watch.Remembered());
@@ -490,16 +502,18 @@ public static class Snapshot
             // 내가 버린 바로 뒤의 화면을 한 번 보여 줌 (폰에서 고른 것을 알아채는지)
             if (ask.MyTurn && act.IsDiscard && steps.MoveNext())
             {
-                var aims = view.StripForTest.Shown;
+                var aims = view.SideForTest.Strip.Shown;
                 phone.Show(match.Current);
                 await Until(() => view.TotalForTest == before + 1, "고른 것을 못 알아챔");
                 judged++;
                 // 상대 차례: 남은 13장으로 노릴 역을 새로 셈
-                await Until(() => view.StripForTest.Shown != aims, "상대 차례에 노릴 역을 새로 안 셈");
+                await Until(() => view.SideForTest.Strip.Shown != aims, "상대 차례에 노릴 역을 새로 안 셈");
+                // 큰 패 그림은 내가 할 일이 있을 때만 (v3.11). 지난 추천이 남아 있으면 지금 버리라는 말로 보임
+                Check(!view.SideForTest.Head.ActsForTest && view.HandForTest.RaisedForTest < 0, "상대 차례인데 지난 추천이 남아 있음");
                 if (!wrong && want.Add("theirShot"))
                 {
                     await Settle();
-                    Check(view.StripForTest.IsVisible, "상대 차례에 노릴 역이 안 보임");
+                    Check(view.SideForTest.Strip.IsVisible, "상대 차례에 노릴 역이 안 보임");
                     Save(w, "66-watch-their-turn.png");
                 }
                 if (wrong && !want.Contains("missShot"))
@@ -507,7 +521,7 @@ public static class Snapshot
                     want.Add("missShot");
                     await Settle();
                     Save(w, "56-watch-miss.png");
-                    Click(w, view.FootForTest.Children[0]);
+                    Click(w, view.SideForTest.PanelForTest!.TitleForTest);
                     await Settle();
                     Check(Texts(view).Contains("지금 판으로"), "지난 자리로 안 돌아감");
                     Save(w, "57-watch-look-back.png");
@@ -520,7 +534,7 @@ public static class Snapshot
         phone.Show(match.Current, covered: true);
         await Until(() => Texts(view).Any(t => t.Contains("추천대로") && t.Contains($"{view.TotalForTest}번 중")) && view.AtEndForTest, "국이 끝난 뒤 정리가 안 나옴");
         await Settle();
-        Check(!view.StripForTest.IsVisible, "국이 끝났는데 노릴 역이 남아 있음");
+        Check(!view.SideForTest.Strip.IsVisible, "국이 끝났는데 노릴 역이 남아 있음");
         Save(w, "58-watch-round-end.png");
         Note("watch", $"고른 자리 {asks}, 알아챈 것 {judged}, 추천대로 {view.GoodForTest}/{view.TotalForTest}, 남은 캡처 {string.Join(",", want.Where(x => !x.EndsWith("Shot")))}");
 
@@ -537,9 +551,9 @@ public static class Snapshot
         phone.Show(match.Current);
         await Until(() => view.ReadyForTest && !view.AtEndForTest && !view.TellForTest.IsVisible, "가렸던 것이 치워져도 안 이어짐: " + view.StatusForTest);
         await Settle();
-        Check(Texts(view.FootForTest).Any(t => t.Contains($"{past}번 중")), "앞 국 정리가 아래에 안 남음");
+        Check(Texts(view.SideForTest.FootForTest).Any(t => t.Contains($"{past}번 중")), "앞 국 정리가 아래에 안 남음");
         Save(w, "65-watch-past.png");
-        Click(w, view.FootForTest.Children[0]);
+        Click(w, view.SideForTest.FootForTest.Children[0]);
         await Settle();
         Check(view.AtEndForTest && Texts(view).Contains("내 차례가 옴 · 지금 판으로"), "앞 국 정리가 안 펼쳐짐");
         Press(w, Key.Space, true);
@@ -566,6 +580,64 @@ public static class Snapshot
         Views.WatchView.TellAfter = TimeSpan.FromSeconds(8);
     }
 
+    // 내 차례 화면: 추천이 큰 그림으로 있고, 손패에서도 그 패가 들려 있음 (v3.11)
+    private static void CheckAdvised(Views.CoachSide side, Views.HandRow hand, Game.Moment m)
+    {
+        var best = m.Advice!.Best.Act;
+        Check(side.Head.ActsForTest && Texts(side.Head).Any(t => t.EndsWith(CoachExplain.Name(best))), "추천이 맨 위에 없음: " + CoachExplain.Name(best));
+        Check(!m.Ask.MyTurn || hand.RaisedForTest == (best.IsDiscard ? best.Tile : -1), "손패에서 추천한 패가 안 들려 있음");
+    }
+
+    // 비교 줄을 누르면 이유가 그 선택과 견준 것으로 바뀜
+    private static async Task CheckCompare(MainWindow w, Views.CoachSide side)
+    {
+        var panel = side.PanelForTest!;
+        string was = panel.WhyForTest;
+        var rows = panel.RowsForTest.ToList();
+        if (rows.Count < 2) return;
+        foreach (var row in rows)
+        {
+            Click(w, row);
+            await Settle(3);
+            if (panel.WhyForTest != was) return;
+        }
+        Check(false, "비교 줄을 눌러도 이유가 안 바뀜: " + was);
+    }
+
+    // 제일 작은 창. 화면은 통째로 줄지만 제목 줄은 안 줄어서, 단추끼리 겹치거나 창 단추 자리를 덮지 않는지 봄
+    private static async Task CheckNarrow(MainWindow w, string name)
+    {
+        var (wide, high) = (w.Width, w.Height);
+        (w.Width, w.Height) = (w.MinWidth, w.MinHeight);
+        await Settle();
+        // SnapshotKit.Save 는 통째로 줄인 화면을 늘 "창 밖으로 나감" 으로 적어서 그림만 저장
+        using (var shot = new RenderTargetBitmap(new PixelSize((int)w.Width * 2, (int)w.Height * 2), new Vector(192, 192)))
+        {
+            shot.Render(w);
+            shot.Save(Path.Combine(Dir, name), PngBitmapEncoderOptions.Default);
+        }
+        var bar = w.FindControl<Grid>("TitleBar")!;
+        double last = 0;
+        foreach (var (b, at) in bar.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(b => (b, new Rect(b.TranslatePoint(default, bar)!.Value, b.Bounds.Size))).OrderBy(x => x.Item2.X))
+        {
+            Check(at.Left >= last - 0.5, "제목 줄 단추가 겹침: " + b.Content);
+            last = at.Right;
+        }
+        Check(last <= bar.Bounds.Width - 140, "제목 줄 단추가 창 단추 자리를 덮음");
+        (w.Width, w.Height) = (wide, high);
+        await Settle();
+    }
+
+    // 창 제목 줄에 있는 단추는 모두 "누르는 것" 으로 적혀 있어야 함. 빠뜨리면 Windows 에서는 눌러도 창만 끌림 (여기서는 눌러지므로 따로 봄)
+    private static void CheckTitleBar(MainWindow w)
+    {
+        var bar = w.FindControl<Grid>("TitleBar")!;
+        var buttons = bar.GetVisualDescendants().OfType<Button>().ToList();
+        Check(buttons.Count >= 10, "제목 줄 단추가 다 안 보임: " + buttons.Count);
+        foreach (var b in buttons)
+            Check(b.GetSelfAndVisualAncestors().TakeWhile(v => v != bar).OfType<Control>().Any(c => WindowDecorationProperties.GetElementRole(c) == WindowDecorationsElementRole.User), $"제목 줄에서 안 눌리는 단추: {b.Name} {b.Content}");
+    }
+
     private static string Name(this int tile) => Tiles.Name(tile);
 
     private static Answer? LastWrong(MainWindow w) => w.FinishedForTest?.Answers.FirstOrDefault(a => a.Chosen != null && !a.Right);
@@ -576,6 +648,7 @@ public static class Snapshot
         w.MouseMove(p);
         w.MouseDown(p, MouseButton.Left);
         w.MouseUp(p, MouseButton.Left);
+        w.MouseMove(new Point(4, 400));             // 캡처에 마우스 올린 모습이 안 남게
     }
 
     private static Button Button(Visual root, string text)
@@ -630,7 +703,8 @@ public static class Snapshot
         foreach (bool dark in new[] { false, true })
         {
             double C(string a, string b) => ThemePalette.Contrast(ThemePalette.ColorOf(theme, dark, a), ThemePalette.ColorOf(theme, dark, b));
-            Check(C("Text", "Bg") >= 7 && C("Text", "Surface") >= 7 && C("Secondary", "Bg") >= 4.5 && C("Muted", "Bg") >= 3 && C("Accent", "Bg") >= 3.5,
+            Check(C("Text", "Bg") >= 7 && C("Text", "Surface") >= 7 && C("Secondary", "Bg") >= 4.5 && C("Muted", "Bg") >= 3 && C("Accent", "Bg") >= 3.5
+                && C("Secondary", "Surface") >= 4.5 && C("DoneText", "Surface") >= 4.5 && C("HoldText", "Surface") >= 4.5,       // 고른 줄, 점수판 위 글자 (v3.11)
                 $"{theme.Key} 글자 대비가 모자람 (dark={dark})");
         }
     }

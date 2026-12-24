@@ -6,9 +6,10 @@ using Avalonia.Media;
 namespace KshMahjong.Views;
 
 // 잘못 읽은 패 고치기: 화면에서 잘라 온 그림 + 패 37장 중에서 고르기
+//  원래(v3.10): 패 38, 제목 24, 나머지 13 ~ 13.5
 public sealed class TilePicker : StackPanel
 {
-    private const double Tile = 38;
+    private const double Tile = 46;
     private static readonly int[][] Rows =
     {
         new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 34 }, new[] { 9, 10, 11, 12, 13, 14, 15, 16, 17, 35 },
@@ -22,10 +23,10 @@ public sealed class TilePicker : StackPanel
     // read: 지금 읽은 패 (-1 = 못 읽음)
     public TilePicker(IImage picture, int read)
     {
-        var shot = new Border { Width = 72, Height = 96, CornerRadius = new CornerRadius(9), ClipToBounds = true, Child = new Image { Source = picture, Stretch = Stretch.Fill } };
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(20, 0, 0, 0) };
-        text.Children.Add(Ui.Text("화면의 이 패는?", 24, "TextBrush", FontWeight.Bold));
-        text.Children.Add(Ui.Text(read >= 0 ? $"지금은 {Tiles.Name(read)}. 고르면 이 모양을 기억함" : "못 읽었음. 고르면 이 모양을 기억함", 13.5, "SecondaryBrush", margin: new Thickness(0, 5, 0, 0)));
+        var shot = new Border { Width = 87, Height = 116, CornerRadius = new CornerRadius(11), ClipToBounds = true, Child = new Image { Source = picture, Stretch = Stretch.Fill } };
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(22, 0, 0, 0) };
+        text.Children.Add(Ui.Text("화면의 이 패는?", Ui.Title, "TextBrush", FontWeight.Bold));
+        text.Children.Add(Ui.Text(read >= 0 ? $"지금은 {Tiles.Name(read)}. 고르면 이 모양을 기억함" : "못 읽었음. 고르면 이 모양을 기억함", Ui.Body, "SecondaryBrush", margin: new Thickness(0, 4, 0, 0)));
         Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { shot, text } });
 
         var grid = new StackPanel { Spacing = 6, Margin = new Thickness(-4, 24, 0, 0) };
@@ -44,12 +45,9 @@ public sealed class TilePicker : StackPanel
         }
         Children.Add(grid);
 
-        var none = new Button { Content = "패가 아님", FontSize = 13 }.Themed("TextButton");
-        none.Click += (_, _) => Picked?.Invoke(-1);
-        var keep = new Button { Content = "그대로 두기", FontSize = 13 }.Themed("TextButton");
-        keep.Click += (_, _) => Cancelled?.Invoke();
-        var foot = Ui.Row(6, keep, none);
-        foot.Margin = new Thickness(-8, 14, 0, 0);
+        // 그만두는 단추는 늘 같은 자리(맨 아래 왼쪽)의 보통 단추로. 원래: 글자만 있는 단추 둘
+        var foot = Ui.Row(10, Ui.Push("그대로 두기", () => Cancelled?.Invoke()), Ui.Push("패가 아님", () => Picked?.Invoke(-1)));
+        foot.Margin = new Thickness(0, 20, 0, 0);
         Children.Add(foot);
     }
 

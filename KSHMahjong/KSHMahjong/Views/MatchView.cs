@@ -11,6 +11,7 @@ namespace KshMahjong.Views;
 //  - 바로 보기: 내 차례마다 선택별 확률과 이유가 먼저 나옴
 //  - 고른 뒤 보기: 먼저 혼자 고르고, 뚜렷하게 아쉬운 선택일 때만 멈춰서 이유를 보여 줌 (다시 고를 수 있음)
 //  - 국이 끝나면 아까운 선택 셋까지 다시 볼 수 있음
+//  - 여기서는 판을 보고 직접 두니까 판이 왼쪽에 크게. 오른쪽 훈수는 작혼 같이 보기와 같은 것 (CoachSide, v3.11)
 public sealed class MatchView : Grid
 {
     // 컴퓨터가 두는 빠르기 (밀리초). 점검 모드에선 0
@@ -19,19 +20,20 @@ public sealed class MatchView : Grid
     private const int DiscardMs = 420, CallMs = 800, DrawMs = 380;
 
     private readonly MainWindow _window;
-    private readonly MatchTable _table = new();
+    private readonly MatchTable _table = new(MatchTable.Large);
     private readonly HandRow _hand = new();
-    private readonly StackPanel _melds = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(26, 0, 0, 26) };
-    private readonly Panel _side = new();
-    private readonly YakuStrip _strip = new();  // 노릴 역 (v3.10)
+    private readonly StackPanel _melds = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(26, 0, 0, HandRow.Below) };
+    private readonly CoachSide _side = new();   // 지금 할 일, 노릴 역, 비교와 이유 (v3.11)
     private readonly Aims _aims = new();
-    private readonly Panel _content = new();
-    private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
     private readonly Dictionary<bool, RadioButton> _modes = new();
     private readonly Button _quiet;
     private readonly Grid _board = new();
     private readonly StackPanel _bottom;
     private readonly Panel _end = new() { IsVisible = false };
+    private IReadOnlyList<int> _marks = Array.Empty<int>();     // 이유에 나온 패 (판에 테두리)
+
+    public Grid Bar { get; }                    // 창 제목 줄에 놓는 것 (MainWindow)
 
     private Game? _game;
     private CharacterTheme[] _faces = Array.Empty<CharacterTheme>();
@@ -41,62 +43,43 @@ public sealed class MatchView : Grid
     private int _turn;                          // 바뀌면 앞서 돌던 흐름은 그만
     private bool _picking;                      // 리치할 패를 고르는 중
     private bool _noCalls;                      // 이번 국은 치·퐁·깡을 안 물음
+    private bool _praised;                      // 고른 뒤 보기: 맞혔다는 말이 떠 있음 (다음 내 차례까지 둠)
     private bool _rendering;
     private Action? _space;                     // Space·Enter 로 누를 단추
 
     public MatchView(MainWindow window)
     {
         _window = window;
-        RowDefinitions = new RowDefinitions("44,*,Auto");
-        Margin = new Thickness(44, 0, 44, 18);
+        RowDefinitions = new RowDefinitions("*,Auto");
+        Margin = new Thickness(40, 0, 40, 12);
 
-        // ----- 위: 나가기 · 훈수 보는 때 -----
-        var top = new Grid();
-        var leave = new Button { Content = "\uE72B", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(-8, 0, 0, 0), FontSize = 14, Width = 32, Height = 32 }.Themed("IconButton");
-        ToolTip.SetTip(leave, "나가기 (Esc) · 두던 자리는 저장됨");
-        leave.Click += (_, _) => _window.LeaveMatch();
-        var modes = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (bool after in new[] { false, true })
-        {
-            var radio = new RadioButton { Content = after ? "고른 뒤 보기" : "바로 보기", GroupName = "coach" }.Themed("Segment");
-            ToolTip.SetTip(radio, after ? "먼저 고르고, 뚜렷하게 아쉬운 선택일 때만 멈춰서 알려줌" : "내 차례마다 확률과 이유를 먼저 보여줌");
-            radio.IsCheckedChanged += (_, _) =>
+        // ----- 제목 줄: 나가기 · 이름 | 울기 안 묻기 · 훈수 보는 때 -----
+        // 원래(v3.10): "이번 국은 묻지 않기" 가 치·퐁 단추 옆에 있어서 넘기기와 헷갈렸고, 켜면 위에 다른 단추가 생겼음 -> 늘 같은 자리에 하나
+        _quiet = new Button { FontSize = Ui.Sub, Padding = new Thickness(8, 4) }.Themed("TextButton");
+        ToolTip.SetTip(_quiet, "치·퐁·깡을 이 국이 끝날 때까지 안 물음. 론은 물음");
+        _quiet.Click += (_, _) => Quiet(!_noCalls);
+        Bar = Ui.Bar("나가기 (Esc) · 두던 자리는 저장됨", _window.LeaveMatch, Ui.Text("컴퓨터와 대국", Ui.Sub, "TextBrush", FontWeight.SemiBold), _quiet,
+            Ui.Segments("coach", _modes, new[] { (false, "바로 보기", (string?)"내 차례마다 확률과 이유를 먼저 보여줌"), (true, "고른 뒤 보기", "먼저 고르고, 뚜렷하게 아쉬운 선택일 때만 멈춰서 알려줌") }, after =>
             {
-                if (_rendering || radio.IsChecked != true) return;
+                if (_rendering) return;
                 Settings.Current.CoachAfter = after;
                 Settings.Save();
                 if (_now != null) ShowCoach();
-            };
-            _modes[after] = radio;
-            modes.Children.Add(radio);
-        }
-        var box = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(2), Child = modes, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        box.Res(Border.BackgroundProperty, "HoverBrush");
-        _quiet = new Button { Content = "이번 국은 울기 안 묻는 중", FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 214, 0), IsVisible = false }.Themed("TextButton");
-        ToolTip.SetTip(_quiet, "누르면 다시 물음");
-        _quiet.Click += (_, _) => Quiet(false);
-        top.Children.Add(leave);
-        top.Children.Add(_quiet);
-        top.Children.Add(box);
-        Children.Add(top.At(0));
+            }));
 
         // ----- 가운데 -----
         _board.ColumnDefinitions = new ColumnDefinitions("Auto,*");
         _table.VerticalAlignment = VerticalAlignment.Center;
         _board.Children.Add(_table);
-        _side.Margin = new Thickness(46, 8, 0, 4);
-        var side = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
-        side.Children.Add(_strip);
-        side.Children.Add(_content.At(1));
-        _side.Children.Add(side);
-        _side.Children.Add(_actions);
-        _aims.Changed += () => _strip.Show(_aims.Now);
+        _side.Margin = new Thickness(42, 12, 0, 8);
+        _side.Marked += kinds => _table.Mark(_marks = kinds);
+        _aims.Changed += () => _side.Strip.Show(_aims.Now);
         _board.Children.Add(_side.At(0, 1));
-        Children.Add(_board.At(1));
+        Children.Add(_board);
         _bottom = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { _hand, _melds } };
-        Children.Add(_bottom.At(2));
+        Children.Add(_bottom.At(1));
         SetRowSpan(_end, 2);
-        Children.Add(_end.At(1));
+        Children.Add(_end);
 
         _hand.Discarded += tile => Pick(new Act(_picking ? ActKind.Riichi : ActKind.Discard, tile));
     }
@@ -110,11 +93,8 @@ public sealed class MatchView : Grid
         _game = game;
         _stop = new CancellationTokenSource();
         _end.IsVisible = false;
-        _board.IsVisible = _bottom.IsVisible = true;
-        _content.Children.Clear();
-        _strip.IsVisible = true;
-        _strip.Opacity = 1;
-        Quiet(false);
+        _board.IsVisible = _bottom.IsVisible = _quiet.IsVisible = true;
+        NewRound();
         Render();
         Paint();
         _ = RunAsync();
@@ -129,8 +109,18 @@ public sealed class MatchView : Grid
         _space = null;
         _actions.Children.Clear();
         _aims.Clear();
-        _strip.Clear();
+        _side.Clear();
         _game = null;
+    }
+
+    private void NewRound()
+    {
+        _aims.Clear();
+        _side.Clear();
+        _side.Strip.Opacity = 1;
+        _marks = Array.Empty<int>();
+        _praised = false;
+        Quiet(false);
     }
 
     // 테마·설정이 바뀌었을 때
@@ -147,7 +137,9 @@ public sealed class MatchView : Grid
     private void Quiet(bool on)
     {
         _noCalls = on;
-        _quiet.IsVisible = on;
+        _quiet.Content = on ? "울기 안 묻는 중" : "울기 안 묻기";
+        _quiet.Res(Button.ForegroundProperty, on ? "AccentBrush" : "SecondaryBrush");
+        if (on && _now is { Ask: { MyTurn: false } ask } && !ask.Can(ActKind.Ron)) Pick(new Act(ActKind.Pass));     // 지금 묻고 있던 것도 넘김
     }
 
     // ================= 흐름 =================
@@ -211,7 +203,11 @@ public sealed class MatchView : Grid
         _melds.Children.Clear();
         foreach (var m in v.Melds[0].Reverse()) _melds.Children.Add(new MeldView(m, 42, id => v.DoraCount(id) > 0) { VerticalAlignment = VerticalAlignment.Bottom });
         _melds.IsVisible = _melds.Children.Count > 0;
-        if (view == null && game.Round.Result == null) _aims.See(v);        // 상대 차례: 패가 놓일 때마다 노릴 역을 새로
+        _table.Mark(_marks);
+        if (view != null || game.Round.Result != null) return;
+        // 상대 차례: 패가 놓일 때마다 노릴 역과 내 손이 어디까지 왔는지를 새로
+        _aims.See(v);
+        if (!_praised) _side.Head.Rest(v);
     }
 
     // ================= 내 차례 =================
@@ -221,7 +217,7 @@ public sealed class MatchView : Grid
         var view = game.Round.View(0);
         var moment = new Game.Moment { View = view, Ask = ask, Coach = new Coach(view, ask, game.Match.Seed + game.Total * 31), Round = game.RoundName };
         _now = moment;
-        _picking = false;
+        _picking = _praised = false;
         Paint(ask.From, view, open: ask.MyTurn);
         if (ask.MyTurn) _hand.Allow(t => ask.Acts.Contains(new Act(ActKind.Discard, t)));
         _aims.Pause();
@@ -253,39 +249,31 @@ public sealed class MatchView : Grid
     private void ShowCoach()
     {
         if (_now is not { } m) return;
-        _content.Children.Clear();
         bool after = Settings.Current.CoachAfter, ready = m.Advice != null;
-        _strip.Opacity = after ? 0 : 1;                     // 혼자 고르는 동안엔 노릴 역도 안 보여 줌
-        var stack = new StackPanel();
+        _side.Strip.Opacity = after ? 0 : 1;                // 혼자 고르는 동안엔 노릴 역도 안 보여 줌
         if (after || !ready)
         {
-            stack.Children.Add(Ui.Text(Where(m), 13, "AccentBrush", FontWeight.SemiBold));
-            stack.Children.Add(Ui.Text(Question(m.Ask), 30, "TextBrush", FontWeight.Bold, new Thickness(-1, 6, 0, 0)));
-            stack.Children.Add(Ui.Text(after ? "먼저 골라 보기. 뚜렷하게 아쉬우면 멈춰서 알려줌" : "끝까지 여러 번 둬 보는 중", 14, "SecondaryBrush", margin: new Thickness(0, 6, 0, 0)));
-            _table.Mark(Array.Empty<int>());
+            _side.Head.Question(Where(m), Question(m.Ask), after ? "먼저 골라 보기. 아쉬운 선택이면 멈춰서 알려줌" : "끝까지 둬 보는 중");
+            if (after)
+            {
+                _side.Show(null);                           // 앞 선택의 비교 표도 답을 알려 주는 셈이라 치움
+                _table.Mark(_marks = Array.Empty<int>());
+            }
         }
-        else stack.Children.Add(Panel(m, null, Where(m)));      // 원래(v3.9.2): "내 차례 3순" 이 표 머리글보다 한 줄 위에 따로 있었음
-        _content.Children.Add(stack);
+        else
+        {
+            _side.Head.Advise(m, Where(m));
+            _side.Compare(m, picked: false);
+        }
         Notes(m, show: !after && ready);
         Buttons(m);
     }
-
-    private CoachPanel Panel(Game.Moment m, Act? mine, string? title = null)
-    {
-        var panel = new CoachPanel(m, mine, title, LinesFor(_board.Bounds.Height)) { Margin = new Thickness(0, title == null ? 8 : 0, 0, 0) };
-        panel.Marked += kinds => _table.Mark(kinds);
-        return panel.Ready();
-    }
-
-    // 선택을 몇 줄까지 보여 줄지: 창을 키우면 다섯, 처음 크기면 넷 (노릴 역이 한 줄 생겨서). 원래(v3.9.2): 늘 다섯
-    internal static int LinesFor(double height) => height >= 580 ? 5 : 4;
 
     private string Where(Game.Moment m)
     {
         var v = m.View;
         if (m.Ask.MyTurn) return $"내 차례 · {v.Turn}순";
-        int from = m.Ask.From;
-        return $"{(from == 0 ? "나" : _faces[from].Name)}의 {Tiles.Name(m.Ask.Tile)}";
+        return $"{Tiles.Particle(_faces[m.Ask.From].Name, "이", "가")} 버린 {Tiles.Name(m.Ask.Tile)}";
     }
 
     internal static string Question(Ask ask)
@@ -295,35 +283,32 @@ public sealed class MatchView : Grid
         return "울까, 넘길까";
     }
 
-    // 손패 밑: 추천에 초록 줄. 누가 리치했으면 패마다 바로 쏘일 확률
+    // 손패: 추천한 패를 들어 올리고 초록 줄. 누가 리치했으면 패마다 바로 쏘일 확률
     private void Notes(Game.Moment m, bool show, Act? mine = null)
     {
         if (m.Ask.MyTurn) _hand.Note(NoteOf(m, show, mine));
     }
 
-    internal static Func<int, (string Text, string Brush, string? Line)> NoteOf(Game.Moment m, bool show, Act? mine)
+    internal static Func<int, (string Text, string Brush, string? Line, bool Up)> NoteOf(Game.Moment m, bool show, Act? mine)
     {
         var a = m.Advice;
         bool threat = Enumerable.Range(1, 3).Any(q => m.View.Riichi[q]);
         return tile =>
         {
-            if (!show || a == null) return ("", "MutedBrush", null);
+            if (!show || a == null) return ("", "SecondaryBrush", null, false);
             var best = a.Best.Act;
             bool good = best.IsDiscard && best.Tile == tile, bad = !good && mine is { IsDiscard: true } x && x.Tile == tile;
             double risk = a.Choices.Where(c => c.Act.IsDiscard && c.Act.Tile == tile).Select(c => c.FirstRisk).DefaultIfEmpty(-1).First();
             string text = threat && risk >= 0 ? HandRow.Percent(risk) : "";
-            return (text, risk >= 0.05 ? "HoldTextBrush" : risk < 0.005 ? "DoneTextBrush" : "MutedBrush", good ? "DoneBrush" : bad ? "HoldBrush" : null);
+            return (text, risk >= 0.05 ? "HoldTextBrush" : risk < 0.005 ? "DoneTextBrush" : "SecondaryBrush", good ? "DoneBrush" : bad ? "HoldBrush" : null, good);
         };
     }
 
     // ================= 단추 =================
     private Button Add(string text, Action click, bool primary = false, string? tip = null, Control? tiles = null)
     {
-        object content = text;
-        if (tiles != null) content = Ui.Row(8, new TextBlock { Text = text }, tiles);
-        var b = new Button { Content = content, Height = 42, MinWidth = 84, FontSize = 14.5, Padding = new Thickness(18, 0) }.Themed(primary ? "PrimaryButton" : "SecondaryButton");
-        if (tip != null) ToolTip.SetTip(b, tip);
-        b.Click += (_, _) => click();
+        var b = Ui.Push(text, click, primary, tip);
+        if (tiles != null) b.Content = Ui.Row(8, new TextBlock { Text = text }, tiles);
         _actions.Children.Add(b);
         return b;
     }
@@ -334,21 +319,14 @@ public sealed class MatchView : Grid
         _space = null;
         var ask = m.Ask;
         var best = !Settings.Current.CoachAfter ? m.Advice?.Best.Act : null;
-        if (!ask.MyTurn && !ask.Can(ActKind.Ron))
-        {
-            var never = new Button { Content = "이번 국은 묻지 않기", FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) }.Themed("TextButton");
-            ToolTip.SetTip(never, "치·퐁·깡을 이 국이 끝날 때까지 안 물음. 론은 물음");
-            never.Click += (_, _) => { Quiet(true); Pick(new Act(ActKind.Pass)); };
-            _actions.Children.Add(never);
-        }
         foreach (var act in ask.Acts.Where(a => a.Kind is not (ActKind.Discard or ActKind.Riichi or ActKind.Pass)))
         {
             string text = act.Kind switch { ActKind.Tsumo => "쯔모", ActKind.Ron => "론", ActKind.Chi => "치", ActKind.Pon => "퐁", ActKind.NineKinds => "구종구패", _ => "깡" };
             // 치·퐁 방법이 여럿이면 내놓는 두 장을, 내 차례 깡이면 그 패를 같이 보여 줌
             Control? tiles = null;
             if (act.Kind == ActKind.Chi || act.Kind == ActKind.Pon && ask.Acts.Count(a => a.Kind == ActKind.Pon) > 1)
-                tiles = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1, Children = { new TileView(act.A, 19), new TileView(act.B, 19) } };
-            else if (act.Kind is ActKind.ClosedKan or ActKind.AddedKan) tiles = new TileView(act.Tile, 19);
+                tiles = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 1, Children = { new TileView(act.A, 22), new TileView(act.B, 22) } };
+            else if (act.Kind is ActKind.ClosedKan or ActKind.AddedKan) tiles = new TileView(act.Tile, 22);
             Add(text, () => Pick(act), best == act, tiles: tiles);
         }
         if (ask.Can(ActKind.Riichi))
@@ -361,6 +339,17 @@ public sealed class MatchView : Grid
             Add("넘기기", () => Pick(new Act(ActKind.Pass)), best?.Kind == ActKind.Pass, "Space");
             _space = () => Pick(new Act(ActKind.Pass));
         }
+        ShowActions();
+    }
+
+    // 단추 줄을 훈수 자리 맨 아래에 (없으면 비움)
+    private void ShowActions() => _side.Below(_actions.Children.Count > 0 ? _actions : null);
+
+    private void ClearActions()
+    {
+        _actions.Children.Clear();
+        _space = null;
+        ShowActions();
     }
 
     // 리치: 텐파이가 되는 패만 누를 수 있게. 하나뿐이면 바로
@@ -380,14 +369,13 @@ public sealed class MatchView : Grid
         if (_now is not { } m || _game is not { } game || !m.Ask.Acts.Contains(act)) return;
         int turn = _turn;
         m.Act = act;
-        _actions.Children.Clear();
-        _space = null;
+        ClearActions();
         if (Settings.Current.CoachAfter)
         {
             // 답을 맞춰 보고 나서 둠 (계산이 덜 끝났으면 기다림)
             if (m.Advice == null)
             {
-                Say("맞춰 보는 중", "MutedBrush");
+                _side.Head.Question(Where(m), CoachExplain.Did(act), "맞춰 보는 중");
                 _now = null;
                 await Task.WhenAll(_thinking);
                 if (turn != _turn || m.Advice == null) return;
@@ -405,55 +393,47 @@ public sealed class MatchView : Grid
     private void Commit(Game.Moment m, Game game)
     {
         _now = null;
-        _strip.Show(_aims.Now);
-        _strip.Opacity = 1;
+        _side.Strip.Show(_aims.Now);
+        _side.Strip.Opacity = 1;
         game.Moments.Add(m);
-        _actions.Children.Clear();
-        _space = null;
+        ClearActions();
         if (m.Advice != null)
         {
             game.Count(m);
-            if (Settings.Current.CoachAfter) Verdict(m);
+            if (Settings.Current.CoachAfter) Praise(m);
+            _side.Compare(m, picked: true);
         }
         else _thinking.Add(CountLater(m, game, _thinking.LastOrDefault() ?? Task.CompletedTask));
         game.Answer(m.Act);
         _ = RunAsync();
     }
 
-    // 계산이 끝나기 전에 골랐으면 끝난 뒤에 셈
-    private static async Task CountLater(Game.Moment m, Game game, Task thinking)
+    // 계산이 끝나기 전에 골랐으면 끝난 뒤에 셈. 아직 상대 차례면 비교도 보여 줌
+    private async Task CountLater(Game.Moment m, Game game, Task thinking)
     {
         await thinking;
-        if (m.Advice != null) game.Count(m);
+        if (m.Advice == null) return;
+        game.Count(m);
+        if (_game == game && _now == null && !_side.Covered && game.Moments.LastOrDefault() == m) _side.Compare(m, picked: true);
     }
 
-    private void Say(string text, string brush)
+    // 고른 뒤 보기에서 괜찮은 선택: 한마디 하고 바로 이어 감 (다음 내 차례까지 떠 있음)
+    //  원래(v3.10): 비교 표 없이 이 한마디만 있었음
+    private void Praise(Game.Moment m)
     {
-        _content.Children.Clear();
-        _content.Children.Add(Ui.Text(text, 14, brush, margin: new Thickness(0, 4, 0, 0)));
-    }
-
-    // 고른 뒤 보기에서 괜찮은 선택: 한 줄만 남기고 바로 이어 감
-    private void Verdict(Game.Moment m)
-    {
-        var stack = new StackPanel { Children = { Ui.Text(Where(m), 13, "MutedBrush") } };
-        bool same = m.Mine == m.Advice!.Best;
-        var line = Ui.Row(9, KshUi.Icon(m.Good ? "\uE73E" : "\uE72A", 15, m.Good ? "DoneTextBrush" : "MutedBrush"),
-            Ui.Text(same ? KshVoice.Say("mahjong.right") : m.Good ? KshVoice.Say("mahjong.good") : $"{CoachExplain.Name(m.Advice.Best.Act)} 쪽이 조금 더 나음", 18, "TextBrush", FontWeight.SemiBold));
-        line.Margin = new Thickness(0, 8, 0, 0);
-        stack.Children.Add(line);
-        _content.Children.Clear();
-        _content.Children.Add(stack);
-        _table.Mark(Array.Empty<int>());
+        _praised = true;
+        _side.Head.Say(CoachExplain.Did(m.Act), m.Mine == m.Advice!.Best ? KshVoice.Say("mahjong.right") : m.Good ? KshVoice.Say("mahjong.good")
+            : $"{Tiles.Particle(CoachExplain.Short(m.Advice.Best.Act), "이", "가")} 조금 더 나음", "", m.Good ? "DoneTextBrush" : "SecondaryBrush");
     }
 
     // 뚜렷하게 아쉬운 선택: 멈춰서 비교와 이유. 다시 고르거나 그대로 둠
     private void ShowMiss(Game.Moment m)
     {
         _now = null;
-        ShowMoment(m, KshVoice.Say("mahjong.wrong"));
+        ShowMoment(m, KshVoice.Say("mahjong.wrong"), "HoldTextBrush");
         Add("그대로 두기", () => { if (_game is { } g) Commit(m, g); });
         Add("다시 고르기", Again, primary: true, tip: "Space");
+        ShowActions();
         _space = Again;
 
         void Again()
@@ -466,17 +446,16 @@ public sealed class MatchView : Grid
         }
     }
 
-    private void ShowMoment(Game.Moment m, string title)
+    // 고른 자리 하나를 펼침: 추천 크게, 고른 것과 비교
+    private void ShowMoment(Game.Moment m, string where, string brush)
     {
+        ClearActions();
+        _side.Cover(null);
         Paint(m.Ask.From, m.View);
-        _actions.Children.Clear();
-        _space = null;
-        var head = Ui.Row(10, KshUi.Icon("\uE711", 16, "HoldTextBrush"), Ui.Text(title, 18, "TextBrush", FontWeight.Bold));
-        _content.Children.Clear();
-        _content.Children.Add(new StackPanel { Children = { head, Panel(m, m.Act) } });
-        _strip.Show(m.Advice!.Best.Outlook);                // 추천대로 두면 노릴 역
-        _strip.IsVisible = true;
-        _strip.Opacity = 1;
+        _side.Head.Advise(m, where, brush);
+        _side.Strip.Show(m.Advice!.Best.Outlook);           // 추천대로 두면 노릴 역
+        _side.Strip.Opacity = 1;
+        _side.Compare(m, picked: true);
         Notes(m, show: true, m.Act);
     }
 
@@ -493,28 +472,23 @@ public sealed class MatchView : Grid
 
     private void ShowRound(Game game, RoundResult r)
     {
+        _table.Mark(_marks = Array.Empty<int>());
         Paint();
         var missed = game.Moments.Where(m => m.Round == game.RoundName && m.Miss).OrderByDescending(m => m.Mine!.Behind).Take(3).ToList();
         var panel = new RoundPanel(game.Round, r, _faces, missed);
         panel.Look += m => Look(m, () => ShowRound(game, r));
-        _strip.IsVisible = false;
-        _content.Children.Clear();
-        _content.Children.Add(panel);
-        _actions.Children.Clear();
+        _side.Cover(panel);
+        ClearActions();
         Add("다음", Next, primary: true, tip: "Space");
+        ShowActions();
         _space = Next;
 
         void Next()
         {
-            _actions.Children.Clear();
-            _space = null;
-            _content.Children.Clear();
-            Quiet(false);
+            ClearActions();
+            NewRound();
             if (game.NextRound())
             {
-                _aims.Clear();
-                _strip.Clear();
-                _strip.IsVisible = true;
                 Paint();
                 _ = RunAsync();
             }
@@ -527,8 +501,9 @@ public sealed class MatchView : Grid
     {
         _end.IsVisible = false;
         _board.IsVisible = _bottom.IsVisible = true;
-        ShowMoment(m, $"{m.Round} {m.View.Turn}순");
+        ShowMoment(m, $"{m.Round} · {m.View.Turn}순", "SecondaryBrush");
         Add("돌아가기", back, primary: true, tip: "Space");
+        ShowActions();
         _space = back;
     }
 
@@ -537,9 +512,8 @@ public sealed class MatchView : Grid
     {
         int rank = game.Match.Rank(0) + 1;
         if (record) MatchLog.Add(new MatchRecord(DateTimeOffset.Now, game.Match.South, rank, game.Match.Scores[0], game.Good, game.Total));
-        _content.Children.Clear();
-        _actions.Children.Clear();
-        _board.IsVisible = _bottom.IsVisible = false;
+        ClearActions();
+        _board.IsVisible = _bottom.IsVisible = _quiet.IsVisible = false;
         _end.Children.Clear();
         _end.Children.Add(new MatchEnd(game, _faces, m => Look(m, () => ShowEnd(game, record: false)), _window.StartMatch, _window.LeaveMatch));
         _end.IsVisible = true;
@@ -557,7 +531,7 @@ public sealed class MatchView : Grid
     public bool ReadyForTest => _now?.Advice != null;
     public HandRow HandForTest => _hand;
     public MatchTable TableForTest => _table;
-    public YakuStrip StripForTest => _strip;
+    public CoachSide SideForTest => _side;
     public bool EndedForTest => _end.IsVisible;
     public bool SpaceForTest => _space != null;
     public void PickForTest(Act act) => Pick(act);

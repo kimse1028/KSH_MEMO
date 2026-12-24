@@ -7,15 +7,14 @@ using KshMahjong.Services;
 
 namespace KshMahjong.Views;
 
-// 첫 화면: [10문제 시작] 하나가 중심. 아래 세 칸은 한 종류만 풀고 싶을 때
+// 첫 화면: 제일 자주 쓰는 [작혼 같이 보기] 하나가 중심 (Enter 도 이것). 아래 세 칸은 한 종류만 풀고 싶을 때
+//  원래(v3.10): [10문제 시작] 이 중심이고 [작혼 같이 보기] 는 세 번째였음. 글자 12 ~ 15, 단추 44 높이
 public sealed class HomeView : Grid
 {
     private readonly MainWindow _window;
-    private readonly TextBlock _hello = Ui.Text("", 15, "SecondaryBrush", margin: new Thickness(1, 10, 0, 0));
-    private readonly Button _match = new() { Height = 44, FontSize = 14, Margin = new Thickness(10, 0, 0, 0) };
-    private readonly Button _watch = new() { Content = "작혼 같이 보기", Height = 44, FontSize = 14, Margin = new Thickness(10, 0, 0, 0) };
-    private readonly Button _review = new() { Height = 44, FontSize = 14, Margin = new Thickness(10, 0, 0, 0) };
-    private readonly TextBlock _facts = Ui.Text("", 13, "MutedBrush");
+    private readonly TextBlock _hello = Ui.Text("", Ui.Body, "SecondaryBrush", margin: new Thickness(1, 8, 0, 0));
+    private readonly Button _match, _review;
+    private readonly TextBlock _facts = Ui.Text("", Ui.Sub, "SecondaryBrush");
     private readonly Dictionary<Mode, (TextBlock Level, TextBlock Rate, StackPanel Dots)> _cards = new();
     private DateTime _shownAt;
 
@@ -28,19 +27,13 @@ public sealed class HomeView : Grid
         // ----- 머리 -----
         var head = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(Ui.Text("오늘의 순간판단", 40, "TextBrush", FontWeight.Bold));
+        text.Children.Add(Ui.Text("오늘의 순간판단", Ui.Hero, "TextBrush", FontWeight.Bold, new Thickness(-1, 0, 0, 0)));
         text.Children.Add(_hello);
-        var start = new Button { Content = "10문제 시작", Height = 44, FontSize = 15, Padding = new Thickness(26, 0) }.Themed("PrimaryButton");
-        ToolTip.SetTip(start, "패 효율 4 · 수비 3 · 밀기·접기 3 (Enter)");
-        start.Click += (_, _) => _window.StartSet(null);
-        _match.Themed("SecondaryButton");
-        _match.Click += (_, _) => { if (Game.HasSaved) _window.ResumeMatch(); else _window.StartMatch(); };
-        _watch.Themed("SecondaryButton");
-        ToolTip.SetTip(_watch, "디스코드로 공유한 작혼 AI 방 화면을 읽어서, 내 차례마다 선택별 확률과 이유를 보여줌");
-        _watch.Click += (_, _) => _window.StartWatch();
-        _review.Themed("SecondaryButton");
-        _review.Click += (_, _) => _window.StartReview();
-        var buttons = Ui.Row(0, start, _match, _watch, _review);
+        var watch = Ui.Push("작혼 같이 보기", _window.StartWatch, primary: true, tip: "디스코드로 공유한 작혼 AI 방 화면을 읽어서, 내 차례마다 선택별 확률과 이유를 보여줌 (Enter)");
+        _match = Ui.Push("", () => { if (Game.HasSaved) _window.ResumeMatch(); else _window.StartMatch(); });
+        var start = Ui.Push("10문제 풀기", () => _window.StartSet(null), tip: "패 효율 4 · 수비 3 · 밀기·접기 3");
+        _review = Ui.Push("", _window.StartReview);
+        var buttons = Ui.Row(10, watch, _match, start, _review);
         buttons.Margin = new Thickness(0, 28, 0, 0);
         text.Children.Add(buttons);
         head.Children.Add(text);
@@ -62,15 +55,15 @@ public sealed class HomeView : Grid
         }
         Children.Add(row.At(1));
 
-        _facts.Margin = new Thickness(2, 22, 0, 0);
+        _facts.Margin = new Thickness(2, 20, 0, 0);
         _facts.HorizontalAlignment = HorizontalAlignment.Left;
         Children.Add(_facts.At(2));
     }
 
     private Control Card(Mode mode, string name, string line)
     {
-        var level = Ui.Text("", 12, "SecondaryBrush");
-        var rate = Ui.Text("", 12, "MutedBrush");
+        var level = Ui.Text("", Ui.Sub, "SecondaryBrush");
+        var rate = Ui.Text("", Ui.Sub, "SecondaryBrush");
         rate.HorizontalAlignment = HorizontalAlignment.Right;
         var dots = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         for (int i = 0; i < ProblemMaker.Levels; i++) dots.Children.Add(new Border { Width = 14, Height = 4, CornerRadius = new CornerRadius(2) });
@@ -78,8 +71,8 @@ public sealed class HomeView : Grid
 
         var stack = new StackPanel();
         stack.Children.Add(new Panel { Height = 74, Children = { Art(mode) } });
-        stack.Children.Add(Ui.Text(name, 19, "TextBrush", FontWeight.Bold, new Thickness(0, 18, 0, 0)));
-        stack.Children.Add(Ui.Text(line, 13, "SecondaryBrush", margin: new Thickness(0, 5, 0, 20)));
+        stack.Children.Add(Ui.Text(name, Ui.Title3, "TextBrush", FontWeight.Bold, new Thickness(0, 16, 0, 0)));
+        stack.Children.Add(Ui.Text(line, Ui.Sub, "SecondaryBrush", margin: new Thickness(0, 3, 0, 18)));
         var foot = new Panel();
         foot.Children.Add(Ui.Row(9, dots, level));
         foot.Children.Add(rate);
