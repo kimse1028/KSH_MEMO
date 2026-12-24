@@ -185,13 +185,14 @@ public sealed class MatchTable : Grid
     }
 
     // last: 지금 막 버린 자리 (그 패에 테두리), scores = false: 점수를 아직 모름 (작혼 화면에서 못 읽음)
-    public void Show(GameView v, int last = -1, bool scores = true)
+    // rivers: 버림패를 따로 줌 (못 읽은 패 -1 까지, v3.10). 없으면 v 의 것
+    public void Show(GameView v, int last = -1, bool scores = true, IReadOnlyList<IReadOnlyList<RiverTile>>? rivers = null)
     {
-        bool Dora(int id) => v.DoraCount(id) > 0;
+        bool Dora(int id) => id >= 0 && v.DoraCount(id) > 0;
         for (int i = 0; i < 4; i++)
         {
             var s = _seats[i];
-            s.River.Set(v.Rivers[i], Dora, i == last);
+            s.River.Set((rivers ?? v.Rivers)[i], Dora, i == last);
             bool riichi = v.Riichi[i], dealer = v.WindOf(i) == Tiles.East;
             s.Wind.Text = Tiles.Name(v.WindOf(i));
             s.Wind.FontWeight = dealer || i == 0 ? FontWeight.Bold : FontWeight.Normal;

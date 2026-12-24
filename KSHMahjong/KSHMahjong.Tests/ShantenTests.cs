@@ -62,6 +62,134 @@ public class ShantenTests
         }
     }
 
+    // 울어서 몸통이 두셋만 남은 손: 만들 수 있는 몸통·머리를 빠짐없이 다 대 보고 센 것과 같은지 (넷이면 조합이 너무 많음)
+    [Fact]
+    public void AgreesWithTryingEveryMeld()
+    {
+        var rng = new Random(5);
+        for (int n = 0; n < 240; n++)
+        {
+            int melds = n % 8 == 0 ? 3 : n % 3;
+            var c = Some(rng, melds * 3 + 1 + rng.Next(2));
+            Assert.Equal(ByTryingEveryMeld(c, melds), Shanten.Normal(c, melds));
+        }
+    }
+
+    // 받는 패를 표에서 한꺼번에 찾은 답이 "한 장씩 넣어 보고 다시 센 것" 과 같은지
+    [Fact]
+    public void AcceptsAgreeWithTryingEveryTile()
+    {
+        var rng = new Random(11);
+        for (int n = 0; n < 4000; n++)
+        {
+            int melds = n % 5;
+            var c = Some(rng, melds * 3 + 1 + rng.Next(2));
+            int now = All(c, melds);
+            ulong expected = 0;
+            for (int k = 0; k < 34; k++)
+            {
+                if (c[k] >= 4) continue;
+                c[k]++;
+                if (All(c, melds) < now) expected |= 1UL << k;
+                c[k]--;
+            }
+            Assert.Equal(expected, Shanten.Accepts(c, out int shanten, melds));
+            Assert.Equal(now, shanten);
+            Assert.Equal(now == 0 ? expected : 0, Shanten.Waits(c, melds));
+        }
+    }
+
+    // 14장을 한 번 펴 놓고 "이걸 버리면" 을 묻는 것이 진짜로 빼고 센 것과 같은지. 탕야오·혼일색처럼 일부만 보는 손도
+    [Fact]
+    public void FanAgreesWithTakingTheTileOut()
+    {
+        var rng = new Random(23);
+        var fan = new Shanten.Fan();
+        var after = new int[34];
+        for (int n = 0; n < 1500; n++)
+        {
+            int melds = n % 5, honor = 27 + rng.Next(7), suit = rng.Next(3);
+            var c = Some(rng, melds * 3 + 2);
+            var whole = Shanten.Hand.Of(c);
+            Check(c, whole);
+            Check(c.Select((x, k) => Tiles.IsYaochu(k) ? 0 : x).ToArray(), whole.Simples());
+            Check(c.Select((x, k) => k < 27 && k / 9 != suit ? 0 : x).ToArray(), whole.Flush(suit));
+            Check(c.Select((x, k) => k == honor ? Math.Max(0, x - 3) : x).ToArray(), whole.Aside(honor, c[honor]));
+
+            void Check(int[] part, Shanten.Hand hand)
+            {
+                fan.Load(hand, melds);
+                fan.After(after);
+                Assert.Equal(Shanten.Normal(part, melds), fan.Normal);
+                Assert.Equal(Shanten.Accepts(part, out _, melds), fan.Accepts(Array.IndexOf(part, 0)));
+                for (int k = 0; k < 34; k++)
+                {
+                    if (part[k] == 0) { Assert.False(fan.Has(k)); continue; }
+                    part[k]--;
+                    Assert.Equal(Shanten.Accepts(part, out int shanten, melds), fan.Accepts(k));
+                    Assert.Equal(shanten, after[k]);
+                    part[k]++;
+                }
+            }
+        }
+    }
+
+    // 치또이쯔·국사무쌍까지 (안 울었을 때만)
+    private static int All(int[] c, int melds) => melds < 4 ? Shanten.Normal(c, melds) : Math.Min(Shanten.Normal(c, melds), Math.Min(Shanten.SevenPairs(c), Shanten.ThirteenOrphans(c)));
+
+    // 아무 손: 고르게 / 한 색에 몰아서 / 요구패 위주 / 같은 패를 여러 장씩
+    private static int[] Some(Random rng, int tiles)
+    {
+        var c = new int[34];
+        int kind = rng.Next(4), suit = rng.Next(3) * 9;
+        while (tiles > 0)
+        {
+            int k = kind switch { 1 => rng.Next(4) == 0 ? 27 + rng.Next(7) : suit + rng.Next(9), 2 => rng.Next(3) switch { 0 => rng.Next(34), 1 => 27 + rng.Next(7), _ => rng.Next(3) * 9 + rng.Next(2) * 8 }, _ => rng.Next(34) };
+            int add = Math.Min(Math.Min(kind == 3 ? rng.Next(1, 4) : 1, tiles), 4 - c[k]);
+            c[k] += add;
+            tiles -= add;
+        }
+        return c;
+    }
+
+    private static int ByTryingEveryMeld(int[] c, int melds)
+    {
+        var use = new int[34];
+        int best = 99;
+        Go(0, melds, 0);
+        return best - 1;
+
+        void Go(int from, int left, int missing)
+        {
+            if (left == 0)
+            {
+                for (int k = 0; k < 34; k++) if (use[k] <= 2) best = Math.Min(best, missing + Need(k, 2));
+                return;
+            }
+            for (int m = from; m < 55; m++)         // 커쯔 34 + 순쯔 21
+            {
+                if (m < 34)
+                {
+                    if (use[m] > 1) continue;
+                    int cost = Need(m, 3);
+                    use[m] += 3;
+                    Go(m, left - 1, missing + cost);
+                    use[m] -= 3;
+                    continue;
+                }
+                int a = (m - 34) / 7 * 9 + (m - 34) % 7;
+                if (use[a] == 4 || use[a + 1] == 4 || use[a + 2] == 4) continue;
+                int run = Need(a, 1) + Need(a + 1, 1) + Need(a + 2, 1);
+                use[a]++; use[a + 1]++; use[a + 2]++;
+                Go(m, left - 1, missing + run);
+                use[a]--; use[a + 1]--; use[a + 2]--;
+            }
+        }
+
+        // k 를 n 장 더 쓸 때 새로 뽑아야 하는 장수
+        int Need(int k, int n) => Math.Max(0, use[k] + n - c[k]) - Math.Max(0, use[k] - c[k]);
+    }
+
     // 완성 모양에서 두세 장을 바꾼 13장
     private static int[] NearlyDone(Random rng)
     {

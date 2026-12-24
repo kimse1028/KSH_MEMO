@@ -10,7 +10,6 @@ namespace KshMahjong.Views;
 //  비교 줄을 누르면 그 선택보다 추천이 왜 나은지로 이유가 바뀜 ("왜 5만은 안 되지?")
 public sealed class CoachPanel : StackPanel
 {
-    private const int Lines = 5;
     private readonly Game.Moment _moment;
     private readonly StackPanel _why = new() { Spacing = 11, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock _title = Ui.Text("", 12, "MutedBrush", FontWeight.SemiBold, new Thickness(0, 18, 0, 0));
@@ -21,17 +20,25 @@ public sealed class CoachPanel : StackPanel
     public event Action<IReadOnlyList<int>>? Marked;
 
     // mine: 이미 고른 것 (고른 뒤 보기, 다시 보기). null = 아직 안 고름
-    public CoachPanel(Game.Moment moment, Act? mine = null)
+    // title: 표 머리글과 한 줄에 놓을 "내 차례 3순". lines: 몇 줄까지 (창이 낮으면 넷. 원래: 늘 다섯)
+    public CoachPanel(Game.Moment moment, Act? mine = null, string? title = null, int lines = 4)
     {
         _moment = moment;
         var advice = moment.Advice!;
-        var shown = advice.Choices.Take(Lines).ToList();
+        var shown = advice.Choices.Take(lines).ToList();
         // 고른 것과 이유에서 견주는 것은 순서가 밀려도 보이게
         _other = CoachExplain.Rival(advice, mine);
         if (_other != null && !shown.Contains(_other)) shown[^1] = _other;
 
-        Children.Add(Columns(Empty(), Empty(), Head("화료", "이 국에서 내가 날 확률"), Head("쏘임", "이 국이 끝날 때까지 내가 쏘일 확률"),
-            Head("났을 때", "났을 때 평균 점수"), Head("차이", "추천보다 평균 몇 점 모자라는지. 마지막 순위까지 점수로 바꿔서 셈")));
+        var head = Columns(Empty(), Empty(), Head("화료", "이 국에서 내가 날 확률"), Head("쏘임", "이 국이 끝날 때까지 내가 쏘일 확률"),
+            Head("났을 때", "났을 때 평균 점수"), Head("차이", "추천보다 평균 몇 점 모자라는지. 마지막 순위까지 점수로 바꿔서 셈"));
+        if (title != null)
+        {
+            var where = Ui.Text(title, 13, "AccentBrush", FontWeight.SemiBold);
+            Grid.SetColumnSpan(where, 2);
+            head.Children.Add(where);
+        }
+        Children.Add(head);
         foreach (var choice in shown) Children.Add(Row(choice, advice, choice.Act == mine));
         Children.Add(_title);
         Children.Add(_why);

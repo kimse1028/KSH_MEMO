@@ -23,6 +23,8 @@ public sealed class MatchView : Grid
     private readonly HandRow _hand = new();
     private readonly StackPanel _melds = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(26, 0, 0, 26) };
     private readonly Panel _side = new();
+    private readonly YakuStrip _strip = new();  // 노릴 역 (v3.10)
+    private readonly Aims _aims = new();
     private readonly Panel _content = new();
     private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
     private readonly Dictionary<bool, RadioButton> _modes = new();
@@ -83,8 +85,12 @@ public sealed class MatchView : Grid
         _table.VerticalAlignment = VerticalAlignment.Center;
         _board.Children.Add(_table);
         _side.Margin = new Thickness(46, 8, 0, 4);
-        _side.Children.Add(_content);
+        var side = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        side.Children.Add(_strip);
+        side.Children.Add(_content.At(1));
+        _side.Children.Add(side);
         _side.Children.Add(_actions);
+        _aims.Changed += () => _strip.Show(_aims.Now);
         _board.Children.Add(_side.At(0, 1));
         Children.Add(_board.At(1));
         _bottom = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { _hand, _melds } };
@@ -106,6 +112,8 @@ public sealed class MatchView : Grid
         _end.IsVisible = false;
         _board.IsVisible = _bottom.IsVisible = true;
         _content.Children.Clear();
+        _strip.IsVisible = true;
+        _strip.Opacity = 1;
         Quiet(false);
         Render();
         Paint();
@@ -120,6 +128,8 @@ public sealed class MatchView : Grid
         _now = null;
         _space = null;
         _actions.Children.Clear();
+        _aims.Clear();
+        _strip.Clear();
         _game = null;
     }
 
@@ -201,6 +211,7 @@ public sealed class MatchView : Grid
         _melds.Children.Clear();
         foreach (var m in v.Melds[0].Reverse()) _melds.Children.Add(new MeldView(m, 42, id => v.DoraCount(id) > 0) { VerticalAlignment = VerticalAlignment.Bottom });
         _melds.IsVisible = _melds.Children.Count > 0;
+        if (view == null && game.Round.Result == null) _aims.See(v);        // 상대 차례: 패가 놓일 때마다 노릴 역을 새로
     }
 
     // ================= 내 차례 =================
@@ -213,6 +224,7 @@ public sealed class MatchView : Grid
         _picking = false;
         Paint(ask.From, view, open: ask.MyTurn);
         if (ask.MyTurn) _hand.Allow(t => ask.Acts.Contains(new Act(ActKind.Discard, t)));
+        _aims.Pause();
         ShowCoach();
         var stop = _stop.Token;
         _thinking.RemoveAll(t => t.IsCompleted);
@@ -230,7 +242,11 @@ public sealed class MatchView : Grid
             return;
         }
         if (stop.IsCancellationRequested) return;
-        if (_now == m) ShowCoach();
+        if (_now == m)
+        {
+            _aims.Take(m);
+            ShowCoach();
+        }
     }
 
     // 오른쪽: 지금 자리의 상태에 맞게 (계산 중 / 추천 / 혼자 고르기)
@@ -239,25 +255,30 @@ public sealed class MatchView : Grid
         if (_now is not { } m) return;
         _content.Children.Clear();
         bool after = Settings.Current.CoachAfter, ready = m.Advice != null;
-        var stack = new StackPanel { Children = { Ui.Text(Where(m), 13, "AccentBrush", FontWeight.SemiBold) } };
+        _strip.Opacity = after ? 0 : 1;                     // 혼자 고르는 동안엔 노릴 역도 안 보여 줌
+        var stack = new StackPanel();
         if (after || !ready)
         {
+            stack.Children.Add(Ui.Text(Where(m), 13, "AccentBrush", FontWeight.SemiBold));
             stack.Children.Add(Ui.Text(Question(m.Ask), 30, "TextBrush", FontWeight.Bold, new Thickness(-1, 6, 0, 0)));
             stack.Children.Add(Ui.Text(after ? "먼저 골라 보기. 뚜렷하게 아쉬우면 멈춰서 알려줌" : "끝까지 여러 번 둬 보는 중", 14, "SecondaryBrush", margin: new Thickness(0, 6, 0, 0)));
             _table.Mark(Array.Empty<int>());
         }
-        else stack.Children.Add(Panel(m, null));
+        else stack.Children.Add(Panel(m, null, Where(m)));      // 원래(v3.9.2): "내 차례 3순" 이 표 머리글보다 한 줄 위에 따로 있었음
         _content.Children.Add(stack);
         Notes(m, show: !after && ready);
         Buttons(m);
     }
 
-    private CoachPanel Panel(Game.Moment m, Act? mine)
+    private CoachPanel Panel(Game.Moment m, Act? mine, string? title = null)
     {
-        var panel = new CoachPanel(m, mine) { Margin = new Thickness(0, 8, 0, 0) };
+        var panel = new CoachPanel(m, mine, title, LinesFor(_board.Bounds.Height)) { Margin = new Thickness(0, title == null ? 8 : 0, 0, 0) };
         panel.Marked += kinds => _table.Mark(kinds);
         return panel.Ready();
     }
+
+    // 선택을 몇 줄까지 보여 줄지: 창을 키우면 다섯, 처음 크기면 넷 (노릴 역이 한 줄 생겨서). 원래(v3.9.2): 늘 다섯
+    internal static int LinesFor(double height) => height >= 580 ? 5 : 4;
 
     private string Where(Game.Moment m)
     {
@@ -384,6 +405,8 @@ public sealed class MatchView : Grid
     private void Commit(Game.Moment m, Game game)
     {
         _now = null;
+        _strip.Show(_aims.Now);
+        _strip.Opacity = 1;
         game.Moments.Add(m);
         _actions.Children.Clear();
         _space = null;
@@ -451,6 +474,9 @@ public sealed class MatchView : Grid
         var head = Ui.Row(10, KshUi.Icon("\uE711", 16, "HoldTextBrush"), Ui.Text(title, 18, "TextBrush", FontWeight.Bold));
         _content.Children.Clear();
         _content.Children.Add(new StackPanel { Children = { head, Panel(m, m.Act) } });
+        _strip.Show(m.Advice!.Best.Outlook);                // 추천대로 두면 노릴 역
+        _strip.IsVisible = true;
+        _strip.Opacity = 1;
         Notes(m, show: true, m.Act);
     }
 
@@ -471,6 +497,7 @@ public sealed class MatchView : Grid
         var missed = game.Moments.Where(m => m.Round == game.RoundName && m.Miss).OrderByDescending(m => m.Mine!.Behind).Take(3).ToList();
         var panel = new RoundPanel(game.Round, r, _faces, missed);
         panel.Look += m => Look(m, () => ShowRound(game, r));
+        _strip.IsVisible = false;
         _content.Children.Clear();
         _content.Children.Add(panel);
         _actions.Children.Clear();
@@ -485,6 +512,9 @@ public sealed class MatchView : Grid
             Quiet(false);
             if (game.NextRound())
             {
+                _aims.Clear();
+                _strip.Clear();
+                _strip.IsVisible = true;
                 Paint();
                 _ = RunAsync();
             }
@@ -527,6 +557,7 @@ public sealed class MatchView : Grid
     public bool ReadyForTest => _now?.Advice != null;
     public HandRow HandForTest => _hand;
     public MatchTable TableForTest => _table;
+    public YakuStrip StripForTest => _strip;
     public bool EndedForTest => _end.IsVisible;
     public bool SpaceForTest => _space != null;
     public void PickForTest(Act act) => Pick(act);

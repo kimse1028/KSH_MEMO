@@ -1,12 +1,13 @@
 namespace KshMahjong.Core.Screen;
 
 // 캡처한 창 안에서 게임 화면이 어디 있는지 찾기 (디스코드 창은 둘레에 검은 띠와 단추가 있음)
-//  0) 검은 띠로 둘러싸인 네모가 보이면 그 자리가 곧 게임 화면임. 비율도 바로 알 수 있음 -> 맞으면 여기서 끝 (0.2초쯤)
+//  0) 검은 띠로 둘러싸인 네모가 보이면 그 자리가 곧 게임 화면임. 비율도 바로 알 수 있음 -> 맞으면 여기서 끝 (1초쯤. 훑는 것은 5초쯤)
 //  1) 작게 줄인 그림에서 가운데 점수판의 선들과 겹치는 크기·자리를 전부 훑음
 //  2) 원래 크기에서 조금씩 움직여 딱 맞춤. 손패가 보이면 손패 사이 틈까지 같이 봄 (양끝이 멀어서 크기가 정확해짐)
 public static class Finder
 {
-    public readonly record struct Found(Fit Fit, double Score);
+    // Table = 판이 놓인 자리를 화면 자리와 따로 맞췄을 때만 (Reader.Table)
+    public readonly record struct Found(Fit Fit, double Score, Fit? Table = null);
 
     // 밝기의 기울기 (가로, 세로). 세기는 둘레에 비해 얼마나 뚜렷한지로 0~1
     private sealed class Slope
@@ -127,22 +128,52 @@ public static class Finder
 
     public static Found? Find(Frame frame, Eyes eyes)
     {
+        Found? doubtful = null;
         foreach (var box in Boxes(frame))
         {
-            var found = Refine(frame, box);
+            var (found, all) = Fitted(frame, box, false, true, 1);
             // 단추가 화면 끝에 걸쳐 있으면 네모가 조금 크게 잡혀서 비율이 틀림 -> 비율까지 맞춰 본 것이 뚜렷이 나으면 그쪽
-            if (box.Tall > 0 && Refine(frame, found.Fit, true, 1) is var fitted && fitted.Score > found.Score * 1.04) found = fitted;
-            double trust = Reader.Trust(frame, found.Fit, eyes);
+            // 원래(v3.9.2): 점수판의 선만 견줬음 (4% 넘게 나으면) -> 크기가 2.5% 틀린 자리도 선은 비슷하게 겹쳐서 그쪽을 고르기도 했음. 손패 틈까지 보면 갈림
+            if (box.Tall > 0 && Fitted(frame, found.Fit, true, true, 1) is var bent && bent.All > all * 1.02) found = bent.Found;
+            double trust = Reader.Trust(frame, found.Fit, eyes), plain = Reader.Trust(frame, box, eyes);
             eyes.Reset();
-            if (trust >= Enough) return Closer(frame, found, trust, eyes);
+            // 카메라가 재 놓은 것과 조금 다른 기기: 판의 선에 맞추면 손패와 도라가 어긋남 -> 손패와 도라는 네모 그대로, 판은 선에 맞춘 자리로 (v3.10)
+            // 원래(v3.9.2): 이런 기기에서는 "못 찾음"
+            Found? here = null;
+            if (plain >= Enough && plain > trust * 1.02)
+            {
+                var table = Table(frame, box);
+                here = new Found(box, table.Score, table.Fit);
+            }
+            else if (trust >= Enough) here = Closer(frame, found, trust, eyes);
+            if (here?.Score >= Clear) return here;
+            if (here?.Score > (doubtful?.Score ?? -1)) doubtful = here;
         }
-        return Sweep(frame, eyes);
+        // 손패는 같은 간격으로 놓여서 한 장씩 밀린 자리에서도 잘 읽힘. 점수판의 선까지 겹쳐야 그 자리임 (v3.10)
+        //  안 겹치면 (네모 한가운데가 게임 한가운데가 아니거나, 뭔가가 판을 덮음) 처음부터 훑은 자리와 견줘서 뚜렷이 나은 쪽
+        //  원래: 손패만 읽히면 바로 그 자리로 정했음
+        var swept = Sweep(frame, eyes);
+        if (doubtful is not { } first || swept is not { } second) return doubtful ?? swept;
+        double Worth(Found x) => Reader.Trust(frame, x.Fit, eyes) + 4 * x.Score;
+        var pick = Worth(second) > Worth(first) + 0.5 ? second : first;
+        eyes.Reset();
+        return pick;
+    }
+
+    // 점수판의 선이 이만큼 겹치면 틀림없음. 재 보니 진짜 화면의 맞는 자리는 0.53~0.70, 손패 한 장만큼 밀린 자리는 0.45 까지
+    private const double Clear = 0.5;
+
+    // 판의 선만 보고 맞춘 자리 (손패는 안 봄). 카메라가 1% 만 달라도 판이 위아래로 0.03 까지 밀려서 여러 곳에서 출발해 봄
+    private static Found Table(Frame frame, Fit box)
+    {
+        var best = new[] { 0, -0.018, 0.018, -0.036, 0.036 }.Select(y => Refine(frame, box with { Y = box.Y + y * box.Scale }, false, false, 1)).MaxBy(f => f.Score);
+        return box.Tall > 0 && Refine(frame, best.Fit, true, false, 1) is var bent && bent.Score > best.Score ? bent : best;
     }
 
     // 고른 자리의 둘레를 한 번 더 맞춰 보고 나은 쪽
     private static Found Closer(Frame frame, Found pick, double was, Eyes eyes)
     {
-        var near = Refine(frame, pick.Fit, false, Around);
+        var near = Refine(frame, pick.Fit, false, true, Around);
         double trust = Reader.Trust(frame, near.Fit, eyes);
         eyes.Reset();
         return trust >= was * 0.98 ? near : pick;
@@ -231,10 +262,10 @@ public static class Finder
             picks.Add(b);
             if (picks.Count == 14) break;
         }
-        var tried = picks.Select(p => Refine(frame, p.Fit, p.Fit.Tall > 0, 1)).Select(p => (Found: p, Trust: Reader.Trust(frame, p.Fit, eyes))).ToList();
+        var tried = picks.Select(p => Refine(frame, p.Fit, p.Fit.Tall > 0, true, 1)).Select(p => (Found: p, Trust: Reader.Trust(frame, p.Fit, eyes))).ToList();
         eyes.Reset();
         if (tried.Count == 0) return null;
-        var pick = tried.MaxBy(t => t.Trust + t.Found.Score);
+        var pick = tried.MaxBy(t => t.Trust + 4 * t.Found.Score);             // 원래: 선을 1배로 -> 손패가 거의 같으면 비율이 조금 틀린 쪽을 고르기도 했음
         if (pick.Trust < Enough) return null;
         return Closer(frame, pick.Found, pick.Trust, eyes);
     }
@@ -242,13 +273,16 @@ public static class Finder
     internal const double Enough = 2.5;          // 손패 두 장 + 도라, 또는 손패 석 장이 뚜렷하게 읽힘
 
     // 대충 맞은 자리에서 딱 맞게
-    public static Found Refine(Frame frame, Fit fit) => Refine(frame, fit, false, 1);
+    public static Found Refine(Frame frame, Fit fit) => Refine(frame, fit, false, true, 1);
 
     // 고른 자리의 둘레에서 크기를 조금씩 바꿔 다시 맞춰 봄: 숫자나 패 무늬에 걸려 1% 쯤 어긋난 채로 멈추기도 함
     private static readonly double[] Around = { 1, 0.984, 0.992, 1.008, 1.016 };
 
-    // shape: 화면 비율도 모르니 같이 맞춤 (4:3 에서 출발해 3:2, 16:10 까지)
-    private static Found Refine(Frame frame, Fit fit, bool shape, params double[] starts)
+    // shape: 화면 비율도 모르니 같이 맞춤 (4:3 에서 출발해 3:2, 16:10 까지). hands = false 면 판의 선만 봄
+    private static Found Refine(Frame frame, Fit fit, bool shape, bool hands, params double[] starts) => Fitted(frame, fit, shape, hands, starts).Found;
+
+    // All = 점수판의 선에 손패 틈까지 겹친 정도
+    private static (Found Found, double All) Fitted(Frame frame, Fit fit, bool shape, bool hands, params double[] starts)
     {
         // 너무 큰 화면은 1080 쯤으로 줄여서 봄 (선이 두꺼워지지 않게)
         double k = Math.Min(1, 1080 / fit.Scale);
@@ -262,13 +296,13 @@ public static class Finder
             f = Climb(slope, null, f, 0.012 / starts.Length, 6 * f.Scale / 600, shape ? 0.08 : 0).Fit;
             var hand = Enumerable.Range(1, 13).Select(n => HandDots(n, f.View)).ToArray();
             // 손패까지: 몇 장인지 모르니 보이는 만큼 (틈이 뚜렷한 장수)
-            if (tiles == 0) for (int n = 13; n >= 4; n -= 3) if (Wide(slope, hand[n - 1], f) > 0.35) { tiles = n; break; }
+            if (tiles == 0 && hands) for (int n = 13; n >= 4; n -= 3) if (Wide(slope, hand[n - 1], f) > 0.35) { tiles = n; break; }
             if (tiles > 0) f = Climb(slope, hand[tiles - 1], f, 0.006, 3 * f.Scale / 600).Fit;
             double board = Match(slope, Board(f), f);
             tops.Add((f, board, board + (tiles > 0 ? Match(slope, hand[tiles - 1], f) : 0)));
         }
         var best = tops.MaxBy(t => t.All);
-        return new(new Fit(best.Fit.Scale / k, best.Fit.X / k, best.Fit.Y / k, best.Fit.Tall), best.Board);
+        return (new(new Fit(best.Fit.Scale / k, best.Fit.X / k, best.Fit.Y / k, best.Fit.Tall), best.Board), best.All);
     }
 
     // 조금 어긋나 있어도 되게 가로로 몇 점 옮겨 본 최고

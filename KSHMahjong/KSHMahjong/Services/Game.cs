@@ -16,6 +16,7 @@ public sealed class Game
         public required string Round { get; init; }
         public Act Act { get; set; }
         public Advice? Advice { get; set; }                 // 계산이 끝나기 전에 고르면 나중에 채워짐
+        public bool Failed { get; set; }                    // 셈하다 막힘 (화면을 잘못 읽어서 있을 수 없는 판)
         public Choice? Mine => Advice?.Of(Act);
         public bool Good => Advice is { } a && Mine is { } m && a.IsGood(m);
         public bool Miss => Advice is { } a && Mine is { } m && a.IsMiss(m);
@@ -193,6 +194,6 @@ public static class MatchLog
         var last = All.TakeLast(10).ToList();
         if (last.Count == 0) return null;
         int total = last.Sum(r => r.Total);
-        return $"최근 대국 {last.Count}판 평균 {last.Average(r => r.Rank):0.0}위" + (total >= 20 ? $", 훈수와 같은 선택 {last.Sum(r => r.Good) * 100.0 / total:0}%" : "");
+        return $"최근 대국 {last.Count}판 평균 {last.Average(r => r.Rank):0.0}위" + (total >= 20 ? $", 추천대로 둔 것 {last.Sum(r => r.Good) * 100.0 / total:0}%" : "");
     }
 }

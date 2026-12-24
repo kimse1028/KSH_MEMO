@@ -19,18 +19,7 @@ internal static class CaptureCheck
     private static readonly Pt DoraAt = new(-0.87, -0.445);
 
     // 버림패가 몇 줄 쌓인 내 차례. 늘 같은 판
-    private static Round Scene(int river = 7)
-    {
-        var round = new Core.Match(3, false).Current;
-        var bot = new Bot();
-        foreach (var step in round.Play())
-        {
-            if (step is not Ask ask) continue;
-            if (ask.Seat == 0 && ask.MyTurn && round.RiverOf(0).Count == river) break;
-            ask.Answer = bot.Choose(round.View(ask.Seat), ask);
-        }
-        return round;
-    }
+    private static Round Scene(int river = 7) => Painter.Scene(3, r => r.RiverOf(0).Count == river);
 
     private static byte[] Picture(int river)
     {

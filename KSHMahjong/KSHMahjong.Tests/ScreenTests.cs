@@ -17,7 +17,9 @@ public class ScreenTests
         + " | 손 " + string.Join(" ", v.Hand.Order()) + " | 도라 " + string.Join(" ", v.DoraIndicators) + " | 리치 " + string.Join(" ", v.Riichi)
         + $" | 남은 {v.WallLeft} 바람 {v.SeatWind} 뽑음 {v.Drawn} 순 {v.Turn} 국 {v.RoundIndex} 점수 {string.Join(",", v.Scores)} 봉 {v.Sticks}";
 
-    private static string Acts(Ask? a) => a == null ? "없음" : string.Join(", ", a.Acts.Select(x => x with { Tile = x.Kind == ActKind.ClosedKan ? Tiles.Kind(x.Tile) : x.Tile }).Select(x => x.ToString()).Order());
+    // top = 다른 사람이 이 패를 이미 부른 세기 (론 3, 퐁·깡 2, 치 1). 앱 안의 대국은 그보다 약한 것을 나한테 안 묻지만, 화면으로는 남이 부르려는 걸 알 수 없음
+    private static int Strength(ActKind k) => k switch { ActKind.Ron => 3, ActKind.Pon or ActKind.OpenKan => 2, ActKind.Chi => 1, _ => 0 };
+    private static string Acts(Ask? a, int top = 0) => a == null ? "없음" : string.Join(", ", a.Acts.Where(x => x.Kind == ActKind.Pass || a.MyTurn || Strength(x.Kind) >= top).Select(x => x with { Tile = x.Kind == ActKind.ClosedKan ? Tiles.Kind(x.Tile) : x.Tile }).Select(x => x.ToString()).Order());
 
     // 화면을 띄엄띄엄 봐도 (내 차례 말고는 looks 비율만) 판과 고를 수 있는 것이 똑같은지
     [Theory]
@@ -47,19 +49,26 @@ public class ScreenTests
                     if (seen != l.Act && seen.Kind != ActKind.Pass) { wrong++; notes.Add($"{l.Act} 을 {seen} 로 봄"); }
                     last = null;
                 }
+                int top = 0;
                 foreach (var step in r.Play())
                 {
                     if (step is not Ask ask)
                     {
+                        top = 0;
                         if (step is not Ended && random.NextDouble() < looks) { follower.Feed(ShotOf(r)); Answered(); }
                         continue;
                     }
-                    if (ask.Seat != 0) { ask.Answer = bot.Choose(r.View(ask.Seat), ask); continue; }
+                    if (ask.Seat != 0)
+                    {
+                        ask.Answer = bot.Choose(r.View(ask.Seat), ask);
+                        top = Math.Max(top, Strength(ask.Answer.Value.Kind));
+                        continue;
+                    }
                     asks++;
                     var truth = r.View(0);
                     var spot = follower.Feed(ShotOf(r));
                     Answered();
-                    string want = Seen(truth) + " :: " + Acts(ask), got = spot == null ? "못 알아챔" : Seen(spot.View) + " :: " + Acts(spot.Ask);
+                    string want = Seen(truth) + " :: " + Acts(ask), got = spot == null ? "못 알아챔" : Seen(spot.View) + " :: " + Acts(spot.Ask, top);
                     if (want != got && wrong++ < 6) notes.Add($"{seed} {ask.From}\n 진짜 {want}\n 읽음 {got}");
                     ask.Answer = bot.Choose(truth, ask);
                     if (spot != null && ask.Answer.Value.Kind is not (ActKind.Tsumo or ActKind.Ron or ActKind.NineKinds)) { last = (spot, ask.Answer.Value); answers++; }
@@ -85,29 +94,31 @@ public class ScreenTests
     [InlineData(0.5)]
     public void ReadsPaintedBoards(double tall)
     {
-        var match = new Match(3, false);
         var bot = new Bot();
         int asks = 0, boards = 0, right = 0;
         var notes = new List<string>();
         var fit = new Fit(700, 660, 372 + 110 * tall, tall);
-        do
+        for (int seed = 3; boards < 14; seed++)
         {
-            var r = match.Current;
-            foreach (var step in r.Play())
+            var match = new Match(seed, false);
+            do
             {
-                if (step is not Ask ask) continue;
-                if (ask.Seat == 0 && asks++ % 6 == 5)
+                var r = match.Current;
+                foreach (var step in r.Play())
                 {
-                    var truth = ShotOf(r, tall);
-                    var got = new Reader(new Eyes()).Read(Painter.Draw(truth, Dora(tall), 1320, (int)(744 + 220 * tall), fit), fit);
-                    boards++;
-                    if (got.Ok && Seen(got) == Seen(truth)) right++;
-                    else notes.Add($"{got.Problem}\n 진짜 {Seen(truth)}\n 읽음 {Seen(got)}");
+                    if (step is not Ask ask) continue;
+                    if (ask.Seat == 0 && asks++ % 6 == 5)
+                    {
+                        var truth = ShotOf(r, tall);
+                        var got = new Reader(new Eyes()).Read(Painter.Draw(truth, Dora(tall), 1320, (int)(744 + 220 * tall), fit), fit);
+                        boards++;
+                        if (got.Ok && Seen(got) == Seen(truth)) right++;
+                        else notes.Add($"{got.Problem}\n 진짜 {Seen(truth)}\n 읽음 {Seen(got)}");
+                    }
+                    ask.Answer = bot.Choose(r.View(ask.Seat), ask);
                 }
-                ask.Answer = bot.Choose(r.View(ask.Seat), ask);
-            }
-        } while (match.Next());
-        Assert.True(boards >= 12, $"그린 판 {boards}");
+            } while (match.Next());
+        }
         Assert.True(right == boards, $"{boards}판 중 {right}판 맞음\n" + string.Join("\n", notes.Take(6)));
     }
 
@@ -133,13 +144,25 @@ public class ScreenTests
         Assert.Equal(Seen(truth), Seen(new Reader(new Eyes()).Read(frame, fit)));
     }
 
+    // 첫 국을 컴퓨터끼리 끝까지 둬 보고 그 판이 이런 국인지
+    private static bool Ends(int seed, Func<Round, int, bool> so)
+    {
+        var r = new Match(seed, false).Current;
+        var bot = new Bot();
+        int asks = 0;
+        foreach (var step in r.Play())
+            if (step is Ask ask) { asks++; ask.Answer = bot.Choose(r.View(ask.Seat), ask); }
+        return so(r, asks);
+    }
+
     // 한 국을 이어서 읽어도 (맞춘 자리를 계속 씀) 한 장면도 안 틀림. 자리는 일부러 조금 틀리게 알려 줌.
-    // 이 국에는 줄의 첫 패가 누운 패(리치)인 곳이 있음: 바로 선 다른 패로 잘못 맞추기 쉬움
+    // 줄의 첫 패가 누운 패(리치)인 곳이 있는 국으로: 바로 선 다른 패로 잘못 맞추기 쉬움
     [Theory]
     [InlineData(11, 0)]
     [InlineData(5, 1)]
     public void StaysAlignedThroughARound(int seed, double tall)
     {
+        while (!Ends(seed, (end, asks) => asks is > 40 and < 60 && Enumerable.Range(0, 4).Any(s => ShotOf(end).Rivers[s] is var line && line.FindIndex(t => t.Side) is >= 0 and var at && at % 6 == 0))) seed++;
         var fit = new Fit(760, 830, 424 + 80 * tall, tall);
         var guess = fit with { X = fit.X + 3, Y = fit.Y - 4 };
         var r = new Match(seed, false).Current;
@@ -172,6 +195,9 @@ public class ScreenTests
     [InlineData(1852, 1036, 671, 925, 528, 1, true)]
     [InlineData(1600, 900, 700, 800, 450, 0.4, true)]
     [InlineData(1600, 900, 610, 790, 430, 0, true)]
+    [InlineData(1280, 720, 610, 700, 352, 0)]                       // 네모 한가운데에서 손패 한 장만큼 옆 (v3.10)
+    [InlineData(1280, 720, 610, 580, 352, 0)]
+    [InlineData(1280, 720, 610, 746, 352, 0)]
     public void FindsTheGameInsideTheWindow(int width, int height, double scale, double x, double y, double tall, bool buttons = false)
     {
         var r = Middle();
@@ -213,18 +239,7 @@ public class ScreenTests
     }
 
     // 버림패가 몇 줄 쌓인 내 차례
-    private static Round Middle()
-    {
-        var r = new Match(3, false).Current;
-        var bot = new Bot();
-        foreach (var step in r.Play())
-        {
-            if (step is not Ask ask) continue;
-            if (ask.Seat == 0 && ask.MyTurn && r.RiverOf(0).Count == 7) break;
-            ask.Answer = bot.Choose(r.View(ask.Seat), ask);
-        }
-        return r;
-    }
+    private static Round Middle() => Painter.Scene(3, r => r.RiverOf(0).Count == 7);
 
     // 잘못 읽은 패를 고쳐 주면 다음부터 그 모양은 그 패로 읽음
     [Fact]

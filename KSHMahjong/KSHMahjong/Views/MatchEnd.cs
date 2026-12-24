@@ -25,7 +25,7 @@ public sealed class MatchEnd : Grid
         left.Children.Add(place);
         left.Children.Add(Ui.Text(KshVoice.Say(rank == 1 ? "mahjong.match.first" : rank == 4 ? "mahjong.match.last" : "mahjong.match.mid"), 16, "TextBrush", FontWeight.SemiBold).Wrap());
         if (game.Total > 0)
-            left.Children.Add(Ui.Text($"훈수와 같은 선택 {game.Good * 100.0 / game.Total:0}% ({game.Total}번 중 {game.Good}번)", 13, "SecondaryBrush", margin: new Thickness(0, 6, 0, 0)));
+            left.Children.Add(Ui.Text($"추천대로 둔 것 {game.Good * 100.0 / game.Total:0}% ({game.Total}번 중 {game.Good}번)", 13, "SecondaryBrush", margin: new Thickness(0, 6, 0, 0)));
         var more = new Button { Content = "한 판 더", Height = 44, FontSize = 15, Padding = new Thickness(26, 0) }.Themed("PrimaryButton");
         more.Click += (_, _) => again();
         var back = new Button { Content = "처음으로", Height = 44, FontSize = 14, Margin = new Thickness(10, 0, 0, 0) }.Themed("SecondaryButton");

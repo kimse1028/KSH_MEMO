@@ -8,17 +8,21 @@ namespace KshMahjong.Core;
 internal sealed class Policy
 {
     // 사람 대국 통계(화료·방총·리치·울기 비율)와 비슷하게 맞춘 값. 여기를 바꾸면 PolicyTests 의 비율도 볼 것
-    internal static double OpenReady = 2.8, OpenOne = 2.4, OpenFar = 2.4, CallRatio = 0.85, PushReady = 0, PushOne = 250, PushFar = 600;
+    //  CallRatio: 운 뒤의 값이 안 울 때의 이만큼만 돼도 욺. PushOne·PushFar: 누가 리치했을 때 이샹텐·그 밖에서 계속 미는 값
+    //  Slower: 다른 길이 샹텐 하나 느릴 때 빼는 값. FlushFrom: 한 색 + 자패가 이만큼 모이면 혼일색 길도 봄. PairsFrom: 두 장짜리가 이만큼이면 또이또이 길도 봄
+    //  원래(v3.9.2): PushOne 250, PushFar 600, 멘젠에서는 혼일색·또이또이 길을 안 봄
+    internal static double CallRatio = 0.85, PushOne = 100, PushFar = 300, Slower = 40, FlushFrom = 8, PairsFrom = 4;
 
     [Flags]
     private enum Route { None = 0, Closed = 1, Free = 2, Value = 4, Simple = 8, Flush = 16, Triplets = 32 }
 
     private readonly record struct Way(Route Kind, int Tile, double Han);     // Tile: 역패 종류 / 혼일색 색
 
-    private readonly int[] _part = new int[34];
     private readonly int[] _after = new int[34];
+    private readonly Shanten.Fan[] _fans = new Shanten.Fan[12];     // 길마다: 14장에서 이걸 버리면
     private readonly int[] _best = new int[34];             // 버린 뒤 샹텐 (제일 좋은 길)
     private readonly int[] _wayOf = new int[34];
+    private readonly int[] _after2 = new int[12 * 34];      // [길 x 34 + 종류] 그 길에서 버린 뒤 샹텐
     private readonly int[] _unseen = new int[34];
     private readonly double[] _rates = new double[34];
     private readonly double[] _risk = new double[34];       // 종류마다 쏘일 확률 x 잃을 점수
@@ -36,33 +40,42 @@ internal sealed class Policy
         bool threat = Risks(seats, p, board, draws);
         FindWays(me, board, me.C, me.Need, me.Closed);
 
-        Compare(me, me.C, me.Need);
-        int min = 9;            // 버릴 수 있는 패만 (쿠이카에로 막힌 패가 제일 좋을 수도 있음)
-        for (int k = 0; k < 34; k++) if (me.C[k] > 0 && (banned >> k & 1) == 0 && _best[k] < min) min = _best[k];
+        Compare(me);
+        var whole = Traits.Of(me.C, board);
         double bestValue = double.MinValue;
         var pick = new Pick(-1, false, 0, 9, 0, false);
         double foldBest = double.MaxValue;
-        int foldKind = -1;
+        int foldKind = -1, low = 9;
+        for (int k = 0; k < 34; k++) if (me.C[k] > 0 && (banned >> k & 1) == 0 && _best[k] < low) low = _best[k];
         for (int k = 0; k < 34; k++)
         {
             if (me.C[k] == 0 || (banned >> k & 1) != 0) continue;
             // 접을 때: 위험이 제일 낮은 패 (같으면 여러 장 있는 것, 그다음 쓸모없는 것)
-            double fold = _risk[k] - (me.C[k] >= 2 ? 6 : 0) + (min == _best[k] ? 0 : 3) + board.Dora[k] * 4;
+            double fold = _risk[k] - (me.C[k] >= 2 ? 6 : 0) + (low == _best[k] ? 0 : 3) + board.Dora[k] * 4;
             if (fold < foldBest) { foldBest = fold; foldKind = k; }
-            if (_best[k] > min + (threat ? 1 : 0)) continue;
-
-            me.C[k]--;
-            double value = Worth(me, board, k, _best[k], draws, unseenTotal, threat, out ulong accepts, out bool riichi);
-            me.C[k]++;
-            value -= _risk[k];
-            if (value > bestValue) { bestValue = value; pick = new Pick(k, riichi, value, _best[k], accepts, false); }
+        }
+        // 길마다: 그 길의 샹텐이 제일 낮아지는 패들 가운데 값이 제일 큰 것
+        for (int w = 0; w < _wayCount; w++)
+        {
+            int min = 9;            // 버릴 수 있는 패만 (쿠이카에로 막힌 패가 제일 좋을 수도 있음)
+            for (int k = 0; k < 34; k++) if (me.C[k] > 0 && (banned >> k & 1) == 0 && _after2[w * 34 + k] < min) min = _after2[w * 34 + k];
+            if (min >= 9) continue;
+            for (int k = 0; k < 34; k++)
+            {
+                if (me.C[k] == 0 || (banned >> k & 1) != 0) continue;
+                int sh = _after2[w * 34 + k];
+                if (sh > min + (threat ? 1 : 0)) continue;
+                ulong accepts = AcceptsAfter(me, w, k);
+                me.C[k]--;
+                double value = Worth(me, board, w, k, sh, accepts, whole.Without(k, me.C), draws, unseenTotal, threat, out bool riichi);
+                me.C[k]++;
+                value -= _risk[k] + (w > 0 && _wayCount > 1 ? Slower * (_best[k] - low) : 0);
+                if (value > bestValue) { bestValue = value; pick = new Pick(k, riichi, value, sh, accepts, false); }
+            }
         }
         if (threat && foldKind >= 0 && bestValue < -_risk[foldKind])
         {
-            me.C[foldKind]--;
-            ulong accepts = AcceptsOf(me, foldKind);
-            me.C[foldKind]++;
-            return new Pick(foldKind, false, -_risk[foldKind], _best[foldKind], accepts, true);
+            return new Pick(foldKind, false, -_risk[foldKind], _best[foldKind], AcceptsAfter(me, _wayOf[foldKind], foldKind), true);
         }
         // 남은 패가 전부 막혔으면(33 에 45 로 3 을 치) 규칙으론 못 우는 자리. 끝까지 두기에서만 나오니 아무거나 버림
         if (pick.Kind < 0) return pick with { Kind = foldKind >= 0 ? foldKind : Array.FindIndex(me.C, n => n > 0) };
@@ -77,11 +90,12 @@ internal sealed class Policy
         bool threat = Risks(seats, p, board, draws);
         FindWays(me, board, me.C, me.Need, me.Closed);
         double best = 0;
+        var hand = Shanten.Hand.Of(me.C);
+        var traits = Traits.Of(me.C, board);
         for (int w = 0; w < _wayCount; w++)
         {
-            Part(me.C, _ways[w], out int need, out int cost, me.Need);
-            int sh = ShantenOf(_ways[w], need, cost);
-            double v = ValueOf(me, board, _ways[w], sh, AcceptsOfWay(_ways[w], need, cost), draws, total, threat, out _);
+            ulong accepts = Along(me, hand, _ways[w], out int sh);
+            double v = ValueOf(me, board, _ways[w], sh, accepts, traits, draws, total, threat, out _);
             if (v > best) best = v;
         }
         return best;
@@ -90,21 +104,39 @@ internal sealed class Policy
     // 버리고 난 13장의 샹텐·받는 패·대기를 적어 둠
     public void Settle(Player me, Board board)
     {
-        if (me.Riichi) return;
         ulong shape = Shanten.Accepts(me.C, out int sh, me.Need);
         me.Waits = sh == 0 ? shape : 0;
-        if (me.Closed) { me.Shanten = sh; me.Accepts = shape; return; }
-        FindWays(me, board, me.C, me.Need, false);
+        if (me.Riichi)
+        {
+            // 원래(v3.9.2): 아무것도 안 하고 돌아가서 대기가 비어 있었음 -> 리치한 손은 끝까지 둬도 한 번도 안 나는 것으로 셌음
+            (me.Shanten, me.Accepts) = (sh, me.Waits);
+            return;
+        }
+        FindWays(me, board, me.C, me.Need, me.Closed);
+        var hand = Shanten.Hand.Of(me.C);
+        if (me.Closed)
+        {
+            me.Shanten = sh;
+            me.Accepts = shape;
+            for (int w = 1; w < _wayCount; w++)
+            {
+                ulong more = Along(me, hand, _ways[w], out int s);
+                if (s > sh + 1) continue;
+                me.Shanten = Math.Max(me.Shanten, s);
+                me.Accepts |= more;
+            }
+            if (sh == 0) me.Shanten = 0;
+            return;
+        }
         int best = 9;
         ulong accepts = 0;
         for (int w = 0; w < _wayCount; w++)
         {
-            Part(me.C, _ways[w], out int need, out int cost, me.Need);
-            int s = ShantenOf(_ways[w], need, cost);
+            ulong more = Along(me, hand, _ways[w], out int s);
             if (s > best) continue;
             if (s < best) accepts = 0;
             best = s;
-            accepts |= AcceptsOfWay(_ways[w], need, cost);
+            accepts |= more;
         }
         me.Shanten = best;
         me.Accepts = accepts;
@@ -115,9 +147,7 @@ internal sealed class Policy
     {
         me.Shanten = pick.Shanten;
         me.Accepts = pick.Accepts;
-        if (me.Closed) { me.Waits = pick.Shanten == 0 ? pick.Accepts : 0; return; }
-        ulong shape = Shanten.Accepts(me.C, out int sh, me.Need);
-        me.Waits = sh == 0 ? shape : 0;
+        me.Waits = Shanten.Waits(me.C, me.Need);
     }
 
     // ================= 울기 =================
@@ -234,7 +264,21 @@ internal sealed class Policy
     private void FindWays(Player me, Board board, int[] c, int need, bool closed)
     {
         _wayCount = 0;
-        if (closed) { _ways[_wayCount++] = new Way(Route.Closed, -1, 0); return; }
+        if (closed)
+        {
+            _ways[_wayCount++] = new Way(Route.Closed, -1, 0);
+            int honors = 0, pairs = 0;
+            for (int k = 27; k < 34; k++) honors += c[k];
+            for (int k = 0; k < 34; k++) if (c[k] >= 2) pairs++;
+            for (int s = 0; s < 3; s++)
+            {
+                int own = honors;
+                for (int i = 0; i < 9; i++) own += c[s * 9 + i];
+                if (own >= FlushFrom) _ways[_wayCount++] = new Way(Route.Flush, s, 2.3);
+            }
+            if (pairs >= PairsFrom) _ways[_wayCount++] = new Way(Route.Triplets, -1, 2.2);
+            return;
+        }
 
         bool free = false, simple = true, triplets = true;
         int suits = 0, extra = 0;
@@ -262,43 +306,69 @@ internal sealed class Policy
         if (triplets) _ways[_wayCount++] = new Way(Route.Triplets, -1, 2 + extra);
     }
 
-    // 그 길에 쓰는 패만 _part 에. cost = 미리 모자란 장수 (역패 두 장 -> 한 장)
-    private void Part(int[] c, in Way way, out int need, out int cost, int melds)
+    // 그 길에 쓰는 패만. need = 만들 몸통 수, cost = 미리 모자란 장수 (역패 두 장 -> 한 장)
+    private static Shanten.Hand Part(Player me, in Shanten.Hand hand, in Way way, out int need, out int cost)
     {
-        c.AsSpan().CopyTo(_part);
-        need = melds;
+        need = me.Need;
         cost = 0;
         switch (way.Kind)
         {
             case Route.Value:
-                cost = Math.Max(0, 3 - c[way.Tile]);
-                _part[way.Tile] = Math.Max(0, c[way.Tile] - 3);
+                cost = Math.Max(0, 3 - me.C[way.Tile]);
                 need--;
-                break;
-            case Route.Simple:
-                for (int s = 0; s < 27; s += 9) _part[s] = _part[s + 8] = 0;
-                for (int k = 27; k < 34; k++) _part[k] = 0;
-                break;
-            case Route.Flush:
-                for (int k = 0; k < 27; k++) if (k / 9 != way.Tile) _part[k] = 0;
-                break;
+                return hand.Aside(way.Tile, me.C[way.Tile]);
+            case Route.Simple: return hand.Simples();
+            case Route.Flush: return hand.Flush(way.Tile);
+            default: return hand;
         }
     }
 
-    private int ShantenOf(in Way way, int need, int cost)
+    // 이 길에서 받는 패로 치는 것만
+    private static ulong Only(in Way way, int cost, ulong accepts)
     {
-        if (way.Kind == Route.Closed)
+        if (way.Kind == Route.Simple) accepts &= SimpleMask;
+        if (way.Kind == Route.Flush) accepts &= 0x1FFUL << way.Tile * 9 | HonorMask;
+        return cost > 0 ? accepts | 1UL << way.Tile : accepts;
+    }
+
+    // 13장 손이 이 길로 갈 때: 받는 패와 샹텐
+    private ulong Along(Player me, in Shanten.Hand hand, in Way way, out int shanten)
+    {
+        if (way.Kind == Route.Triplets) return Triplets(hand, me.Need, out shanten);
+        var part = Part(me, hand, way, out int need, out int cost);
+        ulong accepts = Shanten.Accepts(part, out int least, need, out int normal);
+        shanten = way.Kind == Route.Closed ? least : normal + cost;
+        return Only(way, cost, accepts);
+    }
+
+    // 14장에서 k 를 버렸을 때 w 길로 받는 패 (Compare 다음에)
+    private ulong AcceptsAfter(Player me, int w, int k)
+    {
+        ref readonly var way = ref _ways[w];
+        if (way.Kind == Route.Triplets || way.Kind == Route.Value && k == way.Tile)
         {
-            Shanten.Accepts(_part, out int sh, need);
-            return sh;
+            me.C[k]--;
+            ulong a = Along(me, Shanten.Hand.Of(me.C), way, out _);
+            me.C[k]++;
+            return a;
         }
-        return way.Kind == Route.Triplets ? TripletShanten(_part, need) : Shanten.Normal(_part, need) + cost;
+        return Only(way, way.Kind == Route.Value ? Math.Max(0, 3 - me.C[way.Tile]) : 0, _fans[w].Accepts(k));
     }
 
-    private static int TripletShanten(int[] c, int need)
+    // 또이또이 길: 커쯔 재료만 세면 됨. 받는 패 = 샹텐이 줄어드는 한 장짜리·두 장짜리
+    private static ulong Triplets(in Shanten.Hand hand, int need, out int shanten)
     {
-        int three = 0, two = 0, one = 0;
-        for (int k = 0; k < 34; k++) { if (c[k] >= 3) three++; else if (c[k] == 2) two++; else if (c[k] == 1) one++; }
+        int one = System.Numerics.BitOperations.PopCount(hand.One), two = System.Numerics.BitOperations.PopCount(hand.Two), three = System.Numerics.BitOperations.PopCount(hand.Has) - one - two;
+        shanten = TripletShanten(three, two, one, need);
+        ulong accepts = 0;
+        if (one > 0 && TripletShanten(three, two + 1, one - 1, need) < shanten) accepts |= hand.One;
+        if (two > 0 && TripletShanten(three + 1, two - 1, one, need) < shanten) accepts |= hand.Two;
+        return accepts;
+    }
+
+    // 석 장 이상, 두 장, 한 장인 종류 수로
+    private static int TripletShanten(int three, int two, int one, int need)
+    {
         three = Math.Min(three, need);
         int rest = need - three, sum = 0, pairs = two;
         int use = Math.Min(rest, pairs);
@@ -314,80 +384,49 @@ internal sealed class Policy
         return sum - 1;
     }
 
-    private ulong AcceptsOfWay(in Way way, int need, int cost)
-    {
-        if (way.Kind == Route.Triplets)
-        {
-            ulong t = 0;
-            int now = TripletShanten(_part, need);
-            for (int k = 0; k < 34; k++)
-            {
-                if (_part[k] is 0 or >= 3) continue;
-                _part[k]++;
-                if (TripletShanten(_part, need) < now) t |= 1UL << k;
-                _part[k]--;
-            }
-            return t;
-        }
-        ulong a = Shanten.Accepts(_part, out _, need);
-        if (way.Kind == Route.Simple) a &= SimpleMask;
-        if (way.Kind == Route.Flush) a &= 0x1FFUL << way.Tile * 9 | HonorMask;
-        if (cost > 0) a |= 1UL << way.Tile;
-        return a;
-    }
-
     private const ulong HonorMask = 0x7FUL << 27;
     private static readonly ulong SimpleMask = 0xFEUL | 0xFEUL << 9 | 0xFEUL << 18;
 
     // 종류마다 버린 뒤 샹텐 (_best) 과 그 길 (_wayOf)
-    private void Compare(Player me, int[] c, int melds)
+    private void Compare(Player me)
     {
         Array.Fill(_best, 9);
+        var c = me.C;
+        var hand = Shanten.Hand.Of(c);
         for (int w = 0; w < _wayCount; w++)
         {
-            var way = _ways[w];
-            Part(c, way, out int need, out int cost, melds);
+            ref readonly var way = ref _ways[w];
             if (way.Kind == Route.Triplets)
             {
-                for (int k = 0; k < 34; k++)
-                {
-                    if (c[k] == 0) continue;
-                    _part[k]--;
-                    Put(k, TripletShanten(_part, need), w);
-                    _part[k]++;
-                }
+                int one = System.Numerics.BitOperations.PopCount(hand.One), two = System.Numerics.BitOperations.PopCount(hand.Two), three = System.Numerics.BitOperations.PopCount(hand.Has) - one - two;
+                int from1 = TripletShanten(three, two, one - 1, me.Need), from2 = TripletShanten(three, two - 1, one + 1, me.Need), from3 = TripletShanten(three - 1, two + 1, one, me.Need), from4 = TripletShanten(three, two, one, me.Need);
+                for (int k = 0; k < 34; k++) if (c[k] > 0) Put(k, c[k] switch { 1 => from1, 2 => from2, 3 => from3, _ => from4 }, w);
                 continue;
             }
-            Shanten.AfterDiscard(_part, need, _after);
-            int whole = way.Kind == Route.Closed ? 9 : Shanten.Normal(_part, need) + cost;
+            ref var fan = ref _fans[w];
+            fan.Load(Part(me, hand, way, out int need, out int cost), need);
+            fan.After(_after);
+            int whole = way.Kind == Route.Closed ? 9 : fan.Normal + cost;
             for (int k = 0; k < 34; k++)
             {
                 if (c[k] == 0) continue;
                 int s;
                 if (way.Kind == Route.Value && k == way.Tile) s = c[k] > 3 ? whole : whole + 1;
-                else s = _part[k] == 0 ? whole : _after[k] + cost;        // 그 길에서 안 쓰는 패는 버려도 그대로
+                else s = !fan.Has(k) ? whole : _after[k] + cost;        // 그 길에서 안 쓰는 패는 버려도 그대로
                 Put(k, s, w);
             }
         }
 
         void Put(int k, int s, int w)
         {
+            _after2[w * 34 + k] = s;
             if (s < _best[k] || s == _best[k] && _ways[w].Han > _ways[_wayOf[k]].Han) { _best[k] = s; _wayOf[k] = w; }
         }
     }
 
-    private ulong AcceptsOf(Player me, int k)
+    private double Worth(Player me, Board board, int w, int k, int shanten, ulong accepts, in Traits traits, int draws, int unseen, bool threat, out bool riichi)
     {
-        Part(me.C, _ways[_wayOf[k]], out int need, out int cost, me.Need);
-        return AcceptsOfWay(_ways[_wayOf[k]], need, cost);
-    }
-
-    private double Worth(Player me, Board board, int k, int shanten, int draws, int unseen, bool threat, out ulong accepts, out bool riichi)
-    {
-        var way = _ways[_wayOf[k]];
-        Part(me.C, way, out int need, out int cost, me.Need);
-        accepts = AcceptsOfWay(way, need, cost);
-        double best = ValueOf(me, board, way, shanten, accepts, draws, unseen, threat, out riichi);
+        double best = ValueOf(me, board, _ways[w], shanten, accepts, traits, draws, unseen, threat, out riichi);
         // 이미 버린 패로 나는 대기 (후리텐): 론이 안 됨
         if (shanten == 0 && ((accepts & me.River) != 0 || (accepts >> k & 1) != 0)) { best *= 0.55; if (Tiles34(accepts) < 5) riichi = false; }
         return best;
@@ -405,58 +444,77 @@ internal sealed class Policy
     }
 
     // 13장 손의 값 = 화료 확률 x 어림 점수 - (위협이 있으면) 계속 미는 값
-    private double ValueOf(Player me, Board board, in Way way, int shanten, ulong accepts, int draws, int unseen, bool threat, out bool riichi)
+    private double ValueOf(Player me, Board board, in Way way, int shanten, ulong accepts, in Traits traits, int draws, int unseen, bool threat, out bool riichi)
     {
         riichi = false;
         int tiles = Tiles34(accepts);
         double advance = tiles / (double)Math.Max(1, unseen);
         bool closed = way.Kind == Route.Closed;
+        if (shanten == 0 && me.Closed && !closed) return double.MinValue / 4;       // 멘젠 텐파이면 멘젠 길에서 셈
         if (shanten == 0)
         {
             riichi = closed && board.WallLeft >= 4 && tiles > 0 && !me.Dama;
-            // 리치하면 상대가 접어서 론이 조금 줆
-            advance *= closed ? 2.0 : OpenReady;
+            // 끝패·자패 대기는 남이 잘 버림
             if ((accepts & (HonorMask | ~SimpleMask & 0x7FFFFFFUL)) != 0) advance *= 1.12;
         }
-        else if (!closed) advance *= shanten == 1 ? OpenOne : OpenFar;     // 울어서도 나아감
-        double win = Odds.Win(shanten, Math.Min(0.95, advance), draws, threat);
-        double value = Odds.Points(Han(me, board, way, shanten), me.Dealer) + board.Bonus + (me.Dealer ? 500 : 0);
+        double win = Odds.Win(shanten, advance, draws, threat, !closed);
+        double value = (shanten == 0 ? Ready(me, board, accepts, riichi) : Odds.Points(Han(me, board, way, shanten, traits), me.Dealer)) + board.Bonus + (me.Dealer ? 500 : 0);
         double v = win * value;
         if (shanten == 0) v += (1 - win) * 0.35 * 1500;             // 유국 때 텐파이 값
-        if (threat) v -= shanten == 0 ? PushReady : shanten == 1 ? PushOne : PushFar;
+        if (threat) v -= shanten == 0 ? 0 : shanten == 1 ? PushOne : PushFar;
         // 같은 값일 때 쓸모 있는 모양을 남기는 작은 차이
         return v + tiles * 1.2 - shanten * 30;
     }
 
     // 났을 때 어림 판수
-    private double Han(Player me, Board board, in Way way, int shanten)
+    private static double Han(Player me, Board board, in Way way, int shanten, in Traits traits)
     {
-        double han = me.MeldDora + me.RedCount;
-        int yaochu = 0, flush0 = 0, flush1 = 0, flush2 = 0, honors = 0;
-        for (int k = 0; k < 34; k++)
-        {
-            int n = me.C[k];
-            if (n == 0) continue;
-            han += n * board.Dora[k];
-            if (k >= 27)
-            {
-                honors += n;
-                if (n >= 2 && board.Valued(k, me.Wind) && !(way.Kind == Route.Value && way.Tile == k)) han += n >= 3 ? 1 : 0.35;
-            }
-            else if (k < 9) flush0 += n; else if (k < 18) flush1 += n; else flush2 += n;
-            if (Tiles.IsYaochu(k)) yaochu += n;
-        }
+        double han = me.MeldDora + me.RedCount + traits.Dora;
+        for (int k = 27; k < 34; k++)
+            if (me.C[k] >= 2 && board.Valued(k, me.Wind) && !(way.Kind == Route.Value && way.Tile == k)) han += me.C[k] >= 3 ? 1 : 0.35;
         if (way.Kind != Route.Closed)
         {
-            if (way.Kind != Route.Simple && yaochu == 0 && AllSimpleMelds(me)) han += 0.5;
+            if (way.Kind != Route.Simple && traits.Yaochu == 0 && AllSimpleMelds(me)) han += 0.5;
             return han + way.Han;
         }
-        han += 1.75;                                                    // 리치 + 쯔모·일발·뒷도라 평균
-        if (yaochu == 0) han += 0.85; else if (yaochu <= shanten) han += 0.35;
-        if (honors == 0) han += 0.25;                                   // 핑후
-        int most = Math.Max(flush0, Math.Max(flush1, flush2)), off = flush0 + flush1 + flush2 - most;
-        if (off <= shanten) han += 2;
+        han += Luck + 1;                                                // 리치 + 쯔모·일발·뒷도라 평균
+        han += Hints.Han(traits, shanten);
+        if (traits.Suited - traits.MostSuited <= shanten) han += 2;
         return han;
+    }
+
+    private const double Luck = 0.75;
+
+    // 내가 가진 장수 (내놓은 몸통까지)
+    private static int Own(Player me, int k)
+    {
+        int n = me.C[k];
+        for (int i = 0; i < me.MeldCount; i++)
+        {
+            var m = me.Melds[i];
+            if (m.Run) n += k >= m.Kind && k <= m.Kind + 2 ? 1 : 0;
+            else if (m.Kind == k) n += m.Kan ? 4 : 3;
+        }
+        return n;
+    }
+
+    // 텐파이: 기다리는 패마다 진짜 점수를 매겨 평균 (역이 없는 쪽은 0점)
+    private double Ready(Player me, Board board, ulong accepts, bool riichi)
+    {
+        int dora = me.MeldDora + me.RedCount, tiles = 0;
+        for (int k = 0; k < 34; k++) if (me.C[k] > 0) dora += me.C[k] * board.Dora[k];
+        double sum = 0;
+        var ctx = new Score.Context(me.Dealer, board.RoundWind, me.Wind, riichi, false);
+        for (ulong left = accepts; left != 0; left &= left - 1)
+        {
+            int k = System.Numerics.BitOperations.TrailingZeroCount(left), n = _unseen[k];
+            if (n == 0 || Own(me, k) >= 4) continue;
+            tiles += n;
+            me.C[k]++;
+            if (Score.Evaluate(me.C, k, ctx, dora + board.Dora[k], me.Melds.AsSpan(0, me.MeldCount)) is { } r) sum += n * (r.Yakuman ? r.Total : Odds.Points(r.Han + (riichi ? Luck : 0), me.Dealer));
+            me.C[k]--;
+        }
+        return tiles == 0 ? 0 : sum / tiles;
     }
 
     private static bool AllSimpleMelds(Player me)

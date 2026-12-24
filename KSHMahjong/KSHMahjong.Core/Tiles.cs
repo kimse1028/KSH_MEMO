@@ -20,6 +20,7 @@ public static class Tiles
     public static int Number(int kind) => kind % 9 + 1;      // 수패 1~9
     public static bool IsTerminal(int kind) => kind < 27 && (kind % 9 == 0 || kind % 9 == 8);
     public static bool IsYaochu(int kind) => IsHonor(kind) || IsTerminal(kind);
+    internal const ulong YaochuMask = 0x101UL | 0x101UL << 9 | 0x101UL << 18 | 0x7FUL << 27;     // 요구패(1·9·자패)인 종류
 
     private static readonly string[] SuitNames = { "만", "통", "삭" };
     private static readonly string[] HonorNames = { "동", "남", "서", "북", "백", "발", "중" };

@@ -11,10 +11,12 @@ public sealed record Choice(Act Act, int Runs)
     public double WinPoints { get; init; }          // 났을 때 평균 점수
     public double RiichiRate { get; init; }
     public double FirstRisk { get; init; }          // 지금 버리는 패가 바로 쏘일 확률
+    public (int Seat, double Rate) Quiet { get; init; }         // 그 가운데 리치 안 한 사람: 제일 잘 쏘이는 자리와 그 확률
     public IReadOnlyList<double> Rank { get; init; } = Array.Empty<double>();   // 마지막에 1~4위로 끝날 확률
     public double Value { get; init; }              // 순위까지 친 점수 (이걸로 줄 세움)
     public double Behind { get; init; }             // 제일 좋은 선택보다 모자란 만큼 (0 이상)
     public double Error { get; init; }              // Behind 의 오차 (표준오차)
+    public Outlook Outlook { get; init; } = Outlook.None;       // 이걸 고르면 어떤 역으로 나게 되는지
     public double AverageRank => Rank.Count == 4 ? Rank[0] + 2 * Rank[1] + 3 * Rank[2] + 4 * Rank[3] : 0;
 }
 
@@ -87,7 +89,34 @@ public sealed class Coach
         // 넘기기에도 버려진 패를 적어 둠 (넘기면 이번 순 후리텐)
         _acts = ask.Acts.Select(a => a.Kind == ActKind.Pass ? a with { Tile = ask.Tile } : a).ToList();
         _scale = Scale(view.LastRound);
-        _habit = new Bot().Choose(view, ask);
+        _habit = _acts.Count == 1 ? _acts[0] : new Bot().Choose(view, ask);
+    }
+
+    // 상대 차례: 고를 것은 없고 지금 손(13장)이 어떤 역으로 갈지만 봄
+    public static Outlook Look(GameView view, int seed = 1, int runs = 1000, CancellationToken cancel = default)
+    {
+        if (view.Hand.Count % 3 != 1) throw new ArgumentException("내 차례에는 Solve");
+        // 마지막에 버린 사람 다음부터 뽑음 (아무도 안 버렸으면 오야부터)
+        int last = view.DealerSeat + 3, order = 0;
+        for (int q = 0; q < 4; q++) foreach (var t in view.Rivers[q]) if (t.Order > order) (order, last) = (t.Order, q);
+        var coach = new Coach(view, new Ask(0, new[] { new Act(ActKind.Pass) }, -1, last % 4), seed);
+        var tally = new Tally { Act = new Act(ActKind.Pass), Each = new float[runs * 3] };
+        coach.Play(new[] { tally }, 0, runs, cancel);
+        // 잘 안 나는 손은 난 횟수가 적어서 역 비율이 흔들림 -> 150번쯤 날 때까지 더 둬 봄 (세 배까지만)
+        int more = Math.Min(runs * 3, runs * 150 / Math.Max(1, tally.Wins));
+        if (tally.Wins > 0 && more > runs) coach.Play(new[] { tally }, runs, more, cancel);
+        return coach.OutlookOf(tally);
+    }
+
+    private Outlook OutlookOf(Tally t) => YakuBits.Outlook(t.Yaku, t.Wins, t.Runs) with { Fixed = Fixed(t.Act).Distinct().ToArray() };
+
+    // 이걸 고르고 나면 이미 붙어 있는 역. 나머지는 몇 번을 둬 봐도 다 붙었을 뿐, 앞으로 달라질 수 있음
+    private IEnumerable<string> Fixed(Act act)
+    {
+        if (_view.Riichi[0] || act.Kind == ActKind.Riichi) yield return YakuBits.Riichi;
+        var kinds = _view.Melds[0].Where(m => !m.Run).Select(m => m.Kind);
+        if (act.Kind == ActKind.Pon || act.IsKan) kinds = kinds.Append(Tiles.Kind(act.Tile));
+        foreach (int k in kinds) if (k >= Tiles.East && _board.Valued(k, _seats[0].Wind)) yield return YakuBits.Honor(k);
     }
 
     // 처음(모두 25,000점)일 때 점수 1점이 순위 가치로 얼마인지 -> 값을 "점수" 단위로 되돌리는 비율
@@ -105,10 +134,12 @@ public sealed class Coach
     private sealed class Tally
     {
         public required Act Act;
-        public int Runs, Wins, Deals, Tsumos, Draws, Riichis, Hidden;     // Hidden: 리치 안 한 사람에게 바로 쏘임
+        public int Runs, Wins, Deals, Tsumos, Draws, Riichis;
+        public readonly int[] Hidden = new int[4];                        // 자리마다: 리치 안 했는데 첫 버림패로 바로 쏘임
         public double Points, WinPoints, Value;
         public readonly double[] Rank = new double[4];
-        public readonly float[] Each = new float[Stages[^1]];
+        public float[] Each = new float[Stages[^1]];
+        public readonly int[] Yaku = new int[YakuBits.Count];
         public bool Alive = true;
     }
 
@@ -185,12 +216,12 @@ public sealed class Coach
                     t.Value += value;
                     t.Points += o.D0;
                     for (int r = 0; r < 4; r++) t.Rank[r] += rank[r];
-                    if (o.Winner == 0) { t.Wins++; t.WinPoints += o.Points; }
+                    if (o.Winner == 0) { t.Wins++; t.WinPoints += o.Points; YakuBits.Add(t.Yaku, o.Yaku); }
                     else if (o.Winner > 0 && o.Loser == 0) t.Deals++;
                     else if (o.Winner > 0 && o.Loser < 0) t.Tsumos++;
                     else if (o.Winner < 0) t.Draws++;
                     if (o.Riichi) t.Riichis++;
-                    if (o.AtOnce > 0 && !_view.Riichi[o.AtOnce]) t.Hidden++;
+                    if (o.AtOnce > 0 && !_view.Riichi[o.AtOnce]) t.Hidden[o.AtOnce]++;
                 }
                 return local;
             },
@@ -200,9 +231,10 @@ public sealed class Coach
                     for (int i = 0; i < live.Length; i++)
                     {
                         Tally a = live[i], b = local.Item2[i];
-                        a.Runs += b.Runs; a.Wins += b.Wins; a.Deals += b.Deals; a.Tsumos += b.Tsumos; a.Draws += b.Draws; a.Riichis += b.Riichis; a.Hidden += b.Hidden;
+                        a.Runs += b.Runs; a.Wins += b.Wins; a.Deals += b.Deals; a.Tsumos += b.Tsumos; a.Draws += b.Draws; a.Riichis += b.Riichis;
                         a.Points += b.Points; a.WinPoints += b.WinPoints; a.Value += b.Value;
-                        for (int r = 0; r < 4; r++) a.Rank[r] += b.Rank[r];
+                        for (int r = 0; r < 4; r++) { a.Rank[r] += b.Rank[r]; a.Hidden[r] += b.Hidden[r]; }
+                        for (int y = 0; y < a.Yaku.Length; y++) a.Yaku[y] += b.Yaku[y];
                     }
             });
     }
@@ -236,6 +268,7 @@ public sealed class Coach
         //  상대의 진짜 손패를 놓고 다시 둬 본 845 자리: 버리기끼리는 1.5배면 계산 +264 인데 실제 -17 (3배부터 남음, +184),
         //  울기·넘기기·리치 여부는 2배면 실제로도 뚜렷이 이득 (+400 ~ +1,400) -> 버리기끼리만 더 엄하게
         //  이 기준을 정한 뒤 새로 둔 570 자리에서 다시 잼: 뒤집은 33번의 실제 평균 +450 (오차 113), 79% 가 더 나음
+        //  v3.10 (컴퓨터가 역을 보고 두게 고친 뒤) 777 자리에서 또 잼: 뒤집은 41번의 실제 평균 +378 (오차 124), 73% 가 더 나음
         //  (넘기기는 _acts 안에서 버려진 패를 적어 두므로 종류로만 견줌)
         if (all.FirstOrDefault(t => t.Alive && (t.Act == _habit || t.Act.Kind == ActKind.Pass && _habit.Kind == ActKind.Pass)) is { } habit && habit != best)
         {
@@ -248,12 +281,14 @@ public sealed class Coach
         {
             var (mean, error) = Gap(best, t);
             double n = t.Runs;
+            int quiet = Array.IndexOf(t.Hidden, t.Hidden.Max());
             list.Add(new Choice(t.Act.Kind == ActKind.Pass ? new Act(ActKind.Pass) : t.Act, t.Runs)
             {
                 WinRate = t.Wins / n, DealInRate = t.Deals / n, LoseToTsumoRate = t.Tsumos / n, DrawRate = t.Draws / n,
-                Points = t.Points / n, WinPoints = t.Wins == 0 ? 0 : t.WinPoints / t.Wins, RiichiRate = t.Riichis / n, FirstRisk = t.Act.IsDiscard ? FirstRisk(Tiles.Kind(t.Act.Tile), t.Hidden / n) : 0,
+                Points = t.Points / n, WinPoints = t.Wins == 0 ? 0 : t.WinPoints / t.Wins, RiichiRate = t.Riichis / n, FirstRisk = t.Act.IsDiscard ? FirstRisk(Tiles.Kind(t.Act.Tile), t.Hidden.Sum() / n) : 0, Quiet = (quiet, t.Hidden[quiet] / n),
                 Rank = t.Rank.Select(r => r / n).ToArray(), Value = t.Value / n,
                 Behind = t == best ? 0 : Math.Max(0, mean), Error = error,
+                Outlook = OutlookOf(t),
             });
         }
         return new Advice(list.OrderBy(c => c.Act == (best.Act.Kind == ActKind.Pass ? new Act(ActKind.Pass) : best.Act) ? -1 : c.Behind).ThenByDescending(c => c.Value).ToList(), done);

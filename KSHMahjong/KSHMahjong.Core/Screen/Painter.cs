@@ -12,6 +12,25 @@ internal sealed class Painter
     // png: 패 번호 -> 무늬 그림 파일
     public Painter(Func<int, Stream> png) => _faces = new(() => Enumerable.Range(0, Tiles.Ids).Select(id => { using var s = png(id); return LoadFace(s); }).ToArray());
 
+    // 그릴 판 고르기: 컴퓨터끼리 둔 첫 국에서 here 가 참이 되는 첫 내 차례. seed 번 판에 없으면 그다음 판들에서 찾음 (v3.10)
+    //  원래: 점검마다 판 번호를 하나씩 못 박았음 -> 컴퓨터가 두는 법(Policy)이 바뀌면 그 판에 그런 자리가 없어짐
+    public static Round Scene(int seed, Func<Round, bool> here)
+    {
+        const int most = 500;
+        for (int n = seed; n < seed + most; n++)
+        {
+            var round = new Match(n, false).Current;
+            var bot = new Bot();
+            foreach (var step in round.Play())
+            {
+                if (step is not Ask ask) continue;
+                if (ask.Seat == 0 && ask.MyTurn && here(round)) return round;
+                ask.Answer = bot.Choose(round.View(ask.Seat), ask);
+            }
+        }
+        throw new InvalidOperationException($"{seed}번부터 {most}판에 그런 자리가 없음");
+    }
+
     // 규칙 엔진의 판 -> 작혼이 보여 주는 모양 (울려 나간 패는 버림패에서 빠지고, 몸통은 오른쪽부터)
     public static Shot ShotOf(Round r, Pt dora, double tall = 0)
     {

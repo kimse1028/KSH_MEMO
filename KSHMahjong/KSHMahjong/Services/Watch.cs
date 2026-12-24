@@ -226,19 +226,42 @@ public sealed class Watch
     // 찍힌 그림을 파일로 (다르게 읽을 때 보여 주기용). 이 PC 의 사진 폴더에만 둠
     public static string PictureFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "KSH Mahjong");
 
-    public static string? SavePicture(Frame frame)
+    // note = 그때 어떻게 읽고 있었는지 (Describe). 그림 파일 안에 글로 같이 들어감 (v3.10)
+    public static string? SavePicture(Frame frame, string? note = null)
     {
         try
         {
             Directory.CreateDirectory(PictureFolder);
             string path = Path.Combine(PictureFolder, $"작혼 {DateTime.Now:yyyy-MM-dd HHmmss}.png");
-            File.WriteAllBytes(path, frame.Png());
+            File.WriteAllBytes(path, frame.Png(note));
             return path;
         }
         catch
         {
             return null;
         }
+    }
+
+    // 읽은 상태를 글로: 그림만 보고는 왜 막혔는지 모를 때가 있음 (가려진 곳, 앞 장면의 기억, 안에서 난 오류)
+    public string Describe(Look look)
+    {
+        var (seen, frame) = (look.Seen, look.Frame);
+        var lines = new List<string>
+        {
+            $"KSH Mahjong {typeof(Watch).Assembly.GetName().Version?.ToString(3)}",
+            $"상태 {seen.State}{(seen.Covered ? " (가려짐)" : "")} {look.Why} {seen.Shot?.Problem}",
+            $"그림 {frame?.Width}x{frame?.Height} 자리 {_watcher.Fit}",
+            $"국 {_watcher.Follower.RoundName} ({_watcher.Follower.Rounds}번째) 오야 {_watcher.Follower.Dealer}",
+        };
+        if (seen.Shot is { } shot)
+        {
+            static string Row(IEnumerable<Seen> tiles) => string.Join(' ', tiles.Select(t => (t.Tile < 0 ? "?" : Tiles.Format(new[] { t.Tile })) + (t.Side ? "'" : "") + (t.Sure < 0.9 ? $"({t.Sure:F2})" : "")));
+            lines.Add($"손패 {Row(shot.Hand)} + {(shot.Drawn is { } d ? Row(new[] { d }) : "-")} (또렷한 것 {shot.HandSeen}장)");
+            for (int s = 0; s < 4; s++) lines.Add($"자리 {s}: 버림패 {Row(shot.Rivers[s])} | 운 패 {string.Join(" / ", shot.Melds[s].Select(m => $"{m.Meld.Name} {Row(m.Tiles)}"))}");
+            lines.Add($"도라 {Row(shot.Dora)} 점수 {string.Join(' ', shot.Scores.Select(v => v?.ToString() ?? "?"))} 불 {shot.Turn}");
+        }
+        if (_watcher.Fault is { } fault) lines.Add("오류 " + fault);
+        return string.Join('\n', lines);
     }
 
     // 그 칸을 똑바로 편 그림 (고칠 때 보여 줌)
