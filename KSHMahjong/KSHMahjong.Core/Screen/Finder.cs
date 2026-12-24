@@ -128,6 +128,7 @@ public static class Finder
 
     public static Found? Find(Frame frame, Eyes eyes)
     {
+        Found? doubtful = null;
         foreach (var box in Boxes(frame))
         {
             var found = Refine(frame, box);
@@ -137,15 +138,29 @@ public static class Finder
             eyes.Reset();
             // 카메라가 재 놓은 것과 조금 다른 기기: 판의 선에 맞추면 손패와 도라가 어긋남 -> 손패와 도라는 네모 그대로, 판은 선에 맞춘 자리로 (v3.9.3)
             // 원래(v3.9.2): 이런 기기에서는 "못 찾음"
+            Found? here = null;
             if (plain >= Enough && plain > trust * 1.02)
             {
                 var table = Table(frame, box);
-                return new Found(box, table.Score, table.Fit);
+                here = new Found(box, table.Score, table.Fit);
             }
-            if (trust >= Enough) return Closer(frame, found, trust, eyes);
+            else if (trust >= Enough) here = Closer(frame, found, trust, eyes);
+            if (here?.Score >= Clear) return here;
+            if (here?.Score > (doubtful?.Score ?? -1)) doubtful = here;
         }
-        return Sweep(frame, eyes);
+        // 손패는 같은 간격으로 놓여서 한 장씩 밀린 자리에서도 잘 읽힘. 점수판의 선까지 겹쳐야 그 자리임 (v3.9.3)
+        //  안 겹치면 (네모 한가운데가 게임 한가운데가 아니거나, 뭔가가 판을 덮음) 처음부터 훑은 자리와 견줘서 뚜렷이 나은 쪽
+        //  원래: 손패만 읽히면 바로 그 자리로 정했음
+        var swept = Sweep(frame, eyes);
+        if (doubtful is not { } first || swept is not { } second) return doubtful ?? swept;
+        double Worth(Found x) => Reader.Trust(frame, x.Fit, eyes) + 4 * x.Score;
+        var pick = Worth(second) > Worth(first) + 0.5 ? second : first;
+        eyes.Reset();
+        return pick;
     }
+
+    // 점수판의 선이 이만큼 겹치면 틀림없음. 재 보니 진짜 화면의 맞는 자리는 0.53~0.70, 손패 한 장만큼 밀린 자리는 0.45 까지
+    private const double Clear = 0.5;
 
     // 판의 선만 보고 맞춘 자리 (손패는 안 봄). 카메라가 1% 만 달라도 판이 위아래로 0.03 까지 밀려서 여러 곳에서 출발해 봄
     private static Found Table(Frame frame, Fit box)
@@ -249,7 +264,7 @@ public static class Finder
         var tried = picks.Select(p => Refine(frame, p.Fit, p.Fit.Tall > 0, true, 1)).Select(p => (Found: p, Trust: Reader.Trust(frame, p.Fit, eyes))).ToList();
         eyes.Reset();
         if (tried.Count == 0) return null;
-        var pick = tried.MaxBy(t => t.Trust + t.Found.Score);
+        var pick = tried.MaxBy(t => t.Trust + 4 * t.Found.Score);             // 원래: 선을 1배로 -> 손패가 거의 같으면 비율이 조금 틀린 쪽을 고르기도 했음
         if (pick.Trust < Enough) return null;
         return Closer(frame, pick.Found, pick.Trust, eyes);
     }

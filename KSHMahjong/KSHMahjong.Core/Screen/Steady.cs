@@ -29,7 +29,9 @@ public sealed class Steady
     private readonly List<Cell>[] _rivers = { new(), new(), new(), new() };
     private readonly List<Group>[] _melds = { new(), new(), new(), new() };
     private readonly List<Cell> _dora = new();
-    private (List<int> Tiles, bool Drawn, int River)? _hand;            // 두 번 이어서 똑같이 본 마지막 손패 (뽑은 패까지). River = 그때 내 버림패 수
+    // 두 번 이어서 똑같이 본 마지막 손패 (뽑은 패까지). River = 그때 놓여 있던 내 버림패, Taken = 그때까지 남이 울어 간 내 버림패
+    private sealed record Held(List<int> Tiles, bool Drawn, Cell[] River, List<int> Taken);
+    private Held? _hand;
     private Seen? _drew;                                                // 그때 뽑아 들고 있던 패
     private (int Seat, Seen Tile, int Ago)? _taken;                     // 방금 울려 나간 버림패
     private int _dealer = -1, _otherDealer, _new, _odd, _doubt;
@@ -121,17 +123,31 @@ public sealed class Steady
     // 두 번 이어서 똑같이 본 장면
     public void Confirm(Shot shot)
     {
-        _hand = (shot.Hand.Concat(shot.Drawn is { } d ? new[] { d } : Array.Empty<Seen>()).Select(t => t.Tile).ToList(), shot.Drawn != null, _rivers[0].Count);
+        _hand = new(shot.Hand.Concat(shot.Drawn is { } d ? new[] { d } : Array.Empty<Seen>()).Select(t => t.Tile).ToList(), shot.Drawn != null, _rivers[0].ToArray(), FromMe(Groups));
         _drew = shot.Drawn;
+    }
+
+    private IEnumerable<IEnumerable<SeenMeld>> Groups => _melds.Select(g => g.Select(m => m.Now));
+
+    // 남이 울어 간 내 버림패
+    private static List<int> FromMe(IEnumerable<IEnumerable<SeenMeld>> melds)
+        => melds.SelectMany((g, q) => g.Where(m => q > 0 && m.Meld.Called >= 0 && (q + m.Meld.From) % 4 == 0).Select(m => m.Meld.Called)).ToList();
+
+    // 그 뒤로 내가 버린 패: 내 줄에 새로 놓인 것과, 놓자마자 남이 울어 간 것
+    private List<int> Put(Held was)
+    {
+        var taken = FromMe(Groups);
+        foreach (int t in was.Taken.Concat(was.River.Except(_rivers[0]).Select(c => c.Now.Tile))) taken.Remove(t);
+        return _rivers[0].Except(was.River).Select(c => c.Now.Tile).Concat(taken).ToList();
     }
 
     // 손패에서 까닭 없이 사라진 장수 (그사이 내가 버리거나 울어서 내놓은 것은 뺌)
     private int Changed(Shot raw)
     {
-        var left = new List<int>(_hand!.Value.Tiles);
+        var left = new List<int>(_hand!.Tiles);
         foreach (var t in raw.Hand.Append(raw.Drawn ?? new(-1, 0, default))) left.Remove(t.Tile);
         foreach (var g in left.GroupBy(Tiles.Kind).Where(g => g.Count() == 4).ToArray()) left.RemoveAll(t => Tiles.Kind(t) == g.Key);        // 안깡
-        int put = Math.Max(0, raw.Rivers[0].Count - _hand.Value.River), called = raw.Melds[0].Skip(_melds[0].Count).Sum(m => m.Meld.Tiles.Count);
+        int put = Math.Max(Put(_hand).Count, raw.Rivers[0].Count - _hand.River.Length), called = raw.Melds[0].Skip(_melds[0].Count).Sum(m => m.Meld.Tiles.Count);
         return left.Count - raw.Hand.Count(t => t.Tile < 0) - put - called;
     }
 
@@ -269,7 +285,7 @@ public sealed class Steady
         if (_hand is not { } was) return null;
         var gone = new List<int>(was.Tiles);
         foreach (var t in shot.Hand.Append(shot.Drawn ?? new(-1, 0, default))) gone.Remove(t.Tile);
-        foreach (var c in _rivers[0].Skip(was.River)) gone.Remove(c.Now.Tile);
+        foreach (int t in Put(was)) gone.Remove(t);
         var kinds = gone.Select(Tiles.Kind).Order().ToArray();
         if (gone.Count == 4 && kinds[0] == kinds[3]) return new Meld(MeldKind.ClosedKan, gone, -1, 0);
         var taken = _taken is { Seat: > 0, Tile.Tile: >= 0 } t0 ? t0 : (Seat: 0, Tile: new Seen(-1, 0, default), Ago: 0);
@@ -301,7 +317,9 @@ public sealed class Steady
         var known = new List<int>(_hand?.Tiles ?? new());
         int odd = Misplaced(raw.Hand);
         var fresh = Enumerable.Range(0, raw.Hand.Count).OrderBy(i => i == odd).Where(i => raw.Hand[i].Tile >= 0 && !known.Remove(raw.Hand[i].Tile)).ToList();
-        bool still = _hand is { } was && raw.Rivers[0].Count <= was.River && raw.Melds[0].Count <= _melds[0].Count && fresh.Count <= 2;
+        // 그 뒤로 내가 버리지도 울지도 않았음. 메뉴에 가려진 사이에 버렸거나 버리자마자 울려 나갔을 수도 있어서 기억과 남의 운 패까지 봄
+        bool still = _hand is { } was && Put(was).Count == 0 && raw.Rivers[0].Count <= _rivers[0].Count && FromMe(raw.Melds).Count <= FromMe(Groups).Count
+            && raw.Melds[0].Count <= _melds[0].Count && fresh.Count <= 2;
         fresh.RemoveAll(i => raw.Hand[i].Sure >= (still ? sure : clear) && i != odd);
         // 앞에서 뽑아 둔 패 하나만 안 맞음: 가렸거나 방금 버려서 날아가는 중
         bool hid = still && _drew is { } drew && known.Count == 1 && known[0] == drew.Tile && !(raw.Drawn is { } d0 && (d0.Tile == drew.Tile || d0.Sure >= sure));
@@ -345,7 +363,7 @@ public sealed class Steady
         foreach (var t in shot.Hand) left.Remove(t.Tile);
         // 뽑은 패를 들고 있던 그대로면 그것도 뺌. 새로 뽑은 패는 앞 손패에 없음
         if (was.Drawn && shot.Drawn is { } d) left.Remove(d.Tile);
-        foreach (var c in _rivers[0].Skip(was.River)) left.Remove(c.Now.Tile);
+        foreach (int t in Put(was)) left.Remove(t);
         left = left.OrderBy(Tiles.SortKey).ToList();
         if (left.Count != blank.Length)
         {

@@ -172,6 +172,9 @@ public class ScreenTests
     [InlineData(1852, 1036, 671, 925, 528, 1, true)]
     [InlineData(1600, 900, 700, 800, 450, 0.4, true)]
     [InlineData(1600, 900, 610, 790, 430, 0, true)]
+    [InlineData(1280, 720, 610, 700, 352, 0)]                       // 네모 한가운데에서 손패 한 장만큼 옆 (v3.9.3)
+    [InlineData(1280, 720, 610, 580, 352, 0)]
+    [InlineData(1280, 720, 610, 746, 352, 0)]
     public void FindsTheGameInsideTheWindow(int width, int height, double scale, double x, double y, double tall, bool buttons = false)
     {
         var r = Middle();

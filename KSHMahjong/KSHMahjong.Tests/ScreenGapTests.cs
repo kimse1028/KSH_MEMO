@@ -26,6 +26,7 @@ public class ScreenGapTests
             c.Scores[s] = t.Scores[s];
             c.Rivers[s].AddRange(t.Rivers[s]);
             c.Melds[s].AddRange(t.Melds[s]);
+            (c.Ends[s], c.Blurred[s]) = (t.Ends[s], t.Blurred[s]);
         }
         return c;
     }
@@ -114,6 +115,51 @@ public class ScreenGapTests
         }
         // 다른 것: 가려진 사이에 리치 선언패가 울려 나가면 다음 패를 버릴 때까지 리치인 줄 모름
         Assert.True(asks > 3000 && blocked == 0 && wrong <= asks * 0.003, $"{asks}자리 중 막힘 {blocked}, 다름 {wrong}\n" + string.Join("\n", notes));
+    }
+
+    // 메뉴에 가려진 사이에 버렸거나 버리자마자 울려 나간 패를 아직 손에 든 것으로 보지 않음
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void KnowsWhatIDiscardedBehindAMenu(bool called)
+    {
+        var mine = ShotOf(Until(11, r => r.RiverOf(0).Count == 4));
+        int put = mine.Drawn!.Tile;
+        var after = Copy(mine);
+        (after.Drawn, after.Turn) = (null, 0);
+        var steady = new Steady();
+        Shot See(Shot raw)
+        {
+            var shot = steady.Merge(Copy(raw));
+            Assert.True(shot.Ok, shot.Problem);
+            return shot;
+        }
+        void Twice(Shot raw)
+        {
+            string first = See(raw).Key;
+            var again = See(raw);
+            if (again.Key == first) steady.Confirm(again);
+        }
+        Twice(mine);
+        if (called)
+        {
+            // 상가가 내 버림패를 퐁
+            var pon = new Meld(MeldKind.Pon, new[] { put, put, put }, put, 1);
+            after.Melds[3].Add(new(pon, pon.Tiles.Select(t => new Seen(t, 1, default)).ToArray()));
+        }
+        else
+        {
+            after.Rivers[0].Add(new(put, 1, default));
+            See(after);
+            var hidden = Copy(after);
+            hidden.Rivers[0].RemoveRange(1, hidden.Rivers[0].Count - 1);
+            hidden.Ends[0] = 0.3;
+            Twice(hidden);
+        }
+        See(after);
+        var seen = See(after);
+        Assert.Null(seen.Drawn);
+        Assert.Equal(after.Key, seen.Key);
     }
 
     // ================= 그림으로 =================
