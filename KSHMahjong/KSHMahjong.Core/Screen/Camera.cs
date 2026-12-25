@@ -96,10 +96,12 @@ public sealed class Camera
     private static Quad Side(Quad q) => new(q.D, q.A, q.B, q.C);
 
     // 버림패. x = 그 줄 왼쪽 끝에서 얼마나 갔는지 (한 장 = Step(false))
+    //  리치로 눕힌 패는 그 줄의 위아래 한가운데에 놓임 (v3.13. 진짜 리치가 두 군데 있는 화면에서 재 봄: 줄 위끝에서 0.15 ~ 0.18, 한가운데는 0.163)
+    //  원래(v3.12): top + Long - 1 = 운 패처럼 줄 아래에 붙음 -> 패 높이의 16% 가 어긋나서 눕힌 패부터 그 뒤가 다 안 읽혔음
     public Quad River(int seat, int row, double x, bool side)
     {
         double left = RiverX + x, top = RiverY + RiverShift[seat] + row * (Long + RiverGapY);
-        return side ? Side(Flat(seat, left, top + Long - 1, Long, 1, Face)) : Flat(seat, left, top, 1, Long, Face);
+        return side ? Side(Flat(seat, left, top + (Long - 1) / 2, Long, 1, Face)) : Flat(seat, left, top, 1, Long, Face);
     }
     public static double RiverStep(bool side) => (side ? Long : 1) + RiverGapX;
 

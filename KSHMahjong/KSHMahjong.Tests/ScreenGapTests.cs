@@ -117,6 +117,95 @@ public class ScreenGapTests
         Assert.True(asks > 3000 && blocked == 0 && wrong <= asks * 0.002, $"{asks}자리 중 막힘 {blocked}, 다름 {wrong}\n" + string.Join("\n", notes));
     }
 
+    // 빈 책상보의 환한 데가 백으로 보여도, 옆에 놓인 패만큼 안 밝으면 없는 패 (v3.13). 진짜 백은 메뉴 뒤로 어두워져도 그대로 읽어야 함
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void WhiteIsAsBrightAsTheTileBesideIt(int seat)
+    {
+        var fit = new Fit(560, 760, 540, 1);
+        var bare = ShotOf(Painter.Scene(3, r => r.RiverOf(0).Count == 9), 1);
+        var row = bare.Rivers[seat];
+        var cell = fit.View.River(seat, row.Count / 6, row.Skip(row.Count / 6 * 6).Sum(t => Camera.RiverStep(t.Side)), false);
+        var more = Copy(bare);
+        more.Rivers[seat].Add(new(Tiles.White, 1, cell));
+        var (without, with) = (Painter.Draw(bare, Dora(1), 1520, 1080, fit), Painter.Draw(more, Dora(1), 1520, 1080, fit));
+        // 덧그린 백만 white 만큼, 판 전체를 all 만큼 어둡게
+        Frame Dark(double white, double all)
+        {
+            var f = new Frame(with.Width, with.Height);
+            for (int i = 0; i < f.Data.Length; i++) f.Data[i] = (byte)(with.Data[i] * (with.Data[i] == without.Data[i] ? all : all * white) + 0.5);
+            return f;
+        }
+        List<int> Read(Frame f)
+        {
+            var reader = new Reader(new Eyes());
+            for (int i = 0; i < 3; i++) reader.Read(f, fit);
+            return reader.Read(f, fit).Rivers[seat].Select(t => t.Tile).ToList();
+        }
+        var tiles = row.Select(t => t.Tile).ToList();
+        // 신경망은 이만큼 어두워도 백이라고 함
+        Assert.True(new Eyes().Tile(Dark(0.55, 1), fit, cell) is { Tile: Tiles.White, Sure: > 0.9 });
+        Assert.Equal(tiles, Read(Dark(0.55, 1)));
+        Assert.Equal(tiles.Append(Tiles.White), Read(with));
+        Assert.Equal(tiles.Append(Tiles.White), Read(Dark(1, 0.4)));
+    }
+
+    // 없는 버림패 (v3.13, "치퐁깡 기회에서 ... 뭘 해야할지 안뜨더라"): 줄 끝 빈칸에 앞 패의 옆면이나 환한 책상보가 걸쳐서 패가 한두 장 더 보여도,
+    //  버리는 순서에 안 맞으니 없는 패로 알고 판도 울 기회도 그대로여야 함
+    [Fact]
+    public void IgnoresTilesNobodyCouldHaveDiscarded()
+    {
+        int asks = 0, calls = 0, ghosts = 0, wrong = 0;
+        var notes = new List<string>();
+        for (int seed = 0; seed < 12; seed++)
+        {
+            var random = new Random(seed);
+            var match = new Match(seed, true);
+            var bot = new Bot();
+            var (steady, follower) = (new Steady(), new Follower());
+            string before = "";
+            var extra = Enumerable.Repeat((After: -1, Tiles: Array.Empty<Seen>()), 4).ToArray();    // 그 사람이 이만큼 버렸을 때 줄 끝에 더 보이는 것
+            do
+            {
+                var r = match.Current;
+                foreach (var step in r.Play())
+                {
+                    if (step is not Ask ask) continue;
+                    var truth = ShotOf(r);
+                    for (int s = 0; s < 4; s++)
+                        if (extra[s].After != truth.Rivers[s].Count)
+                            extra[s] = (truth.Rivers[s].Count, Enumerable.Range(0, truth.Rivers[s].Count > 0 && random.Next(4) == 0 ? random.Next(1, 3) : 0)
+                                .Select(_ => new Seen(random.Next(37), 0.3 + random.NextDouble() * 0.65, default) { None = 0.02 + random.NextDouble() * 0.3 }).ToArray());
+                    Spot? spot = null;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        var raw = Copy(truth);
+                        for (int s = 0; s < 4; s++) raw.Rivers[s].AddRange(extra[s].Tiles);
+                        var shot = steady.Merge(raw);
+                        bool still = shot.Ok && shot.Key == before;
+                        before = shot.Ok ? shot.Key : "";
+                        if (!still) continue;
+                        steady.Confirm(shot);
+                        spot = follower.Feed(shot);
+                    }
+                    if (ask.Seat == 0)
+                    {
+                        asks++;
+                        if (!ask.MyTurn) calls++;
+                        ghosts += extra.Sum(e => e.Tiles.Length);
+                        string want = Seen(r.View(0)) + $" | {ask.From} {ask.Tile}", got = spot is { } p ? Seen(p.View) + $" | {p.Ask.From} {p.Ask.Tile}" : "없음";
+                        if (want != got && wrong++ < 5) notes.Add($"{seed}\n 진짜 {want}\n 읽음 {got}");
+                    }
+                    ask.Answer = bot.Choose(r.View(ask.Seat), ask);
+                }
+            } while (match.Next());
+        }
+        Assert.True(asks > 1000 && calls > 150 && ghosts > 800 && wrong <= asks * 0.002, $"{asks}자리 (울 기회 {calls}, 없는 패 {ghosts}장) 중 다름 {wrong}\n" + string.Join("\n", notes));
+    }
+
     // 메뉴에 가려진 사이에 버렸거나 버리자마자 울려 나간 패를 아직 손에 든 것으로 보지 않음
     [Theory]
     [InlineData(false)]
@@ -269,6 +358,7 @@ public class ScreenGapTests
         var back = Until3(board);
         Assert.Equal((WatchState.Reading, 1), (back.State, watcher.Follower.Rounds));
         Assert.Equal(want, Seen(back.View!));
+        Assert.Equal(truth.Dora.Select(t => t.Tile), back.Shot!.Dora.Select(t => t.Tile));      // 어두워진 뒷면이 백으로 보이면 안 됨 (v3.13)
 
         var next = Painter.Scene(1004, r => r.RiverOf(0).Count == 1);            // here 와 다른 국
         var dealt = Until3(Painter.Draw(ShotOf(next, 1), Dora(1), 1520, 1080, fit));

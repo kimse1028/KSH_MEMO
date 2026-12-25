@@ -144,6 +144,19 @@ public class ScreenTests
         Assert.Equal(Seen(truth), Seen(new Reader(new Eyes()).Read(frame, fit)));
     }
 
+    // 누운 패(리치)가 놓이는 자리: 진짜 게임 화면 한 장에서 앞면의 한가운데를 눈금자로 재 놓은 값과 견줌 (v3.13)
+    //  Painter 도 Camera 를 보고 그려서, Camera 가 틀리면 그린 판으로 하는 점검은 틀린 채로 다 맞음 -> 여기서만 잡힘
+    //  원래(v3.12): 바로 선 패들과 아래쪽을 맞춰 놓인다고 봤음 -> 누운 패를 4점쯤 밀려서 잘라 읽어서, 누가 리치하면 그때부터 그 줄이 안 읽혔음
+    [Theory]
+    [InlineData(0, 1, 4, 639.3, 317.2)]     // 나의 둘째 줄 다섯 번째
+    [InlineData(1, 2, 0, 787.8, 249.2)]     // 하가의 셋째 줄 첫 번째
+    public void LyingTilesAreWhereTheGameLeavesThem(int seat, int row, int index, double x, double y)
+    {
+        var fit = new Fit(545.17, 590.01, 267.67);
+        var at = fit.At(fit.View.River(seat, row, index * Camera.RiverStep(false), true).Center);
+        Assert.True(Math.Abs(at.X - x) < 2 && Math.Abs(at.Y - y) < 2, $"잰 자리 {x}, {y} / 계산한 자리 {at.X:F1}, {at.Y:F1}");
+    }
+
     // 첫 국을 컴퓨터끼리 끝까지 둬 보고 그 판이 이런 국인지
     private static bool Ends(int seed, Func<Round, int, bool> so)
     {

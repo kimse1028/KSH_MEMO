@@ -5,13 +5,14 @@ using KshMahjong.Core.Screen;
 
 namespace KshMahjong.Services;
 
-// 작혼 같이 보기: 디스코드 창을 1초에 두세 번 찍어서 읽고, 바뀐 것을 화면(WatchView)에 알림
+// 작혼 같이 보기: 디스코드 창을 1초에 열두 번쯤 찍어서 바뀌면 바로 읽고(Watcher.Follow), 읽은 것을 화면(WatchView)에 알림
+//  - 원래(v3.12): 1초에 두세 번 찍고 찍을 때마다 읽었음
 //  - 읽기는 뒤에서 돌고 알림은 화면 쪽 순서로 옴
 //  - 고쳐 준 패 모양은 screen.json 에 저장 (이 PC 에만. v3.9.1 까지는 확인한 상대 이름표도 있었음)
 public sealed class Watch
 {
     public static IWindows Windows { get; set; } = new DesktopWindows();
-    public static int Pace { get; set; } = 330;             // 한 번 찍고 다음까지 (밀리초)
+    public static int Pace { get; set; } = 80;              // 한 번 찍고 다음까지 (밀리초). 원래(v3.12): 330
 
     // 디스코드 쪽에서 화면이 안 나오는 까닭 (v3.8.1): 내려가 있음 / X 로 닫아서 창이 없음 / 다른 창에 다 가려져서 그리기를 멈춤
     public enum Trouble { None, Minimized, Closed, Covered }
@@ -25,6 +26,8 @@ public sealed class Watch
     private volatile ScreenWindow? _window;
     private volatile bool _picked;                          // 사람이 고른 창 (못 찾아도 딴 창으로 안 옮김)
     private readonly object _reading = new();
+    private volatile bool _again;                           // [다시 읽기] 를 누름 (v3.13)
+    private readonly SemaphoreSlim _wake = new(0, 1);       // 쉬던 것을 바로 깨움
 
     public event Action<Look>? Seen;
     public Follower Follower => _watcher.Follower;
@@ -51,6 +54,7 @@ public sealed class Watch
         Stop();
         _window = null;
         _picked = false;
+        Refreshing = _again = false;
         lock (_reading) _watcher.Reset();
         _stop = new CancellationTokenSource();
         var stop = _stop.Token;
@@ -113,6 +117,14 @@ public sealed class Watch
         }
     }
 
+    // 못 읽을 때 처음부터 다시 (v3.13): 볼 창도, 찍는 방법도, 게임 화면 자리도, 이 국에서 읽은 것도 새로. 쉬는 중이어도 바로
+    public void Refresh()
+    {
+        Refreshing = _again = true;
+        if (_wake.CurrentCount == 0) _wake.Release();
+    }
+    public bool Refreshing { get; private set; }            // 누른 뒤로 아직 못 읽었음
+
     private async Task RunAsync(CancellationToken stop)
     {
         int lost = 0;
@@ -121,14 +133,15 @@ public sealed class Watch
             while (!stop.IsCancellationRequested)
             {
                 var clock = Stopwatch.StartNew();
-                Look look;
+                Look? look;
                 try { look = Once(ref lost); }
                 catch (Exception) when (!stop.IsCancellationRequested) { look = new(null, new(WatchState.Lost), null); }
-                Dispatcher.UIThread.Post(() => { if (!stop.IsCancellationRequested) Seen?.Invoke(look); });
-                // 못 찾은 동안은 창 전체를 훑느라 몇 초씩 걸림 -> 걸린 만큼은 쉼
+                if (look?.Seen.State == WatchState.Reading && !_again) Refreshing = false;
+                if (look != null) Dispatcher.UIThread.Post(() => { if (!stop.IsCancellationRequested) Seen?.Invoke(look); });
+                // 볼 창을 아직 못 정했으면 창마다 훑느라 몇 초씩 걸림 -> 걸린 만큼은 쉼. 정한 창에서 게임을 못 찾은 동안 쉬는 건 Watcher 가 함
                 int took = (int)clock.ElapsedMilliseconds;
-                int rest = look.Seen.State == WatchState.Lost ? Math.Max(took, Math.Min(Pace * 4, 1500)) : Math.Max(Pace / 6, Pace - took);
-                try { await Task.Delay(rest, stop); } catch (OperationCanceledException) { return; }
+                int rest = _window == null ? Math.Max(took, Math.Min(Pace * 16, 1300)) : look is { Frame: null } ? Pace * 4 : Math.Max(took / 2, Pace - took);      // 창이 내려가 있음
+                try { await _wake.WaitAsync(rest, stop); } catch (OperationCanceledException) { return; }
             }
         }
         finally
@@ -138,15 +151,25 @@ public sealed class Watch
         }
     }
 
-    private Look Once(ref int lost)
+    // 한 번 찍음. 그림이 그대로라 읽을 게 없으면 null (v3.13)
+    private Look? Once(ref int lost)
     {
         lock (_reading)
         {
+            var before = _window;
+            if (_again)
+            {
+                _again = false;
+                _watcher.Refresh();
+                Windows.Rest();
+                if (!_picked) _window = null;               // 공유 창을 따로 뗐거나 도로 붙였을 수 있음
+            }
             if (_window is { } w)
             {
                 if (Windows.Minimized(w)) return new(w, new(WatchState.Lost), null, Trouble.Minimized);
                 var frame = Windows.Grab(w);
-                var seen = frame == null ? new Watched(WatchState.Lost) : _watcher.Look(frame);
+                var seen = frame == null ? new Watched(WatchState.Lost) : _watcher.Follow(frame);
+                if (seen == null) return null;
                 if (frame != null) Windows.Tell(w, frame, seen.State != WatchState.Lost);
                 // 저절로 고른 창에서 게임이 사라졌으면 (공유를 껐다 켬) 다른 창도 찾아봄
                 lost = seen.State == WatchState.Lost ? lost + 1 : 0;
@@ -155,7 +178,7 @@ public sealed class Watch
                 return new(w, seen, frame, frame == null && Windows.DiscordHidden ? Trouble.Closed : Trouble.None);
             }
             Look? best = null;
-            foreach (var one in Windows.All().Where(x => x.Likely))
+            foreach (var one in Windows.All().Where(x => x.Likely).OrderByDescending(x => x.Handle == before?.Handle))      // 보던 창부터
             {
                 if (Windows.Minimized(one)) { best ??= new(one, new(WatchState.Lost), null, Trouble.Minimized); continue; }
                 if (Windows.Grab(one) is not { } frame) continue;
