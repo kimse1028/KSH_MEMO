@@ -89,7 +89,8 @@ public static class CoachExplain
             case (ActKind.Discard or ActKind.Riichi, ActKind.Discard or ActKind.Riichi): Discards(coach, best, other, list); break;
             case (ActKind.Chi or ActKind.Pon or ActKind.OpenKan, ActKind.Pass): Call(v, best, other, list); break;
             case (ActKind.Pass, _) when advice.IsGood(other):
-                list.Add(new("거의 같은 선택", $"화료 {Explain.Percent(best.WinRate)}, {If(other.Act)} {Explain.Percent(other.WinRate)}. 비슷하면 안 우는 쪽: 손패가 남아야 나중에 리치도 하고 지키기도 함", Array.Empty<int>()));
+                // 원래(v3.11): "거의 같은 선택 · 화료 15%, 치하면 8.4%. 비슷하면 안 우는 쪽 ..." -> 고수가 갈리는 것이지 화료가 같은 것은 아님
+                list.Add(new("고수도 갈리는 자리", $"넘기기 {Explain.Percent(best.Pick)}, {Short(other.Act)} {Explain.Percent(other.Pick)}. 안 울면 손패가 남아서 나중에 리치도 하고 지키기도 쉬움", Array.Empty<int>()));
                 break;
             case (ActKind.Pass, _): Pass(v, best, other, list); break;
             default: break;
@@ -204,7 +205,8 @@ public static class CoachExplain
                     Explain.Kinds(ab).Where(k => unseen[k] > 0).Take(9).ToArray()));
         }
 
-        if (so >= NoWay && sb < NoWay)
+        if (Drawn(v, best, other) is { } drawn) list.Add(drawn);
+        else if (so >= NoWay && sb < NoWay)
             list.Add(new($"{Explain.Drop(o)} 역이 없어짐", "한 번 울었으니 역이 있어야 나는데, 남은 패로 만들 수 있는 역이 없음", Array.Empty<int>()));
         else if (so > sb)
             list.Add(Explain.Back(b, sb, tb, o, so));
@@ -220,8 +222,8 @@ public static class CoachExplain
                 : new("한 걸음 돌아가는 쪽", other.FirstRisk > best.FirstRisk + 0.005 ? $"{Explain.Drop(o)} 텐파이는 빠르지만 바로 쏘일 확률 {Explain.Percent(other.FirstRisk)}. {Tiles.Particle(Explain.N(b), "은", "는")} {Explain.Percent(best.FirstRisk)}" : $"{Explain.Drop(o)} 텐파이까지 {so}장, {Explain.Drop(b)} {sb}장. 빠르기보다 모양을 고름", Array.Empty<int>()));
 
         int db = v.DoraCount(b), dO = v.DoraCount(o);
-        if (dO > db && Richer(best, other, 1.03))
-            list.Add(new($"{Tiles.Particle(Explain.N(o), "은", "는")} {(Tiles.IsRed(o) && dO == 1 ? "적도라" : "도라")}", $"버리면 {dO - db}판이 사라짐. 났을 때 평균 {Explain.Points(best.WinPoints)}점, {Explain.Drop(o)} {Explain.Points(other.WinPoints)}점", Array.Empty<int>()));
+        if (dO > db && !Richer(other, best, 1))         // 도라를 버리는 쪽이 오히려 비싼 손(한 색으로 가는 길 따위)이면 할 말이 아님. 평균 점수는 차이가 뚜렷할 때만 붙임
+            list.Add(new($"{Tiles.Particle(Explain.N(o), "은", "는")} {(Tiles.IsRed(o) && dO == 1 ? "적도라" : "도라")}", $"버리면 {dO - db}판이 사라짐" + (Richer(best, other, 1.03) ? $". 났을 때 평균 {Explain.Points(best.WinPoints)}점, {Explain.Drop(o)} {Explain.Points(other.WinPoints)}점" : ""), Array.Empty<int>()));
         else if (best.WinPoints > other.WinPoints * 1.05 && other.WinPoints > 0 && MoreOften(best, other) is { } yaku)
             list.Add(new($"{Tiles.Particle(yaku.Name, "이", "가")} 더 자주 붙음", $"났을 때 {Explain.Percent(yaku.Mine)}, {Explain.Drop(o)} {Explain.Percent(yaku.Theirs)}. 평균 {Explain.Points(best.WinPoints)}점과 {Explain.Points(other.WinPoints)}점", Array.Empty<int>()));
         else if (Richer(best, other, 1.1))
@@ -230,6 +232,31 @@ public static class CoachExplain
         if (list.Count < 2 && v.Closed && v.Hand.Count == 14) Alone(v, b, o, unseen, list);
         if (list.Count < 2 && other.FirstRisk - best.FirstRisk >= 0.02)
             list.Add(new($"{Tiles.Particle(Explain.N(o), "이", "가")} 바로 쏘일 확률 {Explain.Percent(other.FirstRisk)}", $"{Tiles.Particle(Explain.N(b), "은", "는")} {Explain.Percent(best.FirstRisk)}. 리치 안 한 사람도 텐파이일 수 있음", Array.Empty<int>()));
+    }
+
+    // 날 가망은 거의 없고 유국까지 갈 자리 (v3.12): 역이 없어도 모양만 텐파이면 노텐인 사람에게서 점수를 받음. 고수는 여기까지 챙김
+    private static Reason? Drawn(GameView v, Choice best, Choice other)
+    {
+        if (best.WinRate >= 0.05 || best.DrawRate < 0.4 || v.WallLeft > 24) return null;
+        int b = Shape(v, best.Act), o = Shape(v, other.Act);
+        if (b >= o || b > 1) return null;
+        return new(b == 0 ? "텐파이로 유국하기" : "유국 전에 텐파이를 노림", $"날 가망은 거의 없어도 유국할 때 텐파이면 노텐인 사람에게서 점수를 받음. {If(best.Act)} {(b == 0 ? "텐파이" : "1장 남음")}, {If(other.Act)} {o}장 남음", Array.Empty<int>());
+    }
+
+    // 이걸 고른 뒤 텐파이까지 몇 장인지. 역은 안 따지고 모양만
+    private static int Shape(GameView v, Act a)
+    {
+        var c = Tiles.Counts(v.Hand);
+        int sets = 4 - v.Melds[0].Count;
+        if (a.Kind is ActKind.Chi or ActKind.Pon)
+        {
+            c[Tiles.Kind(a.A)]--;
+            c[Tiles.Kind(a.B)]--;
+            return Shanten.Normal(c, sets - 1);
+        }
+        if (a.IsDiscard) c[Tiles.Kind(a.Tile)]--;
+        Shanten.Accepts(c, out int shanten, sets);
+        return shanten;
     }
 
     // 한 가지 색으로 모으는 중 (v3.12): 그 색과 자패가 아홉 장 넘고, 추천은 그 밖의 패, 다른 쪽은 그 안의 패. 혼일색·청일색으로 정말 나는 손일 때만
@@ -262,8 +289,9 @@ public static class CoachExplain
             list.Add(new($"{Tiles.Particle(nb, "은", "는")} 외톨이", Tiles.IsHonor(kb) ? "자패는 옆 숫자가 없어서 같은 패가 와야만 쓸모가 생김" : "옆에 이어지는 패가 없어서 몸통이 되려면 두 장이 더 와야 함", Array.Empty<int>()));
         else if (both && lo - lb >= 4)
             list.Add(new($"{Tiles.Particle(nb, "은", "는")} 이어질 패가 {lb}장뿐", $"{Tiles.Particle(no, "은", "는")} {Around(ko)} {lo}장 가운데 하나만 와도 몸통 재료가 됨", Array.Empty<int>()));
-        else if (both && Tiles.IsHonor(kb) && Tiles.IsHonor(ko) && Yakuhai(ko) && !Yakuhai(kb))
-            list.Add(new($"{Tiles.Particle(nb, "은", "는")} 겹쳐도 역이 안 됨", $"{Tiles.Particle(no, "은", "는")} 한 장만 겹치면 퐁해서 역을 만들 수 있음", Array.Empty<int>()));
+        else if (both && Yakuhai(ko) && !Yakuhai(kb) && unseen[ko] >= 2)       // 겹칠 것 한 장, 퐁할 것 한 장
+            list.Add(Tiles.IsHonor(kb) ? new($"{Tiles.Particle(nb, "은", "는")} 겹쳐도 역이 안 됨", $"{Tiles.Particle(no, "은", "는")} 한 장만 겹치면 퐁해서 역을 만들 수 있음", Array.Empty<int>())
+                : new($"{Tiles.Particle(no, "은", "는")} 겹치면 역이 되는 패", $"한 장만 더 오면 퐁해서 역을 만들 수 있음. {Tiles.Particle(nb, "은", "는")} 몸통이 돼도 역은 안 생김", Array.Empty<int>()));
         else if (both && Tiles.IsHonor(kb) && Tiles.IsHonor(ko) && Yakuhai(kb) && !Yakuhai(ko))
             list.Add(new($"{Tiles.Particle(nb, "은", "는")} 남에게도 역이 되는 패", "늦게 버릴수록 두 장 모은 사람이 퐁하기 쉬움. 버릴 거면 일찍", Array.Empty<int>()));
         else if (both && Tiles.IsHonor(kb) && Tiles.IsHonor(ko) && lb < lo)
@@ -369,6 +397,11 @@ public static class CoachExplain
 
     private static void Call(GameView v, Choice best, Choice pass, List<Reason> list)
     {
+        if (best.WinRate < 0.03)
+        {
+            list.Add(Drawn(v, best, pass) ?? new(Leans(best), $"어느 쪽이든 나기 어려운 자리. 화료 {Explain.Percent(best.WinRate)}, 넘기면 {Explain.Percent(pass.WinRate)}", Array.Empty<int>()));
+            return;
+        }
         // 원래(v3.11): 줄어들 때도 "...로 줆" 을 첫째 이유로 댔음
         list.Add(best.WinRate >= pass.WinRate
             ? new($"{If(best.Act)} 화료 확률이 {Explain.Percent(pass.WinRate)}에서 {Explain.Percent(best.WinRate)}로 오름", YakuOf(v, best.Act), Array.Empty<int>())
@@ -381,10 +414,12 @@ public static class CoachExplain
 
     private static void Pass(GameView v, Choice best, Choice call, List<Reason> list)
     {
-        if (call.WinRate < 0.02 && best.WinRate >= 0.02)
+        if (call.WinRate < 0.03 && best.WinRate < 0.03)
+            list.Add(new("어느 쪽이든 나기 어려움", "울면 손패만 줄어서 지킬 때 버릴 패가 모자라게 됨", Array.Empty<int>()));
+        else if (call.WinRate < 0.02)
             list.Add(new("울면 역이 없음", $"역패, 탕야오, 한 색 어느 쪽으로도 멀어서 화료 확률이 {Explain.Percent(best.WinRate)}에서 {Explain.Percent(call.WinRate)}로 떨어짐", Array.Empty<int>()));
         else if (call.WinRate <= best.WinRate + 0.015)
-            list.Add(new("울어도 더 자주 나지 않음", $"화료 확률 {Explain.Percent(best.WinRate)}, {If(call.Act)} {Explain.Percent(call.WinRate)}" + (v.Closed ? ". 울면 리치를 못 해서 역을 따로 만들어야 함" : ""), Array.Empty<int>()));
+            list.Add(new(call.WinRate < best.WinRate - 0.01 ? "울면 화료가 오히려 줄어듦" : "울어도 화료는 거의 그대로", $"화료 확률 {Explain.Percent(best.WinRate)}, {If(call.Act)} {Explain.Percent(call.WinRate)}" + (v.Closed ? ". 울면 리치를 못 해서 역을 따로 만들어야 함" : ""), Array.Empty<int>()));
         else if (call.WinPoints < best.WinPoints * 0.97)
             list.Add(new("빨라지는 것보다 싸지는 게 더 큼", $"{If(call.Act)} 화료는 {Explain.Percent(best.WinRate)}에서 {Explain.Percent(call.WinRate)}로 늘지만, 났을 때 {Explain.Points(best.WinPoints)}점이 {Explain.Points(call.WinPoints)}점이 됨", Array.Empty<int>()));
         if (call.DealInRate - best.DealInRate >= 0.015)

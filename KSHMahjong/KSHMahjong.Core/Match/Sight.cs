@@ -6,7 +6,7 @@ namespace KshMahjong.Core;
 //  - Planes: 패 34종마다 하나씩 있는 값 (손패, 버림패, 버리면 샹텐이 어떻게 되는지, 쏘일 위험 ...) 이 여러 겹
 //  - Whole: 판 전체에 하나뿐인 값 (점수, 국, 리치한 사람 ...)
 //  화면만 읽고도 알 수 있는 것만 씀. 상대가 손에서 버렸는지 뽑아서 버렸는지(RiverTile.Drawn)는 앱 안 대국에서만 알아서, 모르면 두 겹 다 0
-//  여기를 바꾸면 신경망을 다시 가르쳐야 함 (mind.bin 과 한 벌. SightTests 가 겹 수를 봄)
+//  여기를 바꾸면 신경망을 다시 가르쳐야 함 (mind.bin 과 한 벌. MindTests 가 c3 와 같은 비율을 봄)
 internal sealed class Sight
 {
     public const int PlaneCount = 140, WholeCount = 92;

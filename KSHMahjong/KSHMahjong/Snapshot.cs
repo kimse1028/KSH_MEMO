@@ -175,7 +175,7 @@ public static class Snapshot
     private static async Task MatchAsync(MainWindow w)
     {
         Views.MatchView.Pace = 0;
-        MainWindow.MatchSeed = () => 311;           // 처음 두 국 안에 울기·리치·리치 앞이 다 나오고 네 국 만에 끝나는 판 (원래: 49. 컴퓨터가 두는 법이 바뀌면 다시 고를 것)
+        MainWindow.MatchSeed = () => 51;            // 처음 두 국 안에 울기·리치·리치 앞이 다 나오고 네 국 만에 끝나는 판 (원래: 49, v3.11: 311. 상대가 두는 법이 바뀌면 다시 고를 것. v3.12 부터 상대 = 고수)
         Settings.Current.South = false;
         Settings.Current.CoachAfter = false;
         var view = w.MatchForTest;

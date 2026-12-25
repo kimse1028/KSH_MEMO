@@ -201,7 +201,7 @@ public sealed class MatchView : Grid
     private void Paint(int last = -1, GameView? view = null, bool open = false)
     {
         if (_game is not { } game) return;
-        var v = view ?? game.Round.View(0);
+        var v = view ?? game.View();
         _table.Show(v, last);
         _hand.Set(v, v.Drawn, open);
         _melds.Children.Clear();
@@ -430,7 +430,7 @@ public sealed class MatchView : Grid
     {
         _praised = true;
         _side.Head.Say(CoachExplain.Did(m.Act), m.Mine == m.Advice!.Best ? KshVoice.Say("mahjong.right") : m.Good ? KshVoice.Say("mahjong.good")
-            : $"{Tiles.Particle(CoachExplain.Short(m.Advice.Best.Act), "이", "가")} 조금 더 나음", "", m.Good ? "DoneTextBrush" : "SecondaryBrush");
+            : $"{Tiles.Particle(CoachExplain.Short(m.Advice.Best.Act), "이", "가")} 더 나음", "", m.Good ? "DoneTextBrush" : "SecondaryBrush");
     }
 
     // 뚜렷하게 아쉬운 선택: 멈춰서 비교와 이유. 다시 고르거나 그대로 둠

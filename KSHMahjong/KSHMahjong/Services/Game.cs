@@ -55,6 +55,7 @@ public sealed class Game
     private readonly Bot _bot = new();
     private IEnumerator<Step> _steps;
     private Queue<int> _replay = new(), _theirs = new();
+    private readonly object _gate = new();                  // 고수 상대는 뒤에서 고름 (v3.12) -> 그사이 화면이 판을 읽거나 저장해도 안 엉키게
 
     public Match Match { get; }
     public Round Round => Match.Current;
@@ -126,15 +127,23 @@ public sealed class Game
     // 다음에 일어난 일. 내가 골라야 하면 그 Ask 를 돌려주고 Answer 를 기다림. 국이 끝났으면 null
     public Step? Advance()
     {
-        while (_steps.MoveNext())
+        while (true)
         {
-            if (_steps.Current is not Ask ask) return _steps.Current;
+            Step step;
+            lock (_gate)
+            {
+                if (!_steps.MoveNext()) return null;
+                step = _steps.Current;
+            }
+            if (step is not Ask ask) return step;
             if (ask.Seat != 0) ask.Answer = Theirs(ask);
             else if (_replay.TryDequeue(out int code)) ask.Answer = Act.From(code);
             else return Waiting = ask;
         }
-        return null;
     }
+
+    // 지금 내 자리에서 보이는 것
+    public GameView View() { lock (_gate) return Round.View(0); }
 
     // 상대가 고름: 적어 둔 것이 있으면 그대로, 없으면 지금 고름
     private Act Theirs(Ask ask)
@@ -142,7 +151,7 @@ public sealed class Game
         if (_theirs.TryDequeue(out int code)) return Act.From(code);
         var view = Round.View(ask.Seat);
         var act = _saved.Strong ? Mind.Shared.Choose(view, ask) : _bot.Choose(view, ask);
-        _saved.Theirs.Add(act.Code);
+        lock (_gate) _saved.Theirs.Add(act.Code);
         return act;
     }
 
@@ -188,7 +197,7 @@ public sealed class Game
 
     private void Write()
     {
-        if (!_over) Settings.WriteFile(FilePath, JsonSerializer.Serialize(_saved));
+        lock (_gate) if (!_over) Settings.WriteFile(FilePath, JsonSerializer.Serialize(_saved));
     }
 }
 
