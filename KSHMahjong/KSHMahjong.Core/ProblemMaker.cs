@@ -18,7 +18,8 @@ public static class ProblemMaker
     {
         Problem? nearest = null;
         // 밀기·접기는 순간 하나를 채점하는 데 0.1초쯤 걸려서, 오래 찾지 않고 가까운 단계로 만족함
-        if (mode == Mode.Judge) maxGames = Math.Min(maxGames, 30);
+        //  원래(v3.11): 30판. 강한 AI 와 생각이 다른 판을 거르고부터(Agreed) 고른 단계의 문제가 드물어져서 두 배로 늘림
+        if (mode == Mode.Judge) maxGames = Math.Min(maxGames, 60);
         for (int n = 0; ; n++)
         {
             cancel.ThrowIfCancellationRequested();
