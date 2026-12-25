@@ -111,7 +111,7 @@ public sealed class RoundPanel : StackPanel, IFits
     {
         Control Pick(Act a, string brush, FontWeight weight)
         {
-            var name = Ui.Text(CoachPanel.Label(a, m.Ask), Ui.Body, brush, weight);
+            var name = Ui.Text(CoachExplain.Label(a, m.Ask), Ui.Body, brush, weight);
             return a.Kind is ActKind.Pass or ActKind.NineKinds ? name : Ui.Row(8, CoachPanel.Icon(a, 24, m.View), name);
         }
         var change = Ui.Row(12, Pick(m.Act, "SecondaryBrush", FontWeight.Normal), KshUi.Icon("\uE72A", 13, "SecondaryBrush"), Pick(m.Advice!.Best.Act, "TextBrush", FontWeight.SemiBold));
@@ -119,7 +119,8 @@ public sealed class RoundPanel : StackPanel, IFits
         var lost = Ui.Text("고수 " + Headline.Expert(m.Mine!), Ui.Body, "HoldTextBrush", FontWeight.SemiBold);
         lost.HorizontalAlignment = HorizontalAlignment.Right;
         var line = new Grid { ColumnDefinitions = new ColumnDefinitions(withRound ? "110,*,80,24" : "54,*,80,24") };
-        Control[] cells = { when, change, lost, KshUi.Icon("\uE76C", 11, "SecondaryBrush") };
+        // 둘 다 이름이 길면("리치 말고 적5만 -> 리치하고 3만") 자르지 않고 조금 줄임 (v3.13)
+        Control[] cells = { when, new Viewbox { Child = change, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly }, lost, KshUi.Icon("\uE76C", 11, "SecondaryBrush") };
         cells[1].HorizontalAlignment = HorizontalAlignment.Left;
         cells[3].HorizontalAlignment = HorizontalAlignment.Right;
         for (int i = 0; i < cells.Length; i++)

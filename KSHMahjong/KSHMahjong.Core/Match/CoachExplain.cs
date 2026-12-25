@@ -4,11 +4,11 @@ namespace KshMahjong.Core;
 //  v3.12: 추천은 강한 AI 가 고르므로, 끝까지 둬 본 숫자가 추천 편이 아닐 때도 있음 -> 숫자를 대는 이유는 그 숫자가 정말 추천 쪽이 나을 때만
 public static class CoachExplain
 {
-    // 선택 이름: "8만 버리기", "리치 (8만)", "퐁"
+    // 선택 이름: "8만 버리기", "리치하고 8만 버리기", "퐁"
     public static string Name(Act a) => a.Kind switch
     {
         ActKind.Discard => Explain.N(a.Tile) + " 버리기",
-        ActKind.Riichi => $"{Explain.N(a.Tile)} 버리고 리치",
+        ActKind.Riichi => $"리치하고 {Explain.N(a.Tile)} 버리기",       // 원래(v3.12): "8만 버리고 리치" -> 리치를 하는지 마는지가 맨 뒤에 있어서 한눈에 안 들어옴
         ActKind.Tsumo => "쯔모",
         ActKind.Ron => "론",
         ActKind.Pon => "퐁",
@@ -17,6 +17,35 @@ public static class CoachExplain
         ActKind.Pass => "넘기기",
         _ => "깡",
     };
+
+    // 리치할 수 있는 자리에서는 리치를 하는지 마는지부터 말함 (v3.13): "리치하고 " / "리치하지 말고 ". 다른 자리는 빈 글
+    //  원래(v3.12): 버릴 바로 그 패로 리치할 수 있을 때만 "리치 말고". 다른 패로 리치할 수 있는 자리는 그냥 "8만 버리기" 라서, 리치 단추를 눌러야 하는지 헷갈렸음
+    public static string Lead(Act a, Ask ask) => !ask.Can(ActKind.Riichi) ? "" : a.Kind switch { ActKind.Riichi => "리치하고 ", ActKind.Discard => "리치하지 말고 ", _ => "" };
+
+    // 리치 말까지 붙인 이름: "리치하고 8만 버리기", "리치하지 말고 8만 버리기"
+    public static string Name(Act a, Ask ask) => a.Kind == ActKind.Riichi ? Name(a) : Lead(a, ask) + Name(a);
+
+    // 비교 표의 한 줄 이름 (v3.13): "리치하고 7만", "리치 말고 7만". 리치할 수 없는 자리는 짧은 이름 그대로.  원래(v3.12): "7만 리치", "7만 다마"
+    public static string Label(Act a, Ask ask) => !ask.Can(ActKind.Riichi) ? Short(a) : a.Kind switch
+    {
+        ActKind.Riichi => "리치하고 " + Explain.N(a.Tile),
+        ActKind.Discard => "리치 말고 " + Explain.N(a.Tile),
+        _ => Short(a),
+    };
+
+    // 이유 머리글에서 견주는 것 (v3.13): "리치 안 하는 것", "리치 말고 3만 버리는 것", "3만"
+    public static string Against(Act other, Act best, Ask ask) => !ask.Can(ActKind.Riichi) || !other.IsDiscard ? Short(other)
+        : other.Tile == best.Tile && best.IsDiscard ? other.Kind == ActKind.Riichi ? "리치하는 것" : "리치 안 하는 것"
+        : Label(other, ask) + " 버리는 것";
+
+    // 고른 것보다 나은 추천 (v3.13): "6삭이", "리치하는 게", "리치 안 하는 게", "리치하고 6삭이", "리치 말고 6삭이" (뒤에 "나음" 을 붙여 씀)
+    public static string Better(Act mine, Act best)
+    {
+        bool did = mine.Kind == ActKind.Riichi, should = best.Kind == ActKind.Riichi;
+        if (mine.IsDiscard && best.IsDiscard && did != should)
+            return mine.Tile == best.Tile ? should ? "리치하는 게" : "리치 안 하는 게" : (should ? "리치하고 " : "리치 말고 ") + Tiles.Particle(Explain.N(best.Tile), "이", "가");
+        return Tiles.Particle(Short(best), "이", "가");
+    }
 
     // 표에 적는 짧은 이름 (v3.11): 옆에 패 그림이 있고 다 같은 "버리기" 라서 그 말은 뺌. "7만", "7만 리치", "3·4만 치", "넘기기"
     public static string Short(Act a) => a.Kind switch
@@ -156,10 +185,10 @@ public static class CoachExplain
         var (kinds, tiles) = Wait(v, best.Act.Tile);
         // 다마로는 역이 없는 손은 모양이 바뀐 비싼 손으로만 나서 평균 점수가 리치와 비슷하게 나오기도 함 -> 그때는 나는 횟수를 댐 (원래 v3.11: 늘 점수)
         if (dama.WinPoints == 0 || best.WinPoints > dama.WinPoints * 1.03)
-            list.Add(new($"리치하면 났을 때 평균 {Explain.Points(best.WinPoints)}점, 다마는 {(dama.WinPoints > 0 ? Explain.Points(dama.WinPoints) + "점" : "거의 못 남")}",
+            list.Add(new($"리치하면 났을 때 평균 {Explain.Points(best.WinPoints)}점, 안 하면 {(dama.WinPoints > 0 ? Explain.Points(dama.WinPoints) + "점" : "거의 못 남")}",       // 원래(v3.12): "다마는"
                 "리치 1판에 일발과 뒷도라가 더 붙음. 역이 없는 손도 론으로 날 수 있게 됨", Array.Empty<int>()));
         else if (best.WinRate > dama.WinRate + 0.015)
-            list.Add(new($"리치하면 화료 {Explain.Percent(best.WinRate)}, 다마는 {Explain.Percent(dama.WinRate)}", "리치가 역이 되어서 기다리는 패가 나오면 바로 론할 수 있음", Array.Empty<int>()));
+            list.Add(new($"리치하면 화료 {Explain.Percent(best.WinRate)}, 안 하면 {Explain.Percent(dama.WinRate)}", "리치가 역이 되어서 기다리는 패가 나오면 바로 론할 수 있음", Array.Empty<int>()));
         else list.Add(new(Leans(best), "리치하면 1판이 늘고, 다른 사람은 접느라 손이 느려짐", Array.Empty<int>()));
         string win = best.WinRate < dama.WinRate - 0.02 ? $"상대가 접어서 화료는 {Explain.Percent(dama.WinRate)}에서 {Explain.Percent(best.WinRate)}로 줄지만, " + (best.WinRate * best.WinPoints > dama.WinRate * dama.WinPoints ? "났을 때 점수가 그보다 크게 늘어남" : "상대를 접게 만드는 값어치도 있음")
             : best.DealInRate > dama.DealInRate + 0.005 ? $"뽑은 패를 그대로 버려야 해서 쏘일 확률은 {Explain.Percent(dama.DealInRate)}에서 {Explain.Percent(best.DealInRate)}로 늘지만 점수 이득이 더 큼"
@@ -170,8 +199,8 @@ public static class CoachExplain
     private static void Dama(GameView v, Choice best, Choice riichi, List<Reason> list)
     {
         var (kinds, tiles) = Wait(v, best.Act.Tile);
-        list.Add(new(best.WinRate >= riichi.WinRate + 0.01 ? $"조용히 기다리면 더 자주 남" : "리치 안 해도 충분함",
-            $"다마 화료 {Explain.Percent(best.WinRate)}, 리치 {Explain.Percent(riichi.WinRate)}. 리치하면 상대가 접어서 론이 줄어듦", Array.Empty<int>()));
+        list.Add(new(best.WinRate >= riichi.WinRate + 0.01 ? "조용히 기다리면(다마) 더 자주 남" : "리치 안 해도(다마) 충분함",
+            $"화료 {Explain.Percent(best.WinRate)}, 리치하면 {Explain.Percent(riichi.WinRate)}. 리치하면 상대가 접어서 론이 줄어듦", Array.Empty<int>()));     // 원래(v3.12): "다마 화료 40%, 리치 35%"
         list.Add(new($"{tiles}장 대기", $"더 좋은 모양이 오면 바꿀 수 있고, 위험하면 접을 수도 있음. 쏘일 확률 {Explain.Percent(best.DealInRate)}, 리치하면 {Explain.Percent(riichi.DealInRate)}", kinds));
     }
 

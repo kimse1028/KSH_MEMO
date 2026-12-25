@@ -21,7 +21,7 @@ public sealed class MatchView : Grid
     internal const int Late = 250;                          // 추천이 이보다 늦으면 (밀리초) 물음을 먼저 보여 줌
 
     private readonly MainWindow _window;
-    private readonly MatchTable _table = new(MatchTable.Large);
+    private readonly MatchTable _table = new(faces: true);
     private readonly HandRow _hand = new();
     private readonly StackPanel _melds = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(26, 0, 0, HandRow.Below) };
     private readonly CoachSide _side = new();   // 지금 할 일, 노릴 역, 비교와 이유 (v3.11)
@@ -430,7 +430,7 @@ public sealed class MatchView : Grid
     {
         _praised = true;
         _side.Head.Say(CoachExplain.Did(m.Act), m.Mine == m.Advice!.Best ? KshVoice.Say("mahjong.right") : m.Good ? KshVoice.Say("mahjong.good")
-            : $"{Tiles.Particle(CoachExplain.Short(m.Advice.Best.Act), "이", "가")} 더 나음", "", m.Good ? "DoneTextBrush" : "SecondaryBrush");
+            : CoachExplain.Better(m.Act, m.Advice.Best.Act) + " 더 나음", "", m.Good ? "DoneTextBrush" : "SecondaryBrush");
     }
 
     // 뚜렷하게 아쉬운 선택: 멈춰서 비교와 이유. 다시 고르거나 그대로 둠

@@ -16,12 +16,13 @@ namespace KshMahjong.Views;
 //  - 패를 잘못 읽었으면 그 패를 눌러 고침. 모양을 기억해서 다음부터 맞게 읽음
 //  - 놓임새 (v3.11): 눈이 먼저 가는 왼쪽 위부터 훈수, 판은 오른쪽에 작게 (진짜 판은 태블릿에 있음), 손패는 아래.
 //    상태와 가끔 쓰는 단추는 창 제목 줄에. 원래(v3.10): 왼쪽에 큰 판, 오른쪽에 훈수, 그 위에 상태 줄이 따로
+//  - 못 읽으면 [다시 읽기] 나 F5 (v3.13): 화면 자리부터 다시 찾아서 처음부터 읽음
 public sealed class WatchView : Grid
 {
     public static int Stages { get; set; } = 3;             // 훈수를 얼마나 여러 번 둬 볼지. 점검 모드에선 1
 
     private readonly MainWindow _window;
-    private readonly MatchTable _table = new(MatchTable.Small);
+    private readonly MatchTable _table = new(faces: false);
     private readonly HandRow _hand = new();
     private readonly StackPanel _melds = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(26, 0, 0, HandRow.Below) };
     private readonly CoachSide _side = new();               // 지금 할 일, 노릴 역, 비교와 이유 (v3.11)
@@ -30,6 +31,8 @@ public sealed class WatchView : Grid
     private readonly StackPanel _bottom;
     private readonly Panel _wait = new();                   // 아직 판이 없을 때 가운데 안내
     private readonly Border _dot = new() { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 8, 0) };
+    private readonly RotateTransform _turn = new();
+    private readonly Button _again;                         // [다시 읽기]
     private readonly TextBlock _status = Ui.Text("", Ui.Sub, "SecondaryBrush");
     private readonly Button _bring = Small("꺼내기", "디스코드를 이 창 바로 뒤에 띄움. 이 창은 가려도 됨"), _tell = Small("화면 저장", "못 읽고 있는 화면을 그림 파일로 저장 (까닭을 찾을 때 보여 주기용)");
     private readonly Dictionary<bool, RadioButton> _south = new();
@@ -61,6 +64,7 @@ public sealed class WatchView : Grid
     private string _below = "";                             // 아래 한 줄에 무엇이 있는지
     private IReadOnlyList<int> _marks = Array.Empty<int>(); // 이유에 나온 패 (판에 테두리)
     private bool _fixing;
+    private Action? _leave;                                 // 고치던 것을 그만둠
     private DateTime _movingSince = DateTime.MaxValue;      // 언제부터 판을 못 읽고 있는지
     private DateTime _coveredSince = DateTime.MaxValue;     // 언제부터 판이 통째로 안 보이는지 (결과 화면)
     private CancellationTokenSource _stop = new();          // 지금 자리의 셈. 다음 내 차례가 오면 그만둠
@@ -72,15 +76,22 @@ public sealed class WatchView : Grid
         RowDefinitions = new RowDefinitions("*,Auto");
         Margin = new Thickness(40, 0, 40, 12);
 
-        // ----- 제목 줄: 나가기 · 이름 · 상태 | 화면 저장 · 판 길이 -----
+        // ----- 제목 줄: 나가기 · 이름 · 다시 읽기 · 상태 | 화면 저장 · 판 길이 -----
         _bring.Click += (_, _) => Bring();
         _tell.Click += (_, _) => Keep();
         ToolTip.SetTip(_keep, "찍힌 화면을 그림 파일로 저장 (다르게 읽을 때 보여 주기용)");
         _keep.Click += (_, _) => Keep();
         _status.TextTrimming = TextTrimming.CharacterEllipsis;      // 창이 아주 좁을 때만
+        // [다시 읽기] 는 못 읽는다고 적히는 자리(상태) 바로 앞에. 늘 있고 자리도 크기도 그대로라 안 찾아도 됨. 못 읽는 동안에만 색이 들어옴 (Status)
+        var arrow = new TextBlock { Text = "\uE72C", FontSize = 13, VerticalAlignment = VerticalAlignment.Center, RenderTransformOrigin = RelativePoint.Center, RenderTransform = _turn };
+        arrow.Res(TextBlock.FontFamilyProperty, "IconFont");
+        _again = new Button { Content = Ui.Row(7, arrow, new KeepWords { Text = "다시 읽기" }), FontSize = Ui.Sub, Height = 30, Padding = new Thickness(11, 0), Margin = new Thickness(14, 0, 0, 0) }.Themed("TextButton").Press();
+        ToolTip.SetTip(_again, "화면을 처음부터 다시 찾아서 읽음 (F5)");
+        _again.Click += (_, _) => Reread();
         // 높이를 정해 둠: 옆에 단추(꺼내기, 화면 저장)가 나올 때 이름이 아래위로 움직이지 않게
-        var title = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*,Auto,Auto"), HorizontalAlignment = HorizontalAlignment.Left, Height = 32 };
-        Control[] parts = { Ui.Text("작혼 같이 보기", Ui.Sub, "TextBrush", FontWeight.SemiBold), _dot, _status, _bring, _tell };
+        var title = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,*,Auto,Auto"), HorizontalAlignment = HorizontalAlignment.Left, Height = 32 };
+        var name = Ui.Text("작혼 같이 보기", Ui.Sub, "TextBrush", FontWeight.SemiBold);
+        Control[] parts = { name, _again, _dot, _status, _bring, _tell };
         for (int i = 0; i < parts.Length; i++)
         {
             parts[i].VerticalAlignment = VerticalAlignment.Center;
@@ -95,6 +106,8 @@ public sealed class WatchView : Grid
             if (_watch != null) _watch.Follower.South = south;
             _key = "";                                      // 지금 자리도 다시 계산
         }));
+        // 창이 좁으면 이름을 빼고 그 자리를 상태에 줌 (못 읽는 까닭이 잘리지 않게)
+        Bar.SizeChanged += (_, e) => name.IsVisible = e.NewSize.Width > 1000;
 
         // ----- 가운데 -----
         _board.ColumnDefinitions = new ColumnDefinitions("*,Auto");
@@ -165,6 +178,8 @@ public sealed class WatchView : Grid
         _look = null;
         _keep.IsVisible = _tell.IsVisible = false;
         _movingSince = _coveredSince = DateTime.MaxValue;
+        _rereadAt = DateTime.MinValue;
+        _leave = null;
         _fixing = _ended = false;
         _below = "";
         _marks = Array.Empty<int>();
@@ -177,8 +192,6 @@ public sealed class WatchView : Grid
         _rendering = true;
         foreach (var (south, radio) in _south) radio.IsChecked = south == Settings.Current.South;
         _rendering = false;
-        var others = ThemePalette.All.Where(t => t.Key != ThemeManager.Current.Key).Take(3);
-        _table.Seats(new[] { ThemeManager.Current }.Concat(others).ToArray(), names: false);
         if (_waiting != "") { var again = _waiting; _waiting = ""; ShowWait(again); }
     }
 
@@ -231,22 +244,76 @@ public sealed class WatchView : Grid
         bool stuck = _board.IsVisible && look.Why == Watch.Trouble.Covered;
         _bring.IsVisible = stuck;
         var late = DateTime.Now - _movingSince;                                 // 읽는 중이면 0 보다 작음
+        bool slow = late > TimeSpan.FromSeconds(2);
         // 가려진 것도 아닌데 오래 못 읽으면 저장 단추를 까닭 옆에 (v3.10)
         _tell.IsVisible = !stuck && _board.IsVisible && !look.Seen.Covered && look.Frame != null && late > TellAfter;
         var (text, brush) = look.Seen.State switch
         {
             _ when stuck => ($"{Short(look.Window!.Name)} 화면이 멈춤. {Covering(look.By)}에 다 가려져 있음", "HoldBrush"),
+            _ when Rereading => Again,
             WatchState.Lost when !_board.IsVisible => ("", "TransparentBrush"),
             // 원래(v3.9.2): 까닭이 뭐든 "기다리는 중"
-            WatchState.Lost or WatchState.Moving when late > TimeSpan.FromSeconds(2) => (Reason(look.Seen), "WaitingBrush"),
+            WatchState.Lost or WatchState.Moving when slow => (Reason(look.Seen), "WaitingBrush"),
             _ => ("읽는 중", "DoneBrush"),                      // 원래(v3.10): "#마작 | Discord에서 읽는 중"
         };
+        Say(text, brush);
+        // 창은 보이는데 못 읽고 있을 때만 눌러 보라고 색을 냄. 결과 화면이 판을 덮은 것이면 기다리면 됨
+        Urge(slow && !stuck && !Rereading && look.Frame != null && !(_board.IsVisible && look.Seen.Covered));
+    }
+
+    private void Say(string text, string brush)
+    {
         _status.Text = text;
         _dot.Res(Border.BackgroundProperty, brush);
     }
 
+    private void Urge(bool on)
+    {
+        _again.Res(Button.ForegroundProperty, on ? "AccentBrush" : "SecondaryBrush");
+        _again.Res(Button.BackgroundProperty, on ? "AccentSoftBrush" : "TransparentBrush");
+    }
+
+    // 원래(v3.12): 까닭 뒤에 ". 다시 읽는 중" 을 붙였음 -> 바로 옆에 [다시 읽기] 가 생겨서 까닭만
     private static string Reason(Watched seen)
-        => seen.Covered ? "판이 안 보임. 다시 보이면 저절로 이어짐" : seen.Shot?.Problem is { } why ? why + ". 다시 읽는 중" : "패가 움직이는 중";
+        => seen.Covered ? "판이 안 보임. 다시 보이면 저절로 이어짐" : seen.Shot?.Problem ?? "패가 움직이는 중";
+
+    // ================= 다시 읽기 (v3.13) =================
+    private DateTime _rereadAt = DateTime.MinValue;         // 누른 때
+    private bool _turning;
+    private static readonly TimeSpan RereadFor = TimeSpan.FromSeconds(6);           // 이만큼 해도 못 읽으면 까닭을 도로 보여 줌
+    private bool Rereading => _watch is { Refreshing: true } && DateTime.Now - _rereadAt < RereadFor;
+    private (string, string) Again => (_board.IsVisible ? "다시 읽는 중" : "다시 찾는 중", "WaitingBrush");
+
+    // 화면 자리부터 다시 찾아서 처음부터 읽음. 보이던 판과 훈수, 이번 국에서 고른 것, 고쳐 준 패 모양은 그대로 두고 새로 읽히면 바뀜
+    private void Reread()
+    {
+        if (_watch == null) return;
+        if (_waiting == "windows") { ShowWindows(); return; }                   // 창을 고르는 중이면 목록을 새로
+        _leave?.Invoke();                                                       // 고치던 패는 그대로 두고
+        if (_back) Now();
+        if (_askTile) { _askTile = false; Foot(); }
+        _movingSince = _coveredSince = DateTime.MaxValue;
+        _tell.IsVisible = false;
+        _key = "";                                                              // 같은 자리여도 훈수를 다시 셈
+        _rereadAt = DateTime.Now;
+        _watch.Refresh();
+        var (text, brush) = Again;
+        Say(text, brush);
+        Urge(false);
+        Turn();
+    }
+
+    // 다 읽을 때까지 화살표가 돎. 바로 읽혀도 한 바퀴는 돌아서 눌린 걸 알 수 있음
+    private void Turn()
+    {
+        if (_turning) return;
+        _turning = true;
+        Tween.Run(this, _turn, "turn", 700, Tween.Linear, t => _turn.Angle = 360 * t, () =>
+        {
+            _turning = false;
+            if (Rereading && IsEffectivelyVisible) Turn();
+        });
+    }
 
     private static string Short(string name) => name.Length > 24 ? name[..23] + "…" : name;
     // 창 제목은 보통 "문서 - 프로그램" 이라 프로그램 이름만
@@ -466,6 +533,7 @@ public sealed class WatchView : Grid
 
     public bool OnKey(Key key)
     {
+        if (key == Key.F5) { Reread(); return true; }
         if (!_back || key is not (Key.Space or Key.Enter)) return false;
         Now();
         return true;
@@ -546,8 +614,11 @@ public sealed class WatchView : Grid
         _side.Below(null);
         _below = "";
 
+        _leave = Done;
+
         void Done()
         {
+            _leave = null;
             _fixing = false;
             _side.Cover(null);
             _movingSince = _coveredSince = DateTime.MaxValue;
@@ -695,6 +766,8 @@ public sealed class WatchView : Grid
     public CoachSide SideForTest => _side;
     public Button KeepForTest => _keep;
     public Button TellForTest => _tell;
+    public Button AgainForTest => _again;
+    public bool RereadingForTest => Rereading || _turning;
     public string StatusForTest => _status.Text ?? "";
     public int PreviewsForTest { get; private set; }
 }

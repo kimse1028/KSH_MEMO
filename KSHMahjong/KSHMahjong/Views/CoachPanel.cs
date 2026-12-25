@@ -87,10 +87,11 @@ public sealed class CoachPanel : StackPanel, IFits
             t.HorizontalAlignment = HorizontalAlignment.Right;
             return t;
         }
-        var name = Ui.Text(Label(c.Act, _moment.Ask), Ui.Body, best || mine ? "TextBrush" : "SecondaryBrush", best || mine ? FontWeight.SemiBold : FontWeight.Normal);
-        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        var name = Ui.Text(CoachExplain.Label(c.Act, _moment.Ask), Ui.Body, best || mine ? "TextBrush" : "SecondaryBrush", best || mine ? FontWeight.SemiBold : FontWeight.Normal);
         Control label = name;
         if (mine && !best) label = Ui.Row(8, name, Ui.Text("고른 것", Ui.Foot, good ? "DoneTextBrush" : "HoldTextBrush", FontWeight.SemiBold));
+        // 긴 이름("리치 말고 적5만  고른 것")은 자르지 않고 조금 줄임 (v3.13).  원래(v3.12): 끝을 "…" 로 자름
+        label = new Viewbox { Child = label, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };
         bool ready = c.Runs > 0;
         var row = Columns(Icon(c.Act, 25, _moment.View), label,
             Cell(ready ? HandRow.Percent(c.WinRate) : ""), Cell(ready ? HandRow.Percent(c.DealInRate) : ""),
@@ -113,10 +114,6 @@ public sealed class CoachPanel : StackPanel, IFits
     // 원래(v3.10): 저절로 고른 비교 상대도 칠했음 -> 추천이 아닌 줄이 제일 눈에 띄어서 그걸 버리라는 말로 보였음
     private void Shade(Choice c, Border row, bool over) => row.Res(Border.BackgroundProperty, c == _picked ? "SurfaceBrush" : over ? "HoverBrush" : "TransparentBrush");
 
-    // 표에 적는 이름. 리치할 수 있는 패를 그냥 버리는 것은 "7만 다마"
-    internal static string Label(Act a, Ask ask) => IsDama(a, ask) ? CoachExplain.Short(a) + " 다마" : CoachExplain.Short(a);
-    private static bool IsDama(Act a, Ask ask) => a.Kind == ActKind.Discard && ask.Acts.Contains(new Act(ActKind.Riichi, a.Tile));
-
     // 선택을 나타내는 패: 버리는 패, 치는 내 손 두 장, 퐁·깡·론은 그 패
     internal static Control Icon(Act a, double width, GameView view)
     {
@@ -138,9 +135,7 @@ public sealed class CoachPanel : StackPanel, IFits
         if (other == null) _title.Text = "";
         else
         {
-            var best = advice.Best.Act;
-            var ask = _moment.Ask;
-            string name = best.Kind == ActKind.Riichi && IsDama(other.Act, ask) && best.Tile == other.Act.Tile ? "다마" : IsDama(best, ask) && other.Act.Kind == ActKind.Riichi && best.Tile == other.Act.Tile ? "리치" : Label(other.Act, ask);
+            string name = CoachExplain.Against(other.Act, advice.Best.Act, _moment.Ask);       // 원래(v3.12): "다마보다 나은 이유", "7만 다마보다 나은 이유"
             _title.Text = advice.IsGood(other) ? Tiles.Particle(name, "과", "와") + " 견주면" : name + "보다 나은 이유";
         }
         _why.Children.Clear();
