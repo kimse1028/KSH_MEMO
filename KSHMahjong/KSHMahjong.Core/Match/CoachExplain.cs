@@ -1,6 +1,7 @@
 namespace KshMahjong.Core;
 
 // 대국 훈수의 이유 글: 추천과 다른 선택 하나를 비교해서 "왜" 를 두세 줄로. 전부 계산에서 나온 값만 씀
+//  v3.12: 추천은 강한 AI 가 고르므로, 끝까지 둬 본 숫자가 추천 편이 아닐 때도 있음 -> 숫자를 대는 이유는 그 숫자가 정말 추천 쪽이 나을 때만
 public static class CoachExplain
 {
     // 선택 이름: "8만 버리기", "리치 (8만)", "퐁"
@@ -57,7 +58,7 @@ public static class CoachExplain
         // 다른 종류의 선택(울기 대 넘기기, 리치 대 다마)이 있으면 그쪽이 배울 게 많음
         var best = advice.Best;
         return advice.Choices.Skip(1).FirstOrDefault(x => best.Act.IsDiscard && x.Act.IsDiscard && x.Act.Tile == best.Act.Tile)
-            ?? advice.Choices.Skip(1).FirstOrDefault(x => !advice.IsGood(x) && x.Runs >= best.Runs / 3)
+            ?? advice.Choices.Skip(1).Take(3).FirstOrDefault(x => !advice.IsGood(x))
             ?? advice.Choices.Skip(1).FirstOrDefault();
     }
 
@@ -99,17 +100,30 @@ public static class CoachExplain
             list.Add(new("깡은 상대 도라도 늘림", $"깡하면 쏘일 확률 {Explain.Percent(other.DealInRate)}, {If(best.Act)} {Explain.Percent(best.DealInRate)}", Array.Empty<int>()));
         if (rank != null && !forRank && v.RoundIndex >= v.LastRound && list.Count < 3) list.Add(rank);
         // 원래(v3.10): 이유가 하나뿐이면 늘 "끝까지 두면 더 자주 남 · 화료 19%, 쏘임 14% ..." 를 덧붙였음 -> 바로 위 표의 숫자를 되풀이할 뿐이라 뺌
-        if (list.Count == 0) list.Add(Outcome(best, other));
+        if (list.Count == 0) list.Add(Outcome(advice, best, other));
         return list.Take(3).ToList();
     }
 
     // 끝까지 둬 본 결과로 한 줄 (다른 이유가 모자랄 때)
-    private static Reason Outcome(Choice best, Choice other)
+    private static Reason Outcome(Advice advice, Choice best, Choice other)
     {
         string win = $"화료 {Explain.Percent(best.WinRate)}, 쏘임 {Explain.Percent(best.DealInRate)}. {If(other.Act)} 화료 {Explain.Percent(other.WinRate)}, 쏘임 {Explain.Percent(other.DealInRate)}";
-        return best.WinRate - other.WinRate >= 0.01 ? new("끝까지 두면 더 자주 남", win, Array.Empty<int>())
-            : other.DealInRate - best.DealInRate >= 0.01 ? new("끝까지 두면 덜 쏘임", win, Array.Empty<int>())
-            : new(other.Behind <= Advice.Close ? "거의 같은 선택" : "평균 점수가 더 높음", win, Array.Empty<int>());
+        // 1,600번 둬 본 비율은 1%p 쯤은 우연으로도 갈림 -> 그보다 뚜렷할 때만 까닭으로 댐
+        return best.WinRate - other.WinRate >= 0.018 ? new("끝까지 두면 더 자주 남", win, Array.Empty<int>())
+            : other.DealInRate - best.DealInRate >= 0.015 ? new("끝까지 두면 덜 쏘임", win, Array.Empty<int>())
+            : other.Behind >= Math.Max(60, 2 * other.Error) ? new("평균 점수가 더 높음", win, Array.Empty<int>())      // 원래(v3.11): 90점 안이면 "거의 같은 선택", 넘으면 이것
+            : advice.IsGood(other) ? new("거의 같은 선택", $"고수도 갈리는 자리. {Explain.Percent(best.Pick)}와 {Explain.Percent(other.Pick)}", Array.Empty<int>())
+            : new(Leans(best), $"{If(other.Act)} 끝까지 둔 숫자는 비슷하지만, 고르는 사람은 {Explain.Percent(other.Pick)}뿐", Array.Empty<int>());
+    }
+
+    private static string Leans(Choice best) => $"고수는 {(best.Pick >= 0.6 ? "거의 이쪽" : "이쪽을 더 고름")} ({Explain.Percent(best.Pick)})";
+
+    // 났을 때 평균 점수가 정말 더 높은지. 난 횟수가 적으면 평균도 흔들림 (난 점수의 흩어짐은 평균의 0.75배쯤) -> 그 흔들림보다 커야 함
+    private static bool Richer(Choice a, Choice b, double times)
+    {
+        double na = a.WinRate * a.Runs, nb = b.WinRate * b.Runs;
+        if (na < 20 || nb < 20 || a.WinPoints <= b.WinPoints * times) return false;
+        return a.WinPoints - b.WinPoints >= 1.5 * 0.75 * Math.Sqrt(a.WinPoints * a.WinPoints / na + b.WinPoints * b.WinPoints / nb);
     }
 
     // 순위 때문에 갈리는 자리 (마지막 두세 국)
@@ -139,9 +153,14 @@ public static class CoachExplain
     private static void Riichi(GameView v, Choice best, Choice dama, List<Reason> list)
     {
         var (kinds, tiles) = Wait(v, best.Act.Tile);
-        list.Add(new($"리치하면 났을 때 평균 {Explain.Points(best.WinPoints)}점, 다마는 {(dama.WinPoints > 0 ? Explain.Points(dama.WinPoints) + "점" : "거의 못 남")}",
-            "리치 1판에 일발과 뒷도라가 더 붙음. 역이 없는 손도 론으로 날 수 있게 됨", Array.Empty<int>()));
-        string win = best.WinRate < dama.WinRate - 0.02 ? $"상대가 접어서 화료는 {Explain.Percent(dama.WinRate)}에서 {Explain.Percent(best.WinRate)}로 줄지만, 났을 때 점수가 그보다 크게 늘어남"
+        // 다마로는 역이 없는 손은 모양이 바뀐 비싼 손으로만 나서 평균 점수가 리치와 비슷하게 나오기도 함 -> 그때는 나는 횟수를 댐 (원래 v3.11: 늘 점수)
+        if (dama.WinPoints == 0 || best.WinPoints > dama.WinPoints * 1.03)
+            list.Add(new($"리치하면 났을 때 평균 {Explain.Points(best.WinPoints)}점, 다마는 {(dama.WinPoints > 0 ? Explain.Points(dama.WinPoints) + "점" : "거의 못 남")}",
+                "리치 1판에 일발과 뒷도라가 더 붙음. 역이 없는 손도 론으로 날 수 있게 됨", Array.Empty<int>()));
+        else if (best.WinRate > dama.WinRate + 0.015)
+            list.Add(new($"리치하면 화료 {Explain.Percent(best.WinRate)}, 다마는 {Explain.Percent(dama.WinRate)}", "리치가 역이 되어서 기다리는 패가 나오면 바로 론할 수 있음", Array.Empty<int>()));
+        else list.Add(new(Leans(best), "리치하면 1판이 늘고, 다른 사람은 접느라 손이 느려짐", Array.Empty<int>()));
+        string win = best.WinRate < dama.WinRate - 0.02 ? $"상대가 접어서 화료는 {Explain.Percent(dama.WinRate)}에서 {Explain.Percent(best.WinRate)}로 줄지만, " + (best.WinRate * best.WinPoints > dama.WinRate * dama.WinPoints ? "났을 때 점수가 그보다 크게 늘어남" : "상대를 접게 만드는 값어치도 있음")
             : best.DealInRate > dama.DealInRate + 0.005 ? $"뽑은 패를 그대로 버려야 해서 쏘일 확률은 {Explain.Percent(dama.DealInRate)}에서 {Explain.Percent(best.DealInRate)}로 늘지만 점수 이득이 더 큼"
             : "리치하면 다른 사람이 접어서 판이 조용해짐";
         list.Add(new($"{tiles}장 대기, 화료 확률 {Explain.Percent(best.WinRate)}", win, kinds));
@@ -189,27 +208,88 @@ public static class CoachExplain
             list.Add(new($"{Explain.Drop(o)} 역이 없어짐", "한 번 울었으니 역이 있어야 나는데, 남은 패로 만들 수 있는 역이 없음", Array.Empty<int>()));
         else if (so > sb)
             list.Add(Explain.Back(b, sb, tb, o, so));
-        else if (sb == so && tb - to >= 2)
+        else if (sb == so && tb - to >= Math.Max(2, tb * 0.06))        // 원래(v3.11): 두 장만 많아도. 아직 먼 손은 90장 넘게 받아서 두세 장은 차이가 아님
         {
             var lost = Explain.Kinds(ab & ~ao).Where(k => unseen[k] > 0).ToArray();
             list.Add(new(sb == 0 ? $"대기가 {tb - to}장 더 많음" : $"받는 패가 {tb - to}장 더 많음", $"{Explain.Drop(b)} {tb}장, {Explain.Drop(o)} {to}장", lost.Take(9).ToArray()));
         }
+        else if (OneSuit(v, best, other) is { } suit) list.Add(suit);
         else if (sb > so && sb < NoWay)
-            list.Add(new("한 걸음 돌아가지만 더 좋은 손", $"{Explain.Drop(o)} 텐파이는 빠르지만 났을 때 {Explain.Points(other.WinPoints)}점, {Explain.Drop(b)} {Explain.Points(best.WinPoints)}점", Array.Empty<int>()));
+            list.Add(Richer(best, other, 1.03)
+                ? new("한 걸음 돌아가지만 더 좋은 손", $"{Explain.Drop(o)} 텐파이는 빠르지만 났을 때 {Explain.Points(other.WinPoints)}점, {Explain.Drop(b)} {Explain.Points(best.WinPoints)}점", Array.Empty<int>())
+                : new("한 걸음 돌아가는 쪽", other.FirstRisk > best.FirstRisk + 0.005 ? $"{Explain.Drop(o)} 텐파이는 빠르지만 바로 쏘일 확률 {Explain.Percent(other.FirstRisk)}. {Tiles.Particle(Explain.N(b), "은", "는")} {Explain.Percent(best.FirstRisk)}" : $"{Explain.Drop(o)} 텐파이까지 {so}장, {Explain.Drop(b)} {sb}장. 빠르기보다 모양을 고름", Array.Empty<int>()));
 
         int db = v.DoraCount(b), dO = v.DoraCount(o);
-        if (dO > db && best.WinPoints > other.WinPoints * 1.03)
+        if (dO > db && Richer(best, other, 1.03))
             list.Add(new($"{Tiles.Particle(Explain.N(o), "은", "는")} {(Tiles.IsRed(o) && dO == 1 ? "적도라" : "도라")}", $"버리면 {dO - db}판이 사라짐. 났을 때 평균 {Explain.Points(best.WinPoints)}점, {Explain.Drop(o)} {Explain.Points(other.WinPoints)}점", Array.Empty<int>()));
         else if (best.WinPoints > other.WinPoints * 1.05 && other.WinPoints > 0 && MoreOften(best, other) is { } yaku)
             list.Add(new($"{Tiles.Particle(yaku.Name, "이", "가")} 더 자주 붙음", $"났을 때 {Explain.Percent(yaku.Mine)}, {Explain.Drop(o)} {Explain.Percent(yaku.Theirs)}. 평균 {Explain.Points(best.WinPoints)}점과 {Explain.Points(other.WinPoints)}점", Array.Empty<int>()));
-        else if (best.WinPoints > other.WinPoints * 1.1 && other.WinPoints > 0)
+        else if (Richer(best, other, 1.1))
             list.Add(new("났을 때 점수가 더 높음", $"평균 {Explain.Points(best.WinPoints)}점, {Explain.Drop(o)} {Explain.Points(other.WinPoints)}점", Array.Empty<int>()));
 
-        if (list.Count < 2 && v.Closed && v.Hand.Count == 14 && ProblemMaker.IsLoner(v, b) && !ProblemMaker.IsLoner(v, o))
-            list.Add(new($"{Tiles.Particle(Explain.N(b), "은", "는")} 외톨이", Tiles.IsHonor(Tiles.Kind(b)) ? "자패는 옆 숫자가 없어서 같은 패가 와야만 쓸모가 생김" : "옆에 이어지는 패가 없어서 몸통이 되려면 두 장이 더 와야 함", Array.Empty<int>()));
+        if (list.Count < 2 && v.Closed && v.Hand.Count == 14) Alone(v, b, o, unseen, list);
         if (list.Count < 2 && other.FirstRisk - best.FirstRisk >= 0.02)
             list.Add(new($"{Tiles.Particle(Explain.N(o), "이", "가")} 바로 쏘일 확률 {Explain.Percent(other.FirstRisk)}", $"{Tiles.Particle(Explain.N(b), "은", "는")} {Explain.Percent(best.FirstRisk)}. 리치 안 한 사람도 텐파이일 수 있음", Array.Empty<int>()));
     }
+
+    // 한 가지 색으로 모으는 중 (v3.12): 그 색과 자패가 아홉 장 넘고, 추천은 그 밖의 패, 다른 쪽은 그 안의 패. 혼일색·청일색으로 정말 나는 손일 때만
+    //  빠르기만 보면 한 걸음 돌아가는 것처럼 보이는 자리의 까닭은 거의 이것임
+    private static Reason? OneSuit(GameView v, Choice best, Choice other)
+    {
+        int b = Tiles.Kind(best.Act.Tile), o = Tiles.Kind(other.Act.Tile);
+        if (Tiles.IsHonor(b) || !best.Outlook.Clear) return null;
+        double rate = best.Outlook.Rate("혼일색") + best.Outlook.Rate("청일색");
+        if (rate < 0.25) return null;
+        var mine = v.Hand.Concat(v.Melds[0].SelectMany(m => m.Tiles)).Select(Tiles.Kind).ToArray();
+        for (int s = 0; s < 3; s++)
+        {
+            bool In(int k) => Tiles.IsHonor(k) || Tiles.Suit(k) == s;
+            int n = mine.Count(In);
+            if (n >= 9 && !In(b) && In(o)) return new($"{"만통삭"[s]}수와 자패가 {n}장", $"한 색으로 모으는 손. 났을 때 {Explain.Percent(rate)}는 혼일색이나 청일색이라, {Tiles.Particle(Explain.N(other.Act.Tile), "은", "는")} 남겨 둠", Array.Empty<int>());
+        }
+        return null;
+    }
+
+    // 둘 다 지금은 텐파이에 도움이 안 되는 패일 때 어느 쪽부터인지 (v3.12): 초반 버리기의 까닭은 거의 이것임
+    //  원래(v3.11): 추천만 외톨이일 때 "외톨이" 한 가지. 둘 다 외톨이면(북과 6통) 할 말이 없었음
+    private static void Alone(GameView v, int b, int o, int[] unseen, List<Reason> list)
+    {
+        int kb = Tiles.Kind(b), ko = Tiles.Kind(o), lb = Links(unseen, kb), lo = Links(unseen, ko);
+        bool alone = ProblemMaker.IsLoner(v, b), both = alone && ProblemMaker.IsLoner(v, o);
+        bool Yakuhai(int k) => Tiles.IsDragon(k) || k >= Tiles.East && (k == v.RoundWind || k == v.SeatWind);
+        string nb = Explain.N(b), no = Explain.N(o);
+        if (alone && !both)
+            list.Add(new($"{Tiles.Particle(nb, "은", "는")} 외톨이", Tiles.IsHonor(kb) ? "자패는 옆 숫자가 없어서 같은 패가 와야만 쓸모가 생김" : "옆에 이어지는 패가 없어서 몸통이 되려면 두 장이 더 와야 함", Array.Empty<int>()));
+        else if (both && lo - lb >= 4)
+            list.Add(new($"{Tiles.Particle(nb, "은", "는")} 이어질 패가 {lb}장뿐", $"{Tiles.Particle(no, "은", "는")} {Around(ko)} {lo}장 가운데 하나만 와도 몸통 재료가 됨", Array.Empty<int>()));
+        else if (both && Tiles.IsHonor(kb) && Tiles.IsHonor(ko) && Yakuhai(ko) && !Yakuhai(kb))
+            list.Add(new($"{Tiles.Particle(nb, "은", "는")} 겹쳐도 역이 안 됨", $"{Tiles.Particle(no, "은", "는")} 한 장만 겹치면 퐁해서 역을 만들 수 있음", Array.Empty<int>()));
+        else if (both && Tiles.IsHonor(kb) && Tiles.IsHonor(ko) && Yakuhai(kb) && !Yakuhai(ko))
+            list.Add(new($"{Tiles.Particle(nb, "은", "는")} 남에게도 역이 되는 패", "늦게 버릴수록 두 장 모은 사람이 퐁하기 쉬움. 버릴 거면 일찍", Array.Empty<int>()));
+        else if (both && Tiles.IsHonor(kb) && Tiles.IsHonor(ko) && lb < lo)
+            list.Add(new($"{Tiles.Particle(nb, "은", "는")} 겹칠 패가 {(lb == 0 ? "없음" : $"{lb}장뿐")}", $"{Tiles.Particle(no, "은", "는")} 아직 {lo}장 남음. 외톨이 자패끼리면 적게 남은 쪽부터", Array.Empty<int>()));
+        if (list.Count >= 2) return;
+
+        // 도라가 이어질 자리인지
+        int Dora(int k) => k >= 27 ? -1 : v.DoraIndicators.Select(Tiles.DoraFrom).FirstOrDefault(d => d < 27 && d / 9 == k / 9 && d != k && Math.Abs(d - k) <= 2 && unseen[d] > 0, -1);
+        if (Dora(ko) is >= 0 and var near && Dora(kb) < 0)
+            list.Add(new($"{Tiles.Particle(no, "은", "는")} 도라 {Explain.N(near)} 옆", "도라가 오면 바로 이어 붙일 수 있음", Array.Empty<int>()));
+        // 많이 보인 자패는 누가 리치해도 버릴 수 있어서 손에 쥐고 감
+        else if (Tiles.IsHonor(ko) && (!Tiles.IsHonor(kb) || unseen[kb] >= 2) && v.Turn >= 5 && unseen[ko] <= 1)
+            list.Add(new($"{Tiles.Particle(no, "은", "는")} 안전패로 쥐고 감", $"{4 - unseen[ko]}장이 보여서 누가 리치해도 거의 안 쏘임. {Tiles.Particle(nb, "은", "는")} 늦게 버릴수록 위험해짐", Array.Empty<int>()));
+    }
+
+    // 이 패와 이어질 수 있는 패(같은 패, 옆, 하나 건너)가 안 보이는 곳에 몇 장 남았는지
+    private static int Links(int[] unseen, int k)
+    {
+        if (k >= 27) return unseen[k];
+        int n = 0;
+        for (int d = -2; d <= 2; d++) if (k % 9 + d is >= 0 and <= 8) n += unseen[k + d];
+        return n;
+    }
+
+    // "4~8통"
+    private static string Around(int k) => k >= 27 ? Explain.N(k) : $"{Math.Max(1, k % 9 - 1)}~{Explain.N(k / 9 * 9 + Math.Min(8, k % 9 + 2))}";
 
     // 추천대로 두면 났을 때 뚜렷이 더 자주 붙는 역. 난 횟수가 적어서 생긴 차이(오차 세 배 안)는 뺌
     private static (string Name, double Mine, double Theirs)? MoreOften(Choice best, Choice other)
@@ -289,10 +369,13 @@ public static class CoachExplain
 
     private static void Call(GameView v, Choice best, Choice pass, List<Reason> list)
     {
-        list.Add(new($"{If(best.Act)} 화료 확률이 {Explain.Percent(pass.WinRate)}에서 {Explain.Percent(best.WinRate)}로 {(best.WinRate >= pass.WinRate ? "오름" : "줆")}", YakuOf(v, best.Act), Array.Empty<int>()));
-        if (v.Closed && pass.WinPoints > best.WinPoints * 1.05)
+        // 원래(v3.11): 줄어들 때도 "...로 줆" 을 첫째 이유로 댔음
+        list.Add(best.WinRate >= pass.WinRate
+            ? new($"{If(best.Act)} 화료 확률이 {Explain.Percent(pass.WinRate)}에서 {Explain.Percent(best.WinRate)}로 오름", YakuOf(v, best.Act), Array.Empty<int>())
+            : new(Leans(best), $"{YakuOf(v, best.Act)}. 화료는 {Explain.Percent(best.WinRate)}, 넘기면 {Explain.Percent(pass.WinRate)}", Array.Empty<int>()));
+        if (v.Closed && best.WinRate > pass.WinRate && pass.WinPoints > best.WinPoints * 1.05)
             list.Add(new("싸지지만 빠른 게 더 이득", $"리치를 못 해서 났을 때 점수는 {Explain.Points(pass.WinPoints)}점에서 {Explain.Points(best.WinPoints)}점으로 줆", Array.Empty<int>()));
-        else if (best.WinPoints >= pass.WinPoints)
+        else if (best.WinPoints >= pass.WinPoints && best.WinRate * best.Runs >= 20 && pass.WinRate * pass.Runs >= 20)
             list.Add(new("울어도 점수가 안 깎임", $"났을 때 평균 {Explain.Points(best.WinPoints)}점, 넘기면 {Explain.Points(pass.WinPoints)}점", Array.Empty<int>()));
     }
 
@@ -302,9 +385,11 @@ public static class CoachExplain
             list.Add(new("울면 역이 없음", $"역패, 탕야오, 한 색 어느 쪽으로도 멀어서 화료 확률이 {Explain.Percent(best.WinRate)}에서 {Explain.Percent(call.WinRate)}로 떨어짐", Array.Empty<int>()));
         else if (call.WinRate <= best.WinRate + 0.015)
             list.Add(new("울어도 더 자주 나지 않음", $"화료 확률 {Explain.Percent(best.WinRate)}, {If(call.Act)} {Explain.Percent(call.WinRate)}" + (v.Closed ? ". 울면 리치를 못 해서 역을 따로 만들어야 함" : ""), Array.Empty<int>()));
-        else
+        else if (call.WinPoints < best.WinPoints * 0.97)
             list.Add(new("빨라지는 것보다 싸지는 게 더 큼", $"{If(call.Act)} 화료는 {Explain.Percent(best.WinRate)}에서 {Explain.Percent(call.WinRate)}로 늘지만, 났을 때 {Explain.Points(best.WinPoints)}점이 {Explain.Points(call.WinPoints)}점이 됨", Array.Empty<int>()));
         if (call.DealInRate - best.DealInRate >= 0.015)
             list.Add(new("손패가 줄면 지키기 어려움", $"버릴 수 있는 패가 적어져서 쏘일 확률이 {Explain.Percent(best.DealInRate)}에서 {Explain.Percent(call.DealInRate)}로 늘어남", Array.Empty<int>()));
+        else if (list.Count == 0)
+            list.Add(new("조금 빨라지는 값으로 손을 드러냄", $"{If(call.Act)} 화료는 {Explain.Percent(best.WinRate)}에서 {Explain.Percent(call.WinRate)}. 대신 손패가 {(v.Closed ? "줄고 리치도 못 함" : "줄어듦")}", Array.Empty<int>()));
     }
 }

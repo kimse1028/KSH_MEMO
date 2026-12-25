@@ -14,7 +14,7 @@ namespace KshMahjong.Views;
 public sealed class CoachSide : Grid
 {
     private readonly Panel _body = new(), _foot = new() { VerticalAlignment = VerticalAlignment.Bottom }, _cover = new() { IsVisible = false };
-    private (Game.Moment Moment, bool Mine, bool Link)? _compared;
+    private (Game.Moment Moment, bool Mine, bool Link, bool Ready)? _compared;
 
     public Headline Head { get; } = new();
     public YakuStrip Strip { get; } = new() { Margin = new Thickness(0, 20, 0, 18) };
@@ -45,8 +45,8 @@ public sealed class CoachSide : Grid
     //  picked: 이미 고른 뒤인지. look: 표 머리의 한마디를 누르면 할 일 (그때 판으로 돌아가기)
     public void Compare(Game.Moment m, bool picked, Action? look = null)
     {
-        if (_compared == (m, picked, look != null)) return;
-        _compared = (m, picked, look != null);
+        if (_compared == (m, picked, look != null, m.Ready)) return;
+        _compared = (m, picked, look != null, m.Ready);
         var panel = new CoachPanel(m, picked ? Verdict(m, look) : Ui.Text("선택 비교", Ui.Sub, "SecondaryBrush", FontWeight.SemiBold), picked ? m.Act : null);
         panel.Marked += kinds => Marked?.Invoke(kinds);
         _body.Children.Clear();

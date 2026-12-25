@@ -136,8 +136,11 @@ public sealed class PlayView : Grid
         if (turn != _turn) return;
         if (p == null)
         {
-            // 만들지 못한 문제는 건너뜀 (저장해 둔 오답이 더는 문제가 안 되는 경우)
+            // 만들지 못한 문제는 건너뜀 (저장해 둔 오답이 더는 문제가 안 되는 경우). 그런 오답은 목록에서도 뺌 (v3.12)
+            //  원래(v3.11): 건너뛰기만 해서 첫 화면의 "틀린 문제 n개 다시" 에 계속 남았음
+            if (session.Stale is { } old && Records.Current.Reviews.Remove(old)) Records.Save();
             if (session.Next()) await ShowAsync();
+            else if (session.Answers.Count == 0) _window.ShowHome();
             else _window.ShowResult(session);
             return;
         }

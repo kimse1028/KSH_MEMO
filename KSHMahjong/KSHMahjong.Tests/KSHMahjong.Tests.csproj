@@ -22,6 +22,8 @@
     <Compile Include="..\..\Shared\Avalonia\AppPipe.cs" Link="Shared\AppPipe.cs" />
     <!-- 화면 읽기 점검에서 대국 화면을 그릴 때 쓰는 패 그림 (CC0) -->
     <None Include="..\KSHMahjong\Assets\Tiles\*.png" Link="Tiles\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- 강한 AI 가 둔 대국 (MindTests) -->
+    <None Include="Games\*.bin" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

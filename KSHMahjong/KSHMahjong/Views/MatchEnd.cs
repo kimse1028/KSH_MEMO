@@ -23,7 +23,7 @@ public sealed class MatchEnd : Grid
         left.Children.Add(Ui.Big($"{rank}", "위"));
         left.Children.Add(Ui.Text(KshVoice.Say(rank == 1 ? "mahjong.match.first" : rank == 4 ? "mahjong.match.last" : "mahjong.match.mid"), Ui.Title3, "TextBrush", FontWeight.SemiBold).Wrap());
         if (game.Total > 0)
-            left.Children.Add(Ui.Text($"{game.Total}번 중 {game.Good}번 추천대로 ({game.Good * 100.0 / game.Total:0}%)", Ui.Body, "SecondaryBrush", margin: new Thickness(0, 6, 0, 0)));
+            left.Children.Add(Ui.Text($"{game.Total}번 중 {game.Good}번 추천대로 ({game.Good * 100.0 / game.Total:0}%)" + (game.Moments.Count >= 20 ? $". 고수라면 {Game.Expert(game.Moments) * 100 / game.Moments.Count:0}%쯤" : ""), Ui.Body, "SecondaryBrush", margin: new Thickness(0, 6, 0, 0)));
         left.Children.Add(Ui.Choices("한 판 더", again, "처음으로", home));
         Children.Add(left);
 
@@ -47,7 +47,7 @@ public sealed class MatchEnd : Grid
             }
             right.Children.Add(row);
         }
-        var missed = game.Moments.Where(m => m.Miss).OrderByDescending(m => m.Mine!.Behind).Take(5).ToList();
+        var missed = game.Moments.Where(m => m.Miss).OrderByDescending(m => m.Far).Take(5).ToList();
         if (missed.Count > 0)
         {
             right.Children.Add(Ui.Text("제일 아까운 선택", Ui.Sub, "SecondaryBrush", FontWeight.SemiBold, new Thickness(0, 26, 0, 6)));

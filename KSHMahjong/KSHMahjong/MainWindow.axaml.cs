@@ -201,7 +201,7 @@ public partial class MainWindow : Window
         var rivals = ThemePalette.All.Where(t => t.Key != ThemeManager.Current.Key).Select(t => t.Key).ToArray();
         new Random(seed).Shuffle(rivals);
         Go(Screen.Match);
-        _match.Start(Game.Start(seed, Settings.Current.South, rivals.Take(3)));
+        _match.Start(Game.Start(seed, Settings.Current.South, rivals.Take(3), Settings.Current.Strong));
     }
 
     public void ResumeMatch()

@@ -31,6 +31,16 @@ internal sealed class Policy
 
     public readonly record struct Pick(int Kind, bool Riichi, double Value, int Shanten, ulong Accepts, bool Fold);
 
+    public double[] Each { get; } = new double[34];         // 마지막 Discard 에서 종류마다 매긴 값 (안 따진 패는 접을 때의 값). 신경망에 넣어 줌
+
+    // 종류마다 쏘일 확률 x 잃을 점수
+    public void Threat(Player[] seats, int p, Board board, int draws, double[] risk)
+    {
+        Unseen(seats[p], board, out _);
+        Risks(seats, p, board, draws);
+        _risk.CopyTo(risk, 0);
+    }
+
     // ================= 버리기 =================
     // seats: 나 기준 0~3. me.C 는 14장. banned: 쿠이카에로 못 버리는 패
     public Pick Discard(Player[] seats, int p, Board board, int draws, ulong banned = 0)
@@ -51,6 +61,7 @@ internal sealed class Policy
         {
             if (me.C[k] == 0 || (banned >> k & 1) != 0) continue;
             // 접을 때: 위험이 제일 낮은 패 (같으면 여러 장 있는 것, 그다음 쓸모없는 것)
+            Each[k] = -_risk[k] - 200;
             double fold = _risk[k] - (me.C[k] >= 2 ? 6 : 0) + (low == _best[k] ? 0 : 3) + board.Dora[k] * 4;
             if (fold < foldBest) { foldBest = fold; foldKind = k; }
         }
@@ -70,6 +81,7 @@ internal sealed class Policy
                 double value = Worth(me, board, w, k, sh, accepts, whole.Without(k, me.C), draws, unseenTotal, threat, out bool riichi);
                 me.C[k]++;
                 value -= _risk[k] + (w > 0 && _wayCount > 1 ? Slower * (_best[k] - low) : 0);
+                if (value > Each[k]) Each[k] = value;
                 if (value > bestValue) { bestValue = value; pick = new Pick(k, riichi, value, sh, accepts, false); }
             }
         }

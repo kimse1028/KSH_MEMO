@@ -55,6 +55,7 @@ public sealed class WatchView : Grid
     private IReadOnlyList<Game.Moment> _past = Array.Empty<Game.Moment>();     // 앞 국에서 고른 것들. 이번 국에서 처음 고를 때까지 아래에 한 줄로 남김
     private int _round = -1, _good, _total;
     private bool _back;                                     // 지나간 자리를 눌러서 다시 보는 중 (새 차례가 와도 저절로 안 넘어감)
+    private Game.Moment? _looked;                           // 그때 보고 있는 자리
     private bool _askTile;                                  // 못 읽은 패를 묻는 줄이 떠 있음
     private bool _ended;                                    // 국 정리를 보여 주는 중
     private string _below = "";                             // 아래 한 줄에 무엇이 있는지
@@ -62,7 +63,8 @@ public sealed class WatchView : Grid
     private bool _fixing;
     private DateTime _movingSince = DateTime.MaxValue;      // 언제부터 판을 못 읽고 있는지
     private DateTime _coveredSince = DateTime.MaxValue;     // 언제부터 판이 통째로 안 보이는지 (결과 화면)
-    private CancellationTokenSource _stop = new();
+    private CancellationTokenSource _stop = new();          // 지금 자리의 셈. 다음 내 차례가 오면 그만둠
+    private CancellationTokenSource _end = new();           // 이 화면을 나갈 때
 
     public WatchView(MainWindow window)
     {
@@ -125,11 +127,13 @@ public sealed class WatchView : Grid
     {
         Stop();
         _stop = new CancellationTokenSource();
+        _end = new CancellationTokenSource();
         _good = _total = 0;
         _round = -1;
         _key = _waiting = "";
         _moments.Clear();
         _past = Array.Empty<Game.Moment>();
+        _ = Task.Run(Coach.WarmUp);
         _watch = new Watch();
         _watch.Follower.South = Settings.Current.South;
         _watch.Seen += OnSeen;
@@ -149,6 +153,8 @@ public sealed class WatchView : Grid
     public void Stop()
     {
         _stop.Cancel();
+        _end.Cancel();
+        _looked = null;
         Watch.Windows.Thin(Ours, false);
         if (_watch != null) { _watch.Seen -= OnSeen; _watch.Previewed -= Preview; _watch.Stop(); }
         _watch = null;
@@ -329,7 +335,10 @@ public sealed class WatchView : Grid
     {
         try
         {
-            m.Advice = await Task.Run(() => m.Coach.Solve(cancel: stop, stages: Stages), stop);
+            // 추천은 바로, 나머지 숫자는 끝까지 둬 본 뒤에 (v3.12). 원래(v3.11): 다 셀 때까지(1초 안팎) 아무것도 안 나왔음
+            var think = m.ThinkAsync(Stages, stop, () => { if (_now == m) ShowCoach(); });
+            if (await Task.WhenAny(think, Task.Delay(MatchView.Late, stop)) != think && _now == m && m.Advice == null && !_back && !_fixing) _side.Head.Question(Where(m), MatchView.Question(m.Ask), "생각하는 중");
+            await think;
         }
         catch (OperationCanceledException)
         {
@@ -342,7 +351,7 @@ public sealed class WatchView : Grid
         }
         if (stop.IsCancellationRequested) return;
         if (_now == m && !m.Failed) _aims.Take(m);
-        if (_now == m) ShowCoach();
+        if (_now == m || _now == null && _moments.LastOrDefault() == m) ShowCoach();        // 숫자가 차기 전에 골랐어도 비교 표는 채움
     }
 
     // 지금 자리에 맞게 훈수를 고침. 몇 번을 불러도 같음 (바뀐 것만 새로 그림)
@@ -354,8 +363,11 @@ public sealed class WatchView : Grid
         _side.Strip.IsVisible = true;
         if (_now is { } m)
         {
-            // 셈하는 동안(1초 안팎) 아래쪽은 앞 선택 그대로 둠: 비었다가 다시 차면 눈이 끌려감
-            if (m.Advice == null) _side.Head.Question(Where(m), MatchView.Question(m.Ask), m.Failed ? "읽은 패가 이상함. 다르게 보이는 패를 눌러서 고침" : "끝까지 둬 보는 중");
+            // 추천이 나오기까지 0.02초쯤은 앞 화면 그대로 (번쩍이지 않게). 원래(v3.11): 1초 안팎 "끝까지 둬 보는 중"
+            if (m.Advice == null)
+            {
+                if (m.Failed) _side.Head.Question(Where(m), MatchView.Question(m.Ask), "읽은 패가 이상함. 다르게 보이는 패를 눌러서 고침");
+            }
             else
             {
                 _side.Head.Advise(m, Where(m));
@@ -431,11 +443,22 @@ public sealed class WatchView : Grid
         _side.Compare(m, picked: true);
         Notes(m, m.Act);
         Foot();
+        _looked = m;
+        if (!m.Ready) _ = FillAsync(m);
+    }
+
+    // 숫자가 다 차기 전에 다음 차례가 와서 그만뒀던 자리는 다시 볼 때 마저 셈
+    private async Task FillAsync(Game.Moment m)
+    {
+        try { await m.ThinkAsync(Stages, _end.Token); }
+        catch (Exception) { return; }
+        if (_back && _looked == m) LookBack(m);
     }
 
     private void Now()
     {
         _back = false;
+        _looked = null;
         _side.Strip.Show(_aims.Now);
         if (_shown is { } s) Paint(s.View, _now?.Ask.From ?? -1, live: true);
         ShowCoach();
@@ -461,8 +484,10 @@ public sealed class WatchView : Grid
     private void Summary(IReadOnlyList<Game.Moment> moments, string title)
     {
         _ended = true;
-        var missed = moments.Where(m => m.Miss).OrderByDescending(m => m.Mine!.Behind).Take(5).ToList();
-        _side.Head.Say(title, $"{moments.Count}번 중 {moments.Count(m => m.Good)}번 추천대로", missed.Count == 0 ? "아까운 선택 없음" : $"아까운 선택 {moments.Count(m => m.Miss)}번. 누르면 그때 판으로");
+        var missed = moments.Where(m => m.Miss).OrderByDescending(m => m.Far).Take(5).ToList();
+        // 고수가 같은 자리들을 뒀다면 몇 번일지까지 (v3.12): 몇 번이면 잘한 건지 알 수 있게
+        string pro = moments.Count >= 5 ? $"고수라면 {Game.Expert(moments):0}번쯤. " : "";
+        _side.Head.Say(title, $"{moments.Count}번 중 {moments.Count(m => m.Good)}번 추천대로", pro + (missed.Count == 0 ? "아까운 선택 없음" : $"아까운 선택 {moments.Count(m => m.Miss)}번. 누르면 그때 판으로"));
         _side.Strip.IsVisible = false;
         var list = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
         foreach (var m in missed) list.Children.Add(RoundPanel.Miss(m, () => LookBack(m)));
@@ -658,7 +683,7 @@ public sealed class WatchView : Grid
     // ---------- 점검 모드 ----------
     public Game.Moment? NowForTest => _now;
     public Spot? SpotForTest => _spot;
-    public bool ReadyForTest => _now?.Advice != null;
+    public bool ReadyForTest => _now is { Ready: true };
     public string WaitingForTest => _wait.IsVisible ? _waiting : "";
     public GameView? ViewForTest => _shown?.View;
     public bool FixingForTest => _fixing;

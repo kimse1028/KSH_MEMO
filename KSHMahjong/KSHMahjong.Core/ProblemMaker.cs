@@ -47,7 +47,7 @@ public static class ProblemMaker
                 if (tried >= 3) return true;
                 if (!Fits(mode, level, view)) return false;
                 tried++;
-                var p = mode == Mode.Judge ? PushOrFold(view, wantPush) : Judge(mode, view);
+                var p = mode == Mode.Judge ? Agreed(PushOrFold(view, wantPush)) : Judge(mode, view);
                 if (p == null || p.Level != level && rng.Next(3) != 0) { from = view.Turn + 1; return false; }
                 found = p;
                 return true;
@@ -81,12 +81,45 @@ public static class ProblemMaker
     private static int Threat(HandView v) => Enumerable.Range(1, 3).First(s => v.RiichiIndex(s) >= 0);
 
     // 저장해 둔 판을 다시 채점 (오답 다시 풀기). 문제로 쓸 수 없는 판이면 null
-    public static Problem? Judge(Mode mode, HandView view) => mode switch
+    public static Problem? Judge(Mode mode, HandView view) => Agreed(mode switch
     {
         Mode.Attack => Attack(view),
         Mode.Defense => Defense(view),
         _ => PushOrFold(view),
-    };
+    });
+
+    // 강한 AI(Mind)도 같은 생각인 판만 문제로 씀 (v3.12): 정답이 AI 가 보기에도 괜찮고, AI 가 고를 패도 맞은 것으로 채점돼야 함
+    //  원래(v3.11)는 이 확인이 없어서, 어려운 단계에서는 AI 가 고를 패를 열에 넷쯤 틀렸다고 했음
+    private static Problem? Agreed(Problem? p)
+    {
+        if (p == null) return null;
+        var (view, ask) = Table(p.View);
+        var chance = Mind.Shared.Chances(view, ask, looks: 1);
+        var tiles = ask.Acts.Select((a, i) => (a.Tile, Chance: chance[i])).GroupBy(x => x.Tile).ToDictionary(g => g.Key, g => g.Sum(x => x.Chance));     // 리치하며 버리기와 그냥 버리기는 같은 답
+        var top = tiles.MaxBy(t => t.Value);
+        return p.OptionOf(top.Key).Grade != Grade.Miss && tiles[p.Best.Tile] * Advice.Near >= top.Value ? p : null;
+    }
+
+    // 훈련 문제의 판을 대국의 한 자리로: 모두 25,000점인 반장전 둘째 국, 아무도 안 울었음
+    internal static (GameView View, Ask Ask) Table(HandView v)
+    {
+        var riichi = Enumerable.Range(0, 4).Select(q => v.RiichiIndex(q) >= 0).ToArray();
+        var view = new GameView
+        {
+            Hand = v.Hand, Rivers = v.Rivers, Melds = v.Melds, DoraIndicators = v.DoraIndicators, RoundWind = v.RoundWind, SeatWind = v.SeatWind, Turn = v.Turn,
+            Scores = new[] { 25000, 25000, 25000, 25000 }, RoundIndex = v.RoundWind == Tiles.East ? 1 : 5, LastRound = 7,
+            Sticks = riichi.Count(r => r), Riichi = riichi, WallLeft = Math.Max(0, 69 - v.Rivers.Sum(r => r.Count)),
+        };
+        var acts = v.Hand.Distinct().Select(t => new Act(ActKind.Discard, t)).ToList();
+        var c = Tiles.Counts(v.Hand);
+        foreach (int t in v.Hand.Distinct())
+        {
+            c[Tiles.Kind(t)]--;
+            if (Shanten.Of(c) == 0) acts.Add(new Act(ActKind.Riichi, t));
+            c[Tiles.Kind(t)]++;
+        }
+        return (view, new Ask(0, acts, -1, -1));
+    }
 
     // ================= 패 효율 =================
     private static Problem? Attack(HandView v)

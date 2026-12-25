@@ -14,6 +14,7 @@ public sealed class Settings
 
     public bool South { get; set; } = true;                 // 대국 길이: 반장전 / 동풍전
     public bool CoachAfter { get; set; }                    // 대국 훈수: 고른 뒤 보기 (아니면 바로 보기)
+    public bool Strong { get; set; } = true;                // 대국 상대: 고수 = 훈수와 같은 AI (v3.12). 아니면 보통 = 원래 컴퓨터
 
     // 창을 마지막으로 둔 자리 (v3.11): 위치는 화면 픽셀, 크기는 논리 크기. null = 아직 (화면에 맞춰 엶)
     public WindowPlace? Place { get; set; }
