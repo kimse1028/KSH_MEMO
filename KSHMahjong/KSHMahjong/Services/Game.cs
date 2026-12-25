@@ -3,8 +3,8 @@ using System.Text.Json;
 namespace KshMahjong.Services;
 
 // 두는 중인 대국 하나: 규칙(Round)을 한 걸음씩 밀고, 컴퓨터 셋의 선택은 여기서 바로 답함
-//  - 이어서 두기: 국이 시작될 때 상태 + 그 국에서 내가 고른 것만 저장 (match.json). 다시 켜면 그 국을 처음부터 빠르게 따라 둠
-//    컴퓨터 상대가 바뀐 새 버전에서 안 맞으면 그 국만 처음부터
+//  - 이어서 두기: 국이 시작될 때 상태 + 그 국에서 네 사람이 고른 것을 저장 (match.json). 다시 켜면 그 국을 처음부터 빠르게 따라 둠
+//    원래(v3.11): 내가 고른 것만 저장하고 상대는 다시 고르게 함 -> 컴퓨터가 두는 법이 바뀐 새 버전에서는 안 맞아서 그 국을 처음부터 둬야 했음
 public sealed class Game
 {
     // 내가 고른 자리 하나 (국이 끝나면 아까운 선택을 다시 봄)
@@ -18,15 +18,33 @@ public sealed class Game
         public Advice? Advice { get; set; }                 // 계산이 끝나기 전에 고르면 나중에 채워짐
         public bool Failed { get; set; }                    // 셈하다 막힘 (화면을 잘못 읽어서 있을 수 없는 판)
         public Choice? Mine => Advice?.Of(Act);
+        public bool Ready => Advice is { Done: true };      // 화료·쏘임까지 다 셈. 추천은 그 전에 나옴 (v3.12)
+        public double Far => Advice is { } a && Mine is { } m ? a.Far(m) : 0;       // 얼마나 아까운지 (원래 v3.11: Mine.Behind)
         public bool Good => Advice is { } a && Mine is { } m && a.IsGood(m);
         public bool Miss => Advice is { } a && Mine is { } m && a.IsMiss(m);
+
+        // 추천부터 (0.02초), 그다음 끝까지 둬 봐서 나머지 숫자 (1초쯤). first: 추천이 나왔을 때 부름
+        public async Task ThinkAsync(int stages, CancellationToken stop, Action? first = null)
+        {
+            if (Advice == null)
+            {
+                Advice = await Task.Run(Coach.First, stop);
+                if (!stop.IsCancellationRequested) first?.Invoke();
+            }
+            if (!Ready) Advice = await Task.Run(() => Coach.Solve(cancel: stop, stages: stages), stop);
+        }
     }
+
+    // 자리 여럿을 고수가 뒀다면 추천이나 비슷한 것을 몇 번 골랐을지
+    public static double Expert(IEnumerable<Moment> moments) => moments.Sum(m => m.Advice?.Expert ?? 0);
 
     private sealed class Saved
     {
         public required Match.State State { get; set; }
         public List<int> Acts { get; set; } = new();
         public string[] Rivals { get; set; } = Array.Empty<string>();
+        public bool Strong { get; set; }                    // 상대가 고수 (v3.12). 없던 때 저장한 판은 보통
+        public List<int> Theirs { get; set; } = new();      // 그 국에서 상대들이 고른 것. 이어서 둘 때 다시 고르게 하지 않음 (v3.12)
         public int Good { get; set; }
         public int Total { get; set; }
     }
@@ -36,12 +54,14 @@ public sealed class Game
     private readonly Saved _saved;
     private readonly Bot _bot = new();
     private IEnumerator<Step> _steps;
-    private Queue<int> _replay = new();
+    private Queue<int> _replay = new(), _theirs = new();
+    private readonly object _gate = new();                  // 고수 상대는 뒤에서 고름 (v3.12) -> 그사이 화면이 판을 읽거나 저장해도 안 엉키게
 
     public Match Match { get; }
     public Round Round => Match.Current;
     public Ask? Waiting { get; private set; }                // 내가 골라야 하는 것
     public IReadOnlyList<string> Rivals => _saved.Rivals;    // 하가, 대면, 상가의 캐릭터
+    public bool Strong => _saved.Strong;
     public List<Moment> Moments { get; } = new();            // 이번에 켠 뒤로 고른 자리 전부
     public int Good => _saved.Good;                          // 훈수와 같은 (거의 같은) 선택
     public int Total => _saved.Total;
@@ -53,11 +73,12 @@ public sealed class Game
         Match = new Match(saved.State);
         _steps = Round.Play().GetEnumerator();
         _replay = new Queue<int>(saved.Acts);
+        _theirs = new Queue<int>(saved.Theirs);
     }
 
-    public static Game Start(int seed, bool south, IEnumerable<string> rivals)
+    public static Game Start(int seed, bool south, IEnumerable<string> rivals, bool strong = false)
     {
-        var game = new Game(new Saved { State = new Match(seed, south).Save(), Rivals = rivals.ToArray() });
+        var game = new Game(new Saved { State = new Match(seed, south).Save(), Rivals = rivals.ToArray(), Strong = strong });
         game.Write();
         return game;
     }
@@ -94,7 +115,9 @@ public sealed class Game
         {
             // 저장된 선택이 지금 규칙·상대와 안 맞음 -> 이 국을 처음부터
             _saved.Acts.Clear();
+            _saved.Theirs.Clear();
             _replay.Clear();
+            _theirs.Clear();
             Match.Redeal();
             _steps = Round.Play().GetEnumerator();
             Waiting = null;
@@ -104,14 +127,32 @@ public sealed class Game
     // 다음에 일어난 일. 내가 골라야 하면 그 Ask 를 돌려주고 Answer 를 기다림. 국이 끝났으면 null
     public Step? Advance()
     {
-        while (_steps.MoveNext())
+        while (true)
         {
-            if (_steps.Current is not Ask ask) return _steps.Current;
-            if (ask.Seat != 0) ask.Answer = _bot.Choose(Round.View(ask.Seat), ask);
+            Step step;
+            lock (_gate)
+            {
+                if (!_steps.MoveNext()) return null;
+                step = _steps.Current;
+            }
+            if (step is not Ask ask) return step;
+            if (ask.Seat != 0) ask.Answer = Theirs(ask);
             else if (_replay.TryDequeue(out int code)) ask.Answer = Act.From(code);
             else return Waiting = ask;
         }
-        return null;
+    }
+
+    // 지금 내 자리에서 보이는 것
+    public GameView View() { lock (_gate) return Round.View(0); }
+
+    // 상대가 고름: 적어 둔 것이 있으면 그대로, 없으면 지금 고름
+    private Act Theirs(Ask ask)
+    {
+        if (_theirs.TryDequeue(out int code)) return Act.From(code);
+        var view = Round.View(ask.Seat);
+        var act = _saved.Strong ? Mind.Shared.Choose(view, ask) : _bot.Choose(view, ask);
+        lock (_gate) _saved.Theirs.Add(act.Code);
+        return act;
     }
 
     public void Answer(Act act)
@@ -140,6 +181,7 @@ public sealed class Game
         }
         _saved.State = Match.Save();
         _saved.Acts.Clear();
+        _saved.Theirs.Clear();
         _steps = Round.Play().GetEnumerator();
         Write();
         return true;
@@ -155,7 +197,7 @@ public sealed class Game
 
     private void Write()
     {
-        if (!_over) Settings.WriteFile(FilePath, JsonSerializer.Serialize(_saved));
+        lock (_gate) if (!_over) Settings.WriteFile(FilePath, JsonSerializer.Serialize(_saved));
     }
 }
 

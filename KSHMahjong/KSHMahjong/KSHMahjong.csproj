@@ -43,6 +43,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\KSHMahjong.Core\KSHMahjong.Core.csproj" />
+    <!-- 제3자 고지도 exe 옆에 (설치판은 .iss 가, portable zip 은 이게). 안에 든 c3 모델의 MIT 라이선스가 사본마다 고지를 붙이게 함 -->
+    <None Include="..\THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
   <ItemGroup>

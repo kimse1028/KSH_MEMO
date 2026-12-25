@@ -14,7 +14,7 @@ namespace KshMahjong.Views;
 public sealed class CoachSide : Grid
 {
     private readonly Panel _body = new(), _foot = new() { VerticalAlignment = VerticalAlignment.Bottom }, _cover = new() { IsVisible = false };
-    private (Game.Moment Moment, bool Mine, bool Link)? _compared;
+    private (Game.Moment Moment, bool Mine, bool Link, bool Ready)? _compared;
 
     public Headline Head { get; } = new();
     public YakuStrip Strip { get; } = new() { Margin = new Thickness(0, 20, 0, 18) };
@@ -45,8 +45,8 @@ public sealed class CoachSide : Grid
     //  picked: 이미 고른 뒤인지. look: 표 머리의 한마디를 누르면 할 일 (그때 판으로 돌아가기)
     public void Compare(Game.Moment m, bool picked, Action? look = null)
     {
-        if (_compared == (m, picked, look != null)) return;
-        _compared = (m, picked, look != null);
+        if (_compared == (m, picked, look != null, m.Ready)) return;
+        _compared = (m, picked, look != null, m.Ready);
         var panel = new CoachPanel(m, picked ? Verdict(m, look) : Ui.Text("선택 비교", Ui.Sub, "SecondaryBrush", FontWeight.SemiBold), picked ? m.Act : null);
         panel.Marked += kinds => Marked?.Invoke(kinds);
         _body.Children.Clear();
@@ -95,7 +95,7 @@ public sealed class CoachSide : Grid
 
     // 고른 것과 추천을 견준 한마디: "7만 버림 · 추천대로", "8통 버림 · 6삭이 나음"
     public static string Said(Game.Moment m) => CoachExplain.Did(m.Act) + " · " + (m.Mine == m.Advice!.Best ? "추천대로" : m.Good ? "거의 같음"
-        : $"{Tiles.Particle(CoachExplain.Short(m.Advice.Best.Act), "이", "가")} {(m.Miss ? "나음" : "조금 나음")}");
+        : $"{Tiles.Particle(CoachExplain.Short(m.Advice.Best.Act), "이", "가")} 나음");       // 원래(v3.11): 뚜렷한 실수가 아니면 "조금 나음" -> 고수 89% 와 10% 도 그렇게 나와서 뺌. 얼마나인지는 표에
 
     // 그 한마디를 비교 표 머리에. look 이 있으면 눌러서 그 자리로 돌아감
     private static Control Verdict(Game.Moment m, Action? look)

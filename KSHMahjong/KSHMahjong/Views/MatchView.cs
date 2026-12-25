@@ -18,6 +18,7 @@ public sealed class MatchView : Grid
     public static double Pace { get; set; } = 1;
     public static int Stages { get; set; } = 3;             // 훈수를 얼마나 여러 번 둬 볼지 (Coach). 점검 모드에선 1
     private const int DiscardMs = 420, CallMs = 800, DrawMs = 380;
+    internal const int Late = 250;                          // 추천이 이보다 늦으면 (밀리초) 물음을 먼저 보여 줌
 
     private readonly MainWindow _window;
     private readonly MatchTable _table = new(MatchTable.Large);
@@ -91,6 +92,7 @@ public sealed class MatchView : Grid
     {
         Stop();
         _game = game;
+        _ = Task.Run(Coach.WarmUp);
         _stop = new CancellationTokenSource();
         _end.IsVisible = false;
         _board.IsVisible = _bottom.IsVisible = _quiet.IsVisible = true;
@@ -152,7 +154,9 @@ public sealed class MatchView : Grid
         int turn = ++_turn;
         while (true)
         {
-            var step = game.Advance();
+            // 고수 상대는 한 번 고르는 데 0.02 ~ 0.03초라, 여럿이 잇달아 고르면 화면이 걸림 -> 뒤에서 셈
+            var step = game.Strong ? await Task.Run(game.Advance) : game.Advance();
+            if (turn != _turn) return;
             switch (step)
             {
                 case Ask ask:
@@ -197,7 +201,7 @@ public sealed class MatchView : Grid
     private void Paint(int last = -1, GameView? view = null, bool open = false)
     {
         if (_game is not { } game) return;
-        var v = view ?? game.Round.View(0);
+        var v = view ?? game.View();
         _table.Show(v, last);
         _hand.Set(v, v.Drawn, open);
         _melds.Children.Clear();
@@ -231,7 +235,11 @@ public sealed class MatchView : Grid
     {
         try
         {
-            m.Advice = await Task.Run(() => m.Coach.Solve(cancel: stop, stages: Stages), stop);
+            // 추천은 바로, 나머지 숫자는 끝까지 둬 본 뒤에 (v3.12)
+            var think = m.ThinkAsync(Stages, stop, () => { if (_now == m) ShowCoach(); });
+            // 느린 PC 나 켜자마자라 추천이 늦으면 그동안 물음을 띄워 둠
+            if (await Task.WhenAny(think, Task.Delay(Late, stop)) != think && _now == m && m.Advice == null) _side.Head.Question(Where(m), Question(m.Ask), "생각하는 중");
+            await think;
         }
         catch (OperationCanceledException)
         {
@@ -243,6 +251,7 @@ public sealed class MatchView : Grid
             _aims.Take(m);
             ShowCoach();
         }
+        else if (_now == null && !_side.Covered && _game?.Moments.LastOrDefault() == m) _side.Compare(m, picked: true);      // 숫자가 차기 전에 골랐음
     }
 
     // 오른쪽: 지금 자리의 상태에 맞게 (계산 중 / 추천 / 혼자 고르기)
@@ -251,16 +260,14 @@ public sealed class MatchView : Grid
         if (_now is not { } m) return;
         bool after = Settings.Current.CoachAfter, ready = m.Advice != null;
         _side.Strip.Opacity = after ? 0 : 1;                // 혼자 고르는 동안엔 노릴 역도 안 보여 줌
-        if (after || !ready)
+        if (after)
         {
-            _side.Head.Question(Where(m), Question(m.Ask), after ? "먼저 골라 보기. 아쉬운 선택이면 멈춰서 알려줌" : "끝까지 둬 보는 중");
-            if (after)
-            {
-                _side.Show(null);                           // 앞 선택의 비교 표도 답을 알려 주는 셈이라 치움
-                _table.Mark(_marks = Array.Empty<int>());
-            }
+            _side.Head.Question(Where(m), Question(m.Ask), "먼저 골라 보기. 아쉬운 선택이면 멈춰서 알려줌");
+            _side.Show(null);                               // 앞 선택의 비교 표도 답을 알려 주는 셈이라 치움
+            _table.Mark(_marks = Array.Empty<int>());
         }
-        else
+        // 추천이 나오기까지 0.02초쯤은 앞 화면 그대로. 원래(v3.11): 그사이(1초 안팎) "끝까지 둬 보는 중"
+        else if (ready)
         {
             _side.Head.Advise(m, Where(m));
             _side.Compare(m, picked: false);
@@ -298,7 +305,7 @@ public sealed class MatchView : Grid
             if (!show || a == null) return ("", "SecondaryBrush", null, false);
             var best = a.Best.Act;
             bool good = best.IsDiscard && best.Tile == tile, bad = !good && mine is { IsDiscard: true } x && x.Tile == tile;
-            double risk = a.Choices.Where(c => c.Act.IsDiscard && c.Act.Tile == tile).Select(c => c.FirstRisk).DefaultIfEmpty(-1).First();
+            double risk = !a.Done ? -1 : a.Choices.Where(c => c.Act.IsDiscard && c.Act.Tile == tile).Select(c => c.FirstRisk).DefaultIfEmpty(-1).First();
             string text = threat && risk >= 0 ? HandRow.Percent(risk) : "";
             return (text, risk >= 0.05 ? "HoldTextBrush" : risk < 0.005 ? "DoneTextBrush" : "SecondaryBrush", good ? "DoneBrush" : bad ? "HoldBrush" : null, good);
         };
@@ -373,12 +380,12 @@ public sealed class MatchView : Grid
         if (Settings.Current.CoachAfter)
         {
             // 답을 맞춰 보고 나서 둠 (계산이 덜 끝났으면 기다림)
-            if (m.Advice == null)
+            if (m.Advice == null || m.Miss && !m.Ready)
             {
                 _side.Head.Question(Where(m), CoachExplain.Did(act), "맞춰 보는 중");
                 _now = null;
                 await Task.WhenAll(_thinking);
-                if (turn != _turn || m.Advice == null) return;
+                if (turn != _turn || !m.Ready) return;
                 _now = m;
             }
             if (m.Miss)
@@ -423,7 +430,7 @@ public sealed class MatchView : Grid
     {
         _praised = true;
         _side.Head.Say(CoachExplain.Did(m.Act), m.Mine == m.Advice!.Best ? KshVoice.Say("mahjong.right") : m.Good ? KshVoice.Say("mahjong.good")
-            : $"{Tiles.Particle(CoachExplain.Short(m.Advice.Best.Act), "이", "가")} 조금 더 나음", "", m.Good ? "DoneTextBrush" : "SecondaryBrush");
+            : $"{Tiles.Particle(CoachExplain.Short(m.Advice.Best.Act), "이", "가")} 더 나음", "", m.Good ? "DoneTextBrush" : "SecondaryBrush");
     }
 
     // 뚜렷하게 아쉬운 선택: 멈춰서 비교와 이유. 다시 고르거나 그대로 둠
@@ -474,7 +481,7 @@ public sealed class MatchView : Grid
     {
         _table.Mark(_marks = Array.Empty<int>());
         Paint();
-        var missed = game.Moments.Where(m => m.Round == game.RoundName && m.Miss).OrderByDescending(m => m.Mine!.Behind).Take(3).ToList();
+        var missed = game.Moments.Where(m => m.Round == game.RoundName && m.Miss).OrderByDescending(m => m.Far).Take(3).ToList();
         var panel = new RoundPanel(game.Round, r, _faces, missed);
         panel.Look += m => Look(m, () => ShowRound(game, r));
         _side.Cover(panel);
@@ -528,7 +535,7 @@ public sealed class MatchView : Grid
 
     // ---------- 점검 모드 ----------
     public Game.Moment? NowForTest => _now;
-    public bool ReadyForTest => _now?.Advice != null;
+    public bool ReadyForTest => _now is { Ready: true };
     public HandRow HandForTest => _hand;
     public MatchTable TableForTest => _table;
     public CoachSide SideForTest => _side;

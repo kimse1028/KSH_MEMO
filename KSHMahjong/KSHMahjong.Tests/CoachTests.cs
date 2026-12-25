@@ -51,13 +51,30 @@ public class CoachTests
             var advice = new Coach(v, a).Solve(stages: 1);
             Assert.Equal(a.Acts.Count, advice.Choices.Count);
             Assert.Equal(0, advice.Best.Behind);
+            Assert.Equal(1, advice.Choices.Sum(c => c.Share), 6);
+            Assert.InRange(advice.Expert, advice.Best.Share, 1 + 1e-9);
             foreach (var c in advice.Choices)
             {
                 Assert.InRange(c.WinRate + c.DealInRate + c.LoseToTsumoRate + c.DrawRate, 0, 1 + 1e-9);
                 Assert.Equal(1, c.Rank.Sum(), 6);
                 Assert.InRange(c.FirstRisk, 0, 1);
-                Assert.True(c.Behind >= 0);
+                Assert.InRange(c.Pick, 0, advice.Best.Pick);        // 고수가 제일 많이 고르는 것이 추천 (원래 v3.11: 끝까지 둬 본 점수로 정해서 Behind >= 0 을 봤음)
             }
+        }
+    }
+
+    // 바로 나오는 추천(First)과 다 둬 본 뒤의 추천(Solve)은 순서까지 같아야 함 -> 보고 있는 동안 추천이 바뀌지 않음
+    [Fact]
+    public void TheFirstAnswerStays()
+    {
+        foreach (var (v, a) in Enumerable.Range(1, 4).SelectMany(s => Spots(s, (v, a) => v.Turn % 6 == 3)))
+        {
+            var coach = new Coach(v, a);
+            Advice first = coach.First(), last = coach.Solve(stages: 2);
+            Assert.False(first.Done);
+            Assert.True(last.Done);
+            Assert.Equal(first.Choices.Select(c => (c.Act, c.Pick)), last.Choices.Select(c => (c.Act, c.Pick)));
+            Assert.All(first.Choices, c => Assert.Equal(0, c.Runs));
         }
     }
 

@@ -7,7 +7,7 @@ using KshMahjong.Services;
 namespace KshMahjong.Views;
 
 // 맨 위 제일 큰 자리 (v3.11): 지금 무엇을 하면 되는지만. 떨어져서 힐끗 봐도 읽히게
-//  - 내 차례: 버릴 패 그림 + 이름 + 화료·쏘임·났을 때 점수
+//  - 내 차례: 버릴 패 그림 + 이름 + 고수가 고를 확률. 화료·쏘임은 셈이 끝나는 대로 그 옆에 (v3.12)
 //  - 상대 차례: 내 손이 텐파이까지 몇 장인지, 어떤 패를 기다리는지. 왼쪽 큰 그림이 없음 = 지금 할 일이 없음
 //  - 높이가 늘 같아서 아래 있는 것들이 안 움직임
 //  원래(v3.10): 추천이 비교 표의 한 줄(글자 20, 숫자 16)이었고, 상대 차례에도 지난 추천이 그대로 남아 지금 할 일처럼 보였음
@@ -19,6 +19,7 @@ public sealed class Headline : Grid
     private readonly Panel _picture = new() { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 22, 0) };
     private readonly StackPanel _text = new() { VerticalAlignment = VerticalAlignment.Top };
     private string _shown = "";
+    private StackPanel? _stats;                             // 추천 밑 숫자 줄. 자식이 하나 = 아직 고수 확률만
 
     public Headline()
     {
@@ -32,10 +33,26 @@ public sealed class Headline : Grid
     public void Advise(Game.Moment m, string where, string brush = "AccentBrush")
     {
         var best = m.Advice!.Best;
-        if (!Fresh($"advise {where} {best.Act} {best.WinRate:F4}")) return;
-        Picture(PictureOf(best.Act, m));
-        Lines(where, brush, TitleOf(best.Act, m.Ask), Ui.Hero, Stats(best));
+        bool fresh = Fresh($"advise {where} {best.Act} {best.Pick:F4}");
+        if (fresh)
+        {
+            Picture(PictureOf(best.Act, m));
+            _stats = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 24 };
+            // 고를 게 하나뿐이면(리치한 뒤) 확률이 뜻이 없음
+            if (m.Advice.Choices.Count > 1) _stats.Children.Add(Stat("고수", Expert(best), ExpertTip));
+            Lines(where, brush, TitleOf(best.Act, m.Ask), Ui.Hero, _stats);
+        }
+        // 나머지 숫자는 1초쯤 뒤에 옆에 붙음. 추천은 이미 떠 있으므로 다시 안 그림 (원래 v3.11: 다 셀 때까지 추천도 안 나왔음)
+        if (best.Runs == 0 || _stats!.Children.Count > 1) return;
+        var more = Stats(best);
+        if (!fresh) Tween.Run(this, more, "show", 140, Tween.EaseOut, t => more.Opacity = t);
+        _stats.Children.Add(more);
     }
+
+    public const string ExpertTip = "고수라면 이 자리에서 이걸 고를 확률. 마작 상위권 750명이 둔 138만 판으로 배운 AI 가 어림함";
+
+    // 1% 도 안 되면 "<1%". 다른 것도 할 수 있는 자리라 100% 라고는 안 함
+    public static string Expert(Choice c) => c.Pick < 0.005 ? "<1%" : $"{Math.Min(99, Math.Round(c.Pick * 100)):0}%";
 
     // 아직 안 정해짐: 셈하는 중이거나 먼저 혼자 고르는 중. 물음이 답과 같은 자리·같은 크기라서 바뀔 때 눈이 안 튐
     public void Question(string where, string question, string note)
@@ -111,19 +128,19 @@ public sealed class Headline : Grid
         _text.Children.Add(under);
     }
 
-    // 화료 19%   쏘임 14%   났을 때 4,192
+    private static TextBlock Stat(string label, string value, string tip)
+    {
+        var t = Ui.Runs((label + "  ", Ui.Sub, "SecondaryBrush", FontWeight.Normal), (value, Ui.Title, "TextBrush", FontWeight.SemiBold));
+        ToolTip.SetTip(t, tip);
+        return t;
+    }
+
+    // 화료 19%   쏘임 14%.  원래(v3.11): 났을 때 점수까지 셋. 고수 확률이 앞에 들어와서, 그건 바로 아래 비교 표에만 둠
     private static Control Stats(Choice c)
     {
-        TextBlock Stat(string label, string value, string tip)
-        {
-            var t = Ui.Runs((label + "  ", Ui.Sub, "SecondaryBrush", FontWeight.Normal), (value, Ui.Title, "TextBrush", FontWeight.SemiBold));
-            ToolTip.SetTip(t, tip);
-            return t;
-        }
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 24 };
         row.Children.Add(Stat("화료", HandRow.Percent(c.WinRate), "이 국에서 내가 날 확률"));
         row.Children.Add(Stat("쏘임", HandRow.Percent(c.DealInRate), "이 국이 끝날 때까지 내가 쏘일 확률"));
-        if (c.WinPoints > 0 && c.WinRate >= 0.005) row.Children.Add(Stat("났을 때", c.WinPoints.ToString("#,0"), "났을 때 평균 점수"));
         return row;
     }
 

@@ -6,7 +6,8 @@ using KshMahjong.Services;
 
 namespace KshMahjong.Views;
 
-// 훈수의 아래쪽: 선택마다 화료·쏘임·점수 비교 -> 추천이 나은 이유. 추천 하나를 크게 보여 주는 건 Headline (v3.11)
+// 훈수의 아래쪽: 선택마다 화료·쏘임·점수·고수가 고를 확률 비교 -> 추천이 나은 이유. 추천 하나를 크게 보여 주는 건 Headline (v3.11)
+//  셈이 끝나기 전(1초쯤)에는 고수 확률만 있음. 줄 순서는 그때 이미 정해져서 숫자가 차도 안 움직임 (v3.12)
 //  비교 줄을 누르면 그 선택보다 추천이 왜 나은지로 이유가 바뀜 ("왜 5만은 안 되지?")
 //  원래(v3.10): 추천도 이 표의 첫 줄(글자 20, 숫자 16)이었고, 나머지 줄 13, 머리글 11, 이유 셋까지
 public sealed class CoachPanel : StackPanel, IFits
@@ -35,7 +36,7 @@ public sealed class CoachPanel : StackPanel, IFits
         if (_other != null && _other.Act == mine) _picked = _other;
 
         var head = Columns(new Panel(), new Panel(), Head("화료", "이 국에서 내가 날 확률"), Head("쏘임", "이 국이 끝날 때까지 내가 쏘일 확률"),
-            Head("났을 때", "났을 때 평균 점수"), Head("차이", "추천보다 평균 몇 점 모자라는지. 마지막 순위까지 점수로 바꿔서 셈"));
+            Head("났을 때", "났을 때 평균 점수"), Head("고수", Headline.ExpertTip));     // 원래(v3.11): 차이 = 추천보다 평균 몇 점 모자라는지
         SetColumnSpan(title, 2);
         title.VerticalAlignment = VerticalAlignment.Center;
         head.Children.Add(title);
@@ -90,10 +91,12 @@ public sealed class CoachPanel : StackPanel, IFits
         name.TextTrimming = TextTrimming.CharacterEllipsis;
         Control label = name;
         if (mine && !best) label = Ui.Row(8, name, Ui.Text("고른 것", Ui.Foot, good ? "DoneTextBrush" : "HoldTextBrush", FontWeight.SemiBold));
+        bool ready = c.Runs > 0;
         var row = Columns(Icon(c.Act, 25, _moment.View), label,
-            Cell(HandRow.Percent(c.WinRate)), Cell(HandRow.Percent(c.DealInRate)),
-            Cell(c.WinPoints > 0 && c.WinRate >= 0.005 ? c.WinPoints.ToString("#,0") : "-"),
-            Cell(best ? "추천" : good ? "비슷함" : "−" + (Math.Round(c.Behind / 10) * 10).ToString("#,0"), best || good ? "DoneTextBrush" : mine ? "HoldTextBrush" : null));
+            Cell(ready ? HandRow.Percent(c.WinRate) : ""), Cell(ready ? HandRow.Percent(c.DealInRate) : ""),
+            Cell(!ready ? "" : c.WinPoints > 0 && c.WinRate >= 0.005 ? c.WinPoints.ToString("#,0") : "-"),
+            // 원래(v3.11): "추천" · "비슷함" · "−1,120"
+            Cell(advice.Choices.Count == 1 ? "" : Headline.Expert(c), best || good ? "DoneTextBrush" : mine ? "HoldTextBrush" : null));
         var line = new Border { Child = row, CornerRadius = new CornerRadius(10), Padding = new Thickness(10, 0), Margin = new Thickness(-10, 0), Height = 38 };
         if (!best)
         {
@@ -141,6 +144,7 @@ public sealed class CoachPanel : StackPanel, IFits
             _title.Text = advice.IsGood(other) ? Tiles.Particle(name, "과", "와") + " 견주면" : name + "보다 나은 이유";
         }
         _why.Children.Clear();
+        if (!advice.Done) { _title.Text = ""; return; }     // 이유는 끝까지 둬 본 숫자까지 있어야 나옴
         var reasons = CoachExplain.For(_moment.Coach, advice, other);
         foreach (var r in reasons.Take(Most)) _why.Children.Add(Ui.Reason(r));
         // 놓일 자리를 넘으면 뒤에서부터 뺌. 하나는 남김

@@ -15,10 +15,10 @@ public sealed class SettingsView : Grid
     private readonly MainWindow _window;
     private readonly Dictionary<string, Ellipse> _rings = new();
     private readonly Dictionary<int, RadioButton> _seconds = new();
-    private readonly Dictionary<bool, RadioButton> _south = new(), _after = new();
+    private readonly Dictionary<bool, RadioButton> _south = new(), _after = new(), _strong = new();
     private readonly ToggleButton _dark, _voice;
     private readonly TextBlock _timeNote = Note(), _lengthNote = Note(), _coachNote = Note(), _darkNote = Note(), _voiceNote = Note(), _dataNote = Note();
-    private readonly TextBlock _screenNote = Note();
+    private readonly TextBlock _screenNote = Note(), _strongNote = Note();
     private readonly Control _screenLine;
     private bool _rendering;
 
@@ -41,18 +41,13 @@ public sealed class SettingsView : Grid
 
         left.Children.Add(Header("대국", top: 20));
         left.Children.Add(Line("길이", _lengthNote, Pick("length", _south, new[] { false, true }, v => v ? "반장전" : "동풍전", v => Settings.Current.South = v)));
+        left.Children.Add(Line("상대", _strongNote, Pick("strong", _strong, new[] { false, true }, v => v ? "고수" : "보통", v => Settings.Current.Strong = v)));
         left.Children.Add(Line("훈수", _coachNote, Pick("coachWhen", _after, new[] { false, true }, v => v ? "고른 뒤 보기" : "바로 보기", v => Settings.Current.CoachAfter = v)));
 
         // 작혼 같이 보기에서 고쳐 준 것이 있을 때만 보임
         var forget = new Button { Content = "지우기", FontSize = Ui.Sub }.Themed("TextButton");
         forget.Click += (_, _) => { Watch.Forget(); Render(); };
         left.Children.Add(_screenLine = Line("작혼 화면에서 배운 것", _screenNote, forget));
-
-        left.Children.Add(Header("보기", top: 20));
-        _dark = Switch(v => _window.SetTheme(ThemeManager.Current.Key, v));
-        left.Children.Add(Line("다크 모드", _darkNote, _dark));
-        _voice = Switch(v => _window.SetVoice(v));
-        left.Children.Add(Line("캐릭터 말투", _voiceNote, _voice));
 
         _dataNote.Margin = new Thickness(0, 26, 0, 0);
         left.Children.Add(_dataNote);
@@ -70,6 +65,12 @@ public sealed class SettingsView : Grid
             foreach (var theme in ThemePalette.All.Where(t => t.Series == series)) grid.Children.Add(Face(theme));
             right.Children.Add(grid);
         }
+        // 원래(v3.11): 왼쪽 맨 아래. 대국 상대 줄이 생기면서 왼쪽이 창 밖으로 넘쳐서, 자리가 남고 뜻도 통하는 캐릭터 밑으로
+        right.Children.Add(Header("보기", top: 22));
+        _dark = Switch(v => _window.SetTheme(ThemeManager.Current.Key, v));
+        right.Children.Add(Line("다크 모드", _darkNote, _dark));
+        _voice = Switch(v => _window.SetVoice(v));
+        right.Children.Add(Line("캐릭터 말투", _voiceNote, _voice));
         body.Children.Add(right.At(1, 1));
         Children.Add(body);
     }
@@ -82,6 +83,8 @@ public sealed class SettingsView : Grid
         foreach (var (value, radio) in _seconds) radio.IsChecked = value == s.Seconds;
         foreach (var (value, radio) in _south) radio.IsChecked = value == s.South;
         foreach (var (value, radio) in _after) radio.IsChecked = value == s.CoachAfter;
+        foreach (var (value, radio) in _strong) radio.IsChecked = value == s.Strong;
+        _strongNote.Text = "고수는 훈수와 같은 AI. 다음 대국부터";
         _dark.IsChecked = ThemeManager.IsDark;
         _voice.IsChecked = s.Voice;
         _timeNote.Text = KshVoice.Say("mahjong.set.time");

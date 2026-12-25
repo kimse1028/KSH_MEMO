@@ -104,7 +104,8 @@ public sealed class RoundPanel : StackPanel, IFits
         return new Viewbox { Child = row, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
     }
 
-    // 5순   [8통] 8통  →  [6삭] 6삭   −1,120  >
+    // 5순   [8통] 8통  →  [6삭] 6삭   고수 3%  >
+    //  원래(v3.11): 맨 끝이 "−1,120" (추천보다 모자란 평균 점수)
     //  원래(v3.10): "8통 버리기 말고 6삭 버리기" 글만 (13.5)
     public static Control Miss(Game.Moment m, Action look, bool withRound = false)
     {
@@ -115,7 +116,7 @@ public sealed class RoundPanel : StackPanel, IFits
         }
         var change = Ui.Row(12, Pick(m.Act, "SecondaryBrush", FontWeight.Normal), KshUi.Icon("\uE72A", 13, "SecondaryBrush"), Pick(m.Advice!.Best.Act, "TextBrush", FontWeight.SemiBold));
         var when = Ui.Text((withRound ? m.Round + " " : "") + $"{m.View.Turn}순", Ui.Sub, "SecondaryBrush");
-        var lost = Ui.Text("−" + (Math.Round(m.Mine!.Behind / 10) * 10).ToString("#,0"), Ui.Body, "HoldTextBrush", FontWeight.SemiBold);
+        var lost = Ui.Text("고수 " + Headline.Expert(m.Mine!), Ui.Body, "HoldTextBrush", FontWeight.SemiBold);
         lost.HorizontalAlignment = HorizontalAlignment.Right;
         var line = new Grid { ColumnDefinitions = new ColumnDefinitions(withRound ? "110,*,80,24" : "54,*,80,24") };
         Control[] cells = { when, change, lost, KshUi.Icon("\uE76C", 11, "SecondaryBrush") };

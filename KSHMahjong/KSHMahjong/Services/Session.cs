@@ -53,6 +53,8 @@ public sealed class Session : IDisposable
 
     public Task<Problem?> CurrentAsync() => _ready[Index].Task;
     public bool IsReady => _ready[Index].Task.IsCompleted;
+    // 지금 것이 저장해 둔 오답인데 다시 채점하니 더는 문제가 안 됨 (채점 기준이 바뀐 새 버전). 만들다 오류가 난 것은 아님
+    public ReviewItem? Stale => _ready[Index].Task is { IsCompletedSuccessfully: true, Result: null } ? _slots[Index].Review : null;
 
     // 다음 문제로. 끝났으면 false
     public bool Next()

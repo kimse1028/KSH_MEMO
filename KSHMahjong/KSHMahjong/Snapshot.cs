@@ -175,7 +175,7 @@ public static class Snapshot
     private static async Task MatchAsync(MainWindow w)
     {
         Views.MatchView.Pace = 0;
-        MainWindow.MatchSeed = () => 311;           // 처음 두 국 안에 울기·리치·리치 앞이 다 나오고 네 국 만에 끝나는 판 (원래: 49. 컴퓨터가 두는 법이 바뀌면 다시 고를 것)
+        MainWindow.MatchSeed = () => 51;            // 처음 두 국 안에 울기·리치·리치 앞이 다 나오고 네 국 만에 끝나는 판 (원래: 49, v3.11: 311. 상대가 두는 법이 바뀌면 다시 고를 것. v3.12 부터 상대 = 고수)
         Settings.Current.South = false;
         Settings.Current.CoachAfter = false;
         var view = w.MatchForTest;
@@ -258,7 +258,8 @@ public static class Snapshot
                 await Advised();
                 await Settle();
                 var strip = view.SideForTest.Strip;
-                Check(strip is { IsVisible: true, Opacity: 1 } && strip.Shown == m.Advice!.Best.Outlook, "노릴 역이 훈수와 다름");
+                // 손이 그대로면(뽑은 패 버리기, 넘기기) 앞에 본 값과 반씩 섞여 나옴 (Aims.Put) -> 훈수 값의 반보다 작을 수는 없음. 원래: 늘 같은 것인지 봐서, 추천이 넘기기인 판이 걸리면 틀렸음
+                Check(strip is { IsVisible: true, Opacity: 1 } && m.Advice!.Best.Outlook is var aim && (strip.Shown == aim || aim.Yaku.All(y => strip.Shown.Rate(y.Name) >= y.Rate / 2 - 1e-9)), "노릴 역이 훈수와 다름");
                 CheckAdvised(view.SideForTest, view.HandForTest, m);
                 bool risks = m.Ask.MyTurn && Enumerable.Range(1, 3).Any(q => v.Riichi[q]);
                 Check(view.HandForTest.LegendForTest == (risks ? "쏘일 확률" : ""), "손패 밑 숫자가 무엇인지 안 적힘: " + view.HandForTest.LegendForTest);
@@ -293,7 +294,7 @@ public static class Snapshot
                 Check(view.SideForTest.Strip.Opacity == 0 && view.SideForTest.PanelForTest == null && view.HandForTest.RaisedForTest < 0, "혼자 고르는 중인데 답이나 노릴 역이 보임");
                 Save(w, "41-match-after-ask.png");
                 await Advised();
-                var worst = m.Advice!.Choices.MaxBy(c => c.Behind)!;
+                var worst = m.Advice!.Choices[^1];
                 if (!m.Advice.IsMiss(worst)) want.Remove("miss-looked");
                 else
                 {
@@ -493,7 +494,7 @@ public static class Snapshot
                 }
                 Check(Watch.Remembered() == 1, "고쳐 준 패가 하나로 안 남음: " + Watch.Remembered());
             }
-            if (ask.MyTurn && truth.Turn >= 3 && want.Contains("miss") && m.Advice!.Choices.Where(c => c.Act.Kind == ActKind.Discard && m.Advice.IsMiss(c)).MaxBy(c => c.Behind) is { } worst && ask.Acts.Contains(worst.Act))
+            if (ask.MyTurn && truth.Turn >= 3 && want.Contains("miss") && m.Advice!.Choices.LastOrDefault(c => c.Act.Kind == ActKind.Discard && m.Advice.IsMiss(c)) is { } worst && ask.Acts.Contains(worst.Act))
             {
                 want.Remove("miss");
                 act = worst.Act;
