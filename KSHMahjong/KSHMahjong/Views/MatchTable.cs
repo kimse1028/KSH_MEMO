@@ -61,22 +61,23 @@ public sealed class MeldView : Control
     }
 }
 
-// 대국 판: 훈련 판(TableView)과 같은 놓임새 + 사람(얼굴·점수), 울어 온 몸통, 도라 다섯 장까지
-//  얼굴과 몸통은 그 사람의 오른손 쪽 구석 (진짜 탁자에서 몸통을 놓는 자리)
-//  크기는 둘 (v3.11): 앱 안 대국은 여기서 두니까 크게, 작혼 같이 보기는 폰에 진짜 판이 있으니까 작게. 글자는 판 크기와 상관없이 읽히게
-//  원래(v3.10): 늘 524, 이름 11, 점수 15, 바람 14, 남은 패 11
+// 대국 판: 네 사람을 작혼 화면에 앉은 그대로 놓음 (v3.13). 나 = 아래, 하가 = 오른쪽, 대면 = 위, 상가 = 왼쪽
+//  - 사람(자리 이름, 점수, 리치)은 그 사람이 버린 패 바로 바깥, 그 변의 한가운데
+//  - 울어 온 몸통은 그 사람의 오른손 쪽 구석부터 둘씩 (진짜 탁자에서 몸통을 놓는 자리)
+//  - 작혼 같이 보기에는 얼굴이 없음: 진짜 판에 있는 얼굴과 다른 캐릭터라서, 닮은 머리색을 보고 다른 사람으로 착각하게 됨
+//  원래(v3.12): 사람이 네 구석에 있었음 (하가 = 오른쪽 위, 대면 = 왼쪽 위, 상가 = 왼쪽 아래, 나 = 오른쪽 아래)
+//    -> 작혼에서는 오른쪽 위에 대면, 왼쪽 위에 상가가 보여서, 모서리마다 다른 사람이 있는 꼴이라 헷갈렸음. 리치한 사람은 얼굴 테두리 색뿐이었음
 public sealed class MatchTable : Grid
 {
-    public const double Large = 508, Small = 448;
-
     private sealed class Seat
     {
         public required RiverView River;
         public required StackPanel Melds;
-        public required TextBlock Wind, Name, Score, Call;
-        public required Border Stick, Bubble;
-        public required Border Ring;
-        public required ImageBrush Photo;
+        public required TextBlock Wind, Score, Call;
+        public required Border Stick, Bubble, Riichi;
+        public TextBlock? Name;                             // 캐릭터 이름과 얼굴 (앱 안 대국에만)
+        public Border? Ring;
+        public ImageBrush? Photo;
     }
 
     private readonly Seat[] _seats = new Seat[4];
@@ -91,28 +92,29 @@ public sealed class MatchTable : Grid
     private bool _tap;
     private readonly StackPanel _dora = new() { Orientation = Orientation.Horizontal, Spacing = 2, HorizontalAlignment = HorizontalAlignment.Center };
 
-    public MatchTable(double size = Large)
+    // faces: 앱 안 대국 (얼굴과 이름이 있고, 여기서 두니까 조금 크게)
+    //  원래(v3.12): 정사각형 508 / 448, 버림패 29 / 26
+    public MatchTable(bool faces)
     {
-        double k = size / 524;
-        double plate = Math.Round(200 * k), side = (size - plate) / 2, riverTile = Math.Round(30 * k), faceSize = Math.Round(46 * k);
-        _meldTile = Math.Round(21 * k);
-        _doraTile = 32 * k;
-        Width = Height = size;
-        ColumnDefinitions = new ColumnDefinitions { new(side, GridUnitType.Pixel), new(plate, GridUnitType.Pixel), new(side, GridUnitType.Pixel) };
-        RowDefinitions = new RowDefinitions { new(side, GridUnitType.Pixel), new(plate, GridUnitType.Pixel), new(side, GridUnitType.Pixel) };
+        double tile = faces ? 27 : 25, high = Math.Round(tile * TileArt.Ratio), near = 6;
+        double plate = 6 * tile + 5 + (high - tile) + 2, deep = near + 3 * high + 2 + 4;      // 가운데 판 / 버림패 세 줄의 깊이
+        double side = faces ? 66 : 60, strip = faces ? 46 : 30;                               // 좌우·위아래로 사람이 놓이는 폭
+        _meldTile = faces ? 20 : 19;
+        _doraTile = faces ? 31 : 27;
+        Width = plate + 2 * (deep + side);
+        Height = plate + 2 * (deep + strip);
+        static GridLength Px(double v) => new(v, GridUnitType.Pixel);
+        ColumnDefinitions = new ColumnDefinitions { new(Px(side)), new(Px(deep)), new(Px(plate)), new(Px(deep)), new(Px(side)) };
+        RowDefinitions = new RowDefinitions { new(Px(strip)), new(Px(deep)), new(Px(plate)), new(Px(deep)), new(Px(strip)) };
 
         // 버림패는 가운데 판에 붙이고 바깥으로 쌓음
-        double near = Math.Round(7 * k);
         (int Row, int Col, double Angle, HorizontalAlignment H, VerticalAlignment V, Thickness Gap)[] river =
         {
-            (2, 1, 0, HorizontalAlignment.Center, VerticalAlignment.Top, new(0, near, 0, 0)),
-            (1, 2, -90, HorizontalAlignment.Left, VerticalAlignment.Center, new(near, 0, 0, 0)),
-            (0, 1, 180, HorizontalAlignment.Center, VerticalAlignment.Bottom, new(0, 0, 0, near)),
-            (1, 0, 90, HorizontalAlignment.Right, VerticalAlignment.Center, new(0, 0, near, 0)),
+            (3, 2, 0, HorizontalAlignment.Center, VerticalAlignment.Top, new(0, near, 0, 0)),
+            (2, 3, -90, HorizontalAlignment.Left, VerticalAlignment.Center, new(near, 0, 0, 0)),
+            (1, 2, 180, HorizontalAlignment.Center, VerticalAlignment.Bottom, new(0, 0, 0, near)),
+            (2, 1, 90, HorizontalAlignment.Right, VerticalAlignment.Center, new(0, 0, near, 0)),
         };
-        // 얼굴과 몸통은 같은 구석 (그 사람의 오른손 쪽) -> 울어 온 몸통이 누구 것인지 얼굴로 바로 보임
-        double strip = Math.Round(32 * k);  // 테두리를 따라 몸통이 놓이는 폭. 네 얼굴이 가운데에서 같은 거리에 오게 두 변 다 비움
-        (int Row, int Col, Thickness Free)[] face = { (2, 2, new(0, 0, strip, strip)), (0, 2, new(0, strip, strip, 0)), (0, 0, new(strip, strip, 0, 0)), (2, 0, new(strip, 0, 0, strip)) };
         (HorizontalAlignment H, VerticalAlignment V)[] corner =
         {
             (HorizontalAlignment.Right, VerticalAlignment.Bottom), (HorizontalAlignment.Right, VerticalAlignment.Top),
@@ -123,7 +125,7 @@ public sealed class MatchTable : Grid
         for (int i = 0; i < 4; i++)
         {
             var r = river[i];
-            var view = new RiverView(riverTile);
+            var view = new RiverView(tile);
             int seat = i;
             view.PointerPressed += (_, e) =>
             {
@@ -131,40 +133,23 @@ public sealed class MatchTable : Grid
             };
             Children.Add(new LayoutTransformControl { LayoutTransform = new RotateTransform(r.Angle), Child = view, HorizontalAlignment = r.H, VerticalAlignment = r.V, Margin = r.Gap }.At(r.Row, r.Col));
 
-            var melds = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            var row = new LayoutTransformControl { LayoutTransform = new RotateTransform(r.Angle), Child = melds, HorizontalAlignment = corner[i].H, VerticalAlignment = corner[i].V };
-            SetRowSpan(row, 3);
-            SetColumnSpan(row, 3);
-            Children.Add(row);
-
-            // ----- 얼굴 · 이름 · 점수 -----
-            var photo = new ImageBrush { Stretch = Stretch.UniformToFill };
-            var ring = new Border { Width = faceSize + 8, Height = faceSize + 8, CornerRadius = new CornerRadius((faceSize + 8) / 2), BorderThickness = new Thickness(2.5), Child = new Border { Width = faceSize, Height = faceSize, CornerRadius = new CornerRadius(faceSize / 2), Background = photo, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
-            var name = Ui.Text("", Ui.Foot, "SecondaryBrush", margin: new Thickness(0, 1, 0, 0));
-            var score = Ui.Text("", 16, "TextBrush", FontWeight.SemiBold);
-            name.HorizontalAlignment = score.HorizontalAlignment = HorizontalAlignment.Center;
-            var call = Ui.Text("", 15, "OnAccentBrush", FontWeight.Bold);
-            var bubble = new Border { CornerRadius = new CornerRadius(15), Padding = new Thickness(15, 5, 15, 6), Child = call, Opacity = 0, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 12, 0, 0) };
-            bubble.Res(Border.BackgroundProperty, "AccentBrush");
-            var who = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Children = { ring, name, score } };
-            var place = new Panel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = face[i].Free, Children = { who, bubble } };
-            Children.Add(place.At(face[i].Row, face[i].Col));
+            var melds = new StackPanel { Spacing = 4 };
+            var place = new LayoutTransformControl { LayoutTransform = new RotateTransform(r.Angle), Child = melds, HorizontalAlignment = corner[i].H, VerticalAlignment = corner[i].V };
+            SetRowSpan(place, 5);
+            SetColumnSpan(place, 5);
+            Children.Add(place);
+            _seats[i] = Person(i, view, melds, faces);
 
             // ----- 가운데 판: 바람, 리치봉 -----
             bool upright = i is 1 or 3;
             var (h, v) = i switch { 0 => (HorizontalAlignment.Center, VerticalAlignment.Bottom), 1 => (HorizontalAlignment.Right, VerticalAlignment.Center), 2 => (HorizontalAlignment.Center, VerticalAlignment.Top), _ => (HorizontalAlignment.Left, VerticalAlignment.Center) };
-            var wind = new TextBlock { FontSize = 16, HorizontalAlignment = h, VerticalAlignment = v, Margin = new Thickness(upright ? 19 : 0, upright ? 0 : 15) };
-            double long_ = Math.Round(78 * k);
-            var stick = new Border
-            {
-                Width = upright ? 6 : long_, Height = upright ? long_ : 6, CornerRadius = new CornerRadius(3), Background = Brushes.White,
-                HorizontalAlignment = h, VerticalAlignment = v, Margin = new Thickness(7),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(0x33, 0, 0, 0)), BorderThickness = new Thickness(0.8),
-                Child = new Border { Width = 4, Height = 4, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color.Parse("#D9483B")) },
-            };
+            var (wind, stick) = (_seats[i].Wind, _seats[i].Stick);
+            (wind.HorizontalAlignment, wind.VerticalAlignment, wind.Margin) = (h, v, new Thickness(upright ? 19 : 0, upright ? 0 : 15));
+            (stick.HorizontalAlignment, stick.VerticalAlignment) = (h, v);
+            double long_ = Math.Round(plate * 0.39);
+            (stick.Width, stick.Height) = upright ? (6.0, long_) : (long_, 6.0);
             center.Children.Add(wind);
             center.Children.Add(stick);
-            _seats[i] = new Seat { River = view, Melds = melds, Wind = wind, Name = name, Score = score, Call = call, Bubble = bubble, Stick = stick, Ring = ring, Photo = photo };
         }
         _round.HorizontalAlignment = HorizontalAlignment.Center;
         // 원래(v3.10): "남은 패 52 · 리치봉 1" 한 글 -> 글자를 키우면 옆 바람과 겹쳐서 리치봉은 그림으로
@@ -182,7 +167,66 @@ public sealed class MatchTable : Grid
         center.Children.Add(middle);
         var board = new Border { CornerRadius = new CornerRadius(16), Child = center };
         board.Res(Border.BackgroundProperty, "SurfaceBrush");
-        Children.Add(board.At(1, 1));
+        Children.Add(board.At(2, 2));
+    }
+
+    // 한 사람: 위아래는 가로 한 줄, 좌우는 세로로. 앞쪽 빈자리에 "퐁" 같은 한마디, 뒤쪽 빈자리에 "리치" -> 떠도 이름과 점수가 안 움직이고 안 가려짐
+    private Seat Person(int i, RiverView river, StackPanel melds, bool faces)
+    {
+        bool tall = i is 1 or 3;
+        var line = new StackPanel { Orientation = tall ? Orientation.Vertical : Orientation.Horizontal, Spacing = tall ? 0 : 8 };
+        TextBlock? name = null;
+        Border? ring = null;
+        ImageBrush? photo = null;
+        if (faces)
+        {
+            double size = tall ? 40 : 34;
+            photo = new ImageBrush { Stretch = Stretch.UniformToFill };
+            ring = new Border
+            {
+                Width = size + 8, Height = size + 8, CornerRadius = new CornerRadius((size + 8) / 2), BorderThickness = new Thickness(2.5),
+                Child = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = photo, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            };
+            line.Children.Add(ring);
+        }
+        // 어느 쪽 사람인지가 먼저 (원래 v3.12: 13 크기 흐린 글자)
+        line.Children.Add(Ui.Text(SeatNames[i], Ui.Sub, i == 0 ? "AccentBrush" : "TextBrush", FontWeight.SemiBold));
+        if (faces && i > 0) line.Children.Add(name = Ui.Text("", Ui.Foot, "SecondaryBrush"));
+        var score = Ui.Text("", 16, "TextBrush", FontWeight.SemiBold);
+        line.Children.Add(score);
+        foreach (var c in line.Children)
+        {
+            if (tall) c.HorizontalAlignment = HorizontalAlignment.Center;
+            else c.VerticalAlignment = VerticalAlignment.Center;
+        }
+
+        var riichi = new Border { CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 0, 8, 1), Opacity = 0, IsHitTestVisible = false, Child = Ui.Text("리치", Ui.Foot, "OnAccentBrush", FontWeight.Bold) };
+        riichi.Res(Border.BackgroundProperty, "HoldBrush");
+        riichi.HorizontalAlignment = tall ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        riichi.VerticalAlignment = tall ? VerticalAlignment.Top : VerticalAlignment.Center;
+        riichi.Margin = tall ? new Thickness(0, 4, 0, 0) : new Thickness(10, 0, 0, 0);
+
+        var call = Ui.Text("", 15, "OnAccentBrush", FontWeight.Bold);
+        var bubble = new Border { CornerRadius = new CornerRadius(15), Padding = new Thickness(tall ? 12 : 15, 5, tall ? 12 : 15, 6), Child = call, Opacity = 0, IsHitTestVisible = false };
+        bubble.Res(Border.BackgroundProperty, "AccentBrush");
+        bubble.HorizontalAlignment = tall ? HorizontalAlignment.Center : HorizontalAlignment.Right;
+        bubble.VerticalAlignment = tall ? VerticalAlignment.Bottom : VerticalAlignment.Center;
+        bubble.Margin = tall ? new Thickness(0, 0, 0, 4) : new Thickness(0, 0, 10, 0);
+
+        var place = tall
+            ? new Grid { RowDefinitions = new RowDefinitions("*,Auto,*"), Children = { bubble, line.At(1), riichi.At(2) } }
+            : new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,*"), Children = { bubble, line.At(0, 1), riichi.At(0, 2) } };
+        if (tall) SetRowSpan(place, 5);
+        else SetColumnSpan(place, 5);
+        Children.Add(tall ? place.At(0, i == 1 ? 4 : 0) : place.At(i == 0 ? 4 : 0));
+
+        var stick = new Border
+        {
+            CornerRadius = new CornerRadius(3), Background = Brushes.White, Margin = new Thickness(7),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0x33, 0, 0, 0)), BorderThickness = new Thickness(0.8),
+            Child = new Border { Width = 4, Height = 4, CornerRadius = new CornerRadius(2), Background = new SolidColorBrush(Color.Parse("#D9483B")) },
+        };
+        return new Seat { River = river, Melds = melds, Wind = new TextBlock { FontSize = 16 }, Score = score, Call = call, Bubble = bubble, Stick = stick, Riichi = riichi, Name = name, Ring = ring, Photo = photo };
     }
 
     private static readonly string[] SeatNames = { "나", "하가", "대면", "상가" };
@@ -194,13 +238,13 @@ public sealed class MatchTable : Grid
         foreach (var s in _seats) s.River.Cursor = KshUi.Hand;
     }
 
-    // faces: 자리마다 캐릭터 (0 = 나 = 지금 테마). names = false 면 자리 이름만 (작혼 판을 볼 때)
-    public void Seats(IReadOnlyList<CharacterTheme> faces, bool names = true)
+    // faces: 자리마다 캐릭터 (0 = 나 = 지금 테마). 앱 안 대국에만
+    public void Seats(IReadOnlyList<CharacterTheme> faces)
     {
         for (int i = 0; i < 4; i++)
         {
-            _seats[i].Photo.Source = ThemePalette.Image(faces[i], "profile-144.png");
-            _seats[i].Name.Text = i == 0 ? "나" : names ? $"{SeatNames[i]} {faces[i].Name}" : SeatNames[i];
+            if (_seats[i].Photo is { } photo) photo.Source = ThemePalette.Image(faces[i], "profile-144.png");
+            if (_seats[i].Name is { } name) name.Text = faces[i].Name;
         }
     }
 
@@ -218,18 +262,23 @@ public sealed class MatchTable : Grid
             s.Wind.FontWeight = dealer || i == 0 ? FontWeight.Bold : FontWeight.Normal;
             s.Wind.Res(TextBlock.ForegroundProperty, dealer ? "AccentBrush" : i == 0 ? "TextBrush" : "SecondaryBrush");
             s.Stick.Opacity = riichi ? 1 : 0;
-            s.Ring.Res(Border.BorderBrushProperty, riichi ? "HoldBrush" : "TransparentBrush");
+            s.Riichi.Opacity = riichi ? 1 : 0;
+            s.Ring?.Res(Border.BorderBrushProperty, riichi ? "HoldBrush" : "TransparentBrush");
             s.Score.Text = scores ? v.Scores[i].ToString("#,0") : "-";
-            // 내 몸통은 손패 옆에 크게
+            // 내 몸통은 손패 옆에 크게. 남의 것은 둘씩 한 줄 (바깥 줄, 오른손 쪽이 먼저 운 것).  원래(v3.12): 넷까지 한 줄
             s.Melds.Children.Clear();
-            if (i > 0)
-                for (int k = v.Melds[i].Count - 1; k >= 0; k--)
+            for (int first = i == 0 ? 0 : (v.Melds[i].Count - 1) / 2 * 2; i > 0 && first >= 0; first -= 2)
+            {
+                var two = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right };
+                for (int k = Math.Min(first + 1, v.Melds[i].Count - 1); k >= first; k--)
                 {
                     var meld = new MeldView(v.Melds[i][k], _meldTile, Dora) { VerticalAlignment = VerticalAlignment.Bottom };
                     int seat = i, at = k;
                     if (_tap) { meld.Cursor = KshUi.Hand; meld.PointerPressed += (_, _) => MeldTapped?.Invoke(seat, at); }
-                    s.Melds.Children.Add(meld);
+                    two.Children.Add(meld);
                 }
+                s.Melds.Children.Add(two);
+            }
         }
         _round.Text = Match.RoundName(v.RoundIndex) + (v.Honba > 0 ? $" {v.Honba}본장" : "");
         _left.Text = $"남은 패 {v.WallLeft}";
@@ -256,7 +305,7 @@ public sealed class MatchTable : Grid
 
     public RiverView RiverForTest(int seat) => _seats[seat].River;
 
-    // "퐁", "리치" 한마디: 얼굴 위에 잠깐
+    // "퐁", "리치" 한마디: 그 사람 옆에 잠깐
     public void Say(int seat, string text)
     {
         var s = _seats[seat];

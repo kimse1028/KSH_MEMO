@@ -164,7 +164,12 @@ internal sealed class Painter
         var flat = truth.Rivers.SelectMany(r => r).Concat(truth.Melds.SelectMany(m => m).SelectMany(m => m.Tiles)).OrderBy(t => t.At.Center.Y).ToList();
         foreach (var t in flat)
         {
-            Paste(f, fit, t.At.Move(0, 0.017).Grow(0.01), Body);
+            // 패의 옆면은 늘 내 쪽(화면 아래)으로 보임: 흰 몸통, 그 밑에 등 색, 그늘. 상가의 다음 칸과 나의 다음 줄은 이 옆면이 반쯤 덮고 있음 (v3.13)
+            //  원래(v3.12): 회색 띠 하나 (0.017) -> 진짜 화면에서는 그 자리에 없는 패가 읽히는데 점검에서는 안 나왔음
+            double unit = Math.Abs(t.At.B.X - t.At.A.X) > Math.Abs(t.At.B.Y - t.At.A.Y) ? Far(t.At.A, t.At.B) : Far(t.At.A, t.At.D) / Camera.Long;
+            Paste(f, fit, t.At.Move(0, unit * 0.50).Grow(0.03), Shade);
+            Paste(f, fit, t.At.Move(0, unit * 0.46), Back);
+            Paste(f, fit, t.At.Move(0, unit * 0.32), Body);
             Paste(f, fit, t.At.Grow(-0.012), t.Tile < 0 ? Back : _faces.Value[t.Tile]);
         }
         foreach (var t in truth.Hand.Concat(truth.Drawn is { } d ? new[] { d } : Array.Empty<Seen>()))
@@ -185,6 +190,8 @@ internal sealed class Painter
         Pt[] label = { new(0.80 - (0.92 - wide) * 1.5, side), new(0.36, far), new(-wide, side) };
         for (int i = 0; i < names.Length; i++) Label(f, fit, label[i], names[i]);
         return f;
+
+        static double Far(Pt a, Pt b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
         Quad Whole()
         {

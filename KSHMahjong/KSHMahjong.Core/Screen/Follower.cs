@@ -22,11 +22,13 @@ public sealed class Follower
     private int _sticks;                                // 놓인 리치봉: 10만 점에서 모자란 만큼
     private bool _started;
     private int? _round;                                // 앞 장면이 몇 번째 국이었는지 (Shot.Round)
+    private bool _again;                                // 다음에 읽은 판으로 이 국을 처음부터 (Refresh)
     private readonly HashSet<int> _taken = new();       // 울려 나갔는데 누가 울었는지 아직 못 본 버림패 (RiverTile.Order)
     public bool ScoresKnown { get; private set; }       // 점수판을 한 번이라도 제대로 읽었는지 (아니면 25,000점씩으로 어림)
 
     public bool South { get; set; } = true;             // 반장전인지 (화면에 남장이 보이면 저절로 반장전)
     public int Dealer => _dealer;
+    public int Last => _last;                           // 마지막으로 버린 사람. 그 패가 울려 나갔으면 -1 (v3.13)
     public IReadOnlyList<RiverTile> River(int seat) => _rivers[seat];
     public string RoundName => (_wind == Tiles.East ? "동" : _wind == Tiles.South ? "남" : "서") + Math.Max(1, _number) + "국" + (_honba > 0 ? $" {_honba}본장" : "");
     public GameView? View { get; private set; }         // 마지막으로 읽은 판
@@ -43,6 +45,7 @@ public sealed class Follower
         ScoresKnown = false;
         View = null;
         _round = null;
+        _again = false;
     }
 
     // 이 국을 지금 보이는 판으로 처음부터 다시 따라감 (점수와 국 이름은 그대로). 버린 순서는 어림이 됨
@@ -52,6 +55,9 @@ public sealed class Follower
         _started = true;
         View = null;
     }
+
+    // 사람이 [다시 읽기] 를 누름 (v3.13): 다음에 읽은 판으로 처음부터. 못 읽는 사이에 다음 국으로 넘어갔으면 새 국으로 셈
+    public void Refresh() => _again = true;
 
     private void Clear()
     {
@@ -71,7 +77,14 @@ public sealed class Follower
     {
         if (!shot.Ok) return null;
         // 원래(v3.9.2): 늘 NewRound 로만. 이어서 읽을 때는 이제 Steady 가 셈
-        if (shot.Round is { } round ? round != _round : NewRound(shot))
+        bool next = shot.Round is { } round ? round != _round : NewRound(shot);
+        if (_again)
+        {
+            _again = false;
+            next = next || NewRound(shot);              // 기억(Steady)도 지워서 거기서는 새 국인지 모름
+            if (!next) Restart();
+        }
+        if (next)
         {
             Clear();
             _dealer = -1;                               // 원래: 앞 국 오야를 그대로 뒀음 (새 국에서 못 읽으면 바람이 틀림)
@@ -96,8 +109,7 @@ public sealed class Follower
         Money(shot);
 
         // ----- 내가 고를 게 있는지 -----
-        int held = shot.Hand.Count + (shot.Drawn != null ? 1 : 0);
-        bool mine = held % 3 == 2;
+        bool mine = Mine(shot);
         int from = -1, tile = -1;
         if (!mine)
         {
@@ -107,8 +119,22 @@ public sealed class Follower
         bool called = mine && _myCallAt == _rivers[0].Count, kan = mine && _myKanAt == _rivers[0].Count;
         View = Build(shot, mine, called, from);
         if (!mine && from < 0) return null;
-        var ask = Round.AskFor(View, tile, from, mine ? 0 : Passed(0, View.Riichi[0], skipLast: true), kan);
+        var ask = Asking(View, tile, from, kan);
         return ask == null ? null : new Spot(View, ask, shot, RoundName, Rounds, _rivers[0].Count);
+    }
+
+    private static bool Mine(Shot shot) => (shot.Hand.Count + (shot.Drawn != null ? 1 : 0)) % 3 == 2;
+    private Ask? Asking(GameView view, int tile, int from, bool kan) => Round.AskFor(view, tile, from, from < 0 ? 0 : Passed(0, view.Riichi[0], skipLast: true), kan);
+
+    // 마지막 버림패가 사실은 tile 이었다면 내가 부를 수 있는지 (v3.13, Watcher.Guess)
+    public bool Callable(Shot shot, int tile)
+    {
+        if (Mine(shot) || _last <= 0 || _rivers[_last].Count == 0 || _rivers[_last][^1].Called) return false;
+        var river = _rivers[_last];
+        var was = river[^1];
+        river[^1] = was with { Tile = tile };
+        try { return Asking(Build(shot, false, false, _last), tile, _last, false) != null; }
+        finally { river[^1] = was; }
     }
 
     private bool NewRound(Shot shot)

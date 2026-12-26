@@ -40,7 +40,8 @@ public sealed class Headline : Grid
             _stats = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 24 };
             // 고를 게 하나뿐이면(리치한 뒤) 확률이 뜻이 없음
             if (m.Advice.Choices.Count > 1) _stats.Children.Add(Stat("고수", Expert(best), ExpertTip));
-            Lines(where, brush, TitleOf(best.Act, m.Ask), Ui.Hero, _stats);
+            // 리치할 수 있는 자리면 하는지 마는지부터 (v3.13). 하는 것과 마는 것이 색으로도 갈려서 앞 글자를 다 안 읽어도 됨
+            Lines(where, brush, CoachExplain.Name(best.Act, m.Ask), Ui.Hero, _stats, lead: CoachExplain.Lead(best.Act, m.Ask), leadBrush: best.Act.Kind == ActKind.Riichi ? "AccentBrush" : "SecondaryBrush");
         }
         // 나머지 숫자는 1초쯤 뒤에 옆에 붙음. 추천은 이미 떠 있으므로 다시 안 그림 (원래 v3.11: 다 셀 때까지 추천도 안 나왔음)
         if (best.Runs == 0 || _stats!.Children.Count > 1) return;
@@ -118,12 +119,14 @@ public sealed class Headline : Grid
         if (picture != null) _picture.Children.Add(picture);
     }
 
-    private void Lines(string where, string whereBrush, string title, double size, Control under, string titleBrush = "TextBrush")
+    // lead: title 의 앞부분 가운데 다른 색으로 적을 것
+    private void Lines(string where, string whereBrush, string title, double size, Control under, string titleBrush = "TextBrush", string lead = "", string leadBrush = "TextBrush")
     {
         _text.Children.Clear();
         _text.Children.Add(Ui.Text(where, Ui.Sub, whereBrush, FontWeight.SemiBold));
-        var name = Ui.Text(title, size, titleBrush, size >= Ui.Large ? FontWeight.Bold : FontWeight.SemiBold);
-        // 긴 이름("적5만 버리고 리치")이 좁은 칸에서 잘리지 않게 그때만 줄임
+        var weight = size >= Ui.Large ? FontWeight.Bold : FontWeight.SemiBold;
+        var name = lead == "" ? Ui.Text(title, size, titleBrush, weight) : Ui.Runs((lead, size, leadBrush, weight), (title[lead.Length..], size, titleBrush, weight));
+        // 긴 이름("리치하지 말고 적5만 버리기")이 좁은 칸에서 잘리지 않게 그때만 줄임
         _text.Children.Add(new Viewbox { Child = name, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-1, size == Ui.Hero ? 0 : 3, 0, 0) });
         _text.Children.Add(under);
     }
@@ -143,10 +146,6 @@ public sealed class Headline : Grid
         row.Children.Add(Stat("쏘임", HandRow.Percent(c.DealInRate), "이 국이 끝날 때까지 내가 쏘일 확률"));
         return row;
     }
-
-    private static string TitleOf(Act a, Ask ask)
-        // 폰에는 리치 단추가 켜져 있는 자리라서, 안 누르는 게 낫다는 말까지
-        => a.Kind == ActKind.Discard && ask.Acts.Contains(new Act(ActKind.Riichi, a.Tile)) ? "리치 말고 " + CoachExplain.Name(a) : CoachExplain.Name(a);
 
     // 추천을 그림으로: 버릴 패 / 리치봉 + 버릴 패 / 울어서 생길 몸통 / 날 패 / 넘기기 = 화살표
     private static Control PictureOf(Act a, Game.Moment m)

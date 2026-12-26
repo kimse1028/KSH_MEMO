@@ -478,6 +478,13 @@ public static class Snapshot
                 await CheckNarrow(w, "67-watch-narrow.png");
                 Click(w, Button(w, "꺼내기"));                // 창 제목 줄에 있음 (v3.11)
                 await Until(() => phone.Brought == 4 && !view.StatusForTest.Contains("화면이 멈춤"), "꺼낸 뒤에도 멈췄다고 나옴");
+                // F5 로 처음부터 다시 읽기: 읽는 동안에도 판은 그대로 있고, 같은 자리로 도로 읽힘. 이번 국에서 고른 것은 안 지워짐 (v3.13)
+                int total = view.TotalForTest;
+                Press(w, Key.F5, true);
+                Check(view.RereadingForTest && view.StatusForTest == "다시 읽는 중" && view.WaitingForTest == "", "F5 를 눌러도 다시 안 읽음: " + view.StatusForTest);
+                await Until(() => !view.RereadingForTest && view.NowForTest != m && view.ReadyForTest && view.StatusForTest == "읽는 중", "다시 읽기가 안 끝남: " + view.StatusForTest);
+                Check(view.TotalForTest == total && view.SpotForTest!.View.Hand.Order().SequenceEqual(truth.Hand.Order()), "다시 읽으니 다른 자리가 됨");
+                m = view.NowForTest!;
             }
             if (ask.MyTurn && asks >= 2 && want.Remove("fix"))
             {
@@ -551,6 +558,11 @@ public static class Snapshot
         await Until(() => view.StatusForTest.StartsWith("손패를 못 읽음") && view.TellForTest.IsVisible, "못 읽는 까닭이 안 나옴: " + view.StatusForTest);
         await Settle();
         Save(w, "64-watch-blocked.png");
+        // 못 읽을 때 [다시 읽기]. 그래도 가려져 있으면 치우자마자 이어짐
+        Click(w, view.AgainForTest);
+        await Until(() => view.StatusForTest == "다시 읽는 중", "[다시 읽기] 를 눌러도 그대로임: " + view.StatusForTest);
+        await Settle();
+        Save(w, "68-watch-reread.png");
         phone.Show(match.Current);
         await Until(() => view.ReadyForTest && !view.AtEndForTest && !view.TellForTest.IsVisible, "가렸던 것이 치워져도 안 이어짐: " + view.StatusForTest);
         await Settle();
@@ -685,7 +697,7 @@ public static class Snapshot
 
     private static void Press(MainWindow w, Key key, bool release)
     {
-        var physical = key switch { Key.Right => PhysicalKey.ArrowRight, Key.Space => PhysicalKey.Space, _ => PhysicalKey.Enter };
+        var physical = key switch { Key.Right => PhysicalKey.ArrowRight, Key.Space => PhysicalKey.Space, Key.F5 => PhysicalKey.F5, _ => PhysicalKey.Enter };
         w.KeyPress(key, RawInputModifiers.None, physical, null);
         if (release) w.KeyRelease(key, RawInputModifiers.None, physical, null);
     }

@@ -249,6 +249,37 @@ public class CoachTests
         Assert.Fail($"판을 짚은 이유가 {pointed}번뿐");
     }
 
+    // 리치할 수 있는 자리에서는 리치를 하는지 마는지부터, 무엇을 버리는지까지 한 문장으로 (v3.13, "리치 하지말고 XX해 / 리치 하고 X버려 이렇게 알려주는게 좋음")
+    [Fact]
+    public void SaysWhetherToRiichiFirst()
+    {
+        var (_, can) = First((v, a) => a.MyTurn && a.Can(ActKind.Riichi));
+        var (_, not) = First((v, a) => a.MyTurn && !a.Can(ActKind.Riichi));
+        Act riichi = new(ActKind.Riichi, 6), drop = new(ActKind.Discard, 6), other = new(ActKind.Discard, 23);
+        Assert.Equal(("리치하고 7만 버리기", "리치하지 말고 7만 버리기", "7만 버리기"), (CoachExplain.Name(riichi, can), CoachExplain.Name(drop, can), CoachExplain.Name(drop, not)));
+        Assert.Equal(("리치하고 7만", "리치 말고 6삭", "6삭"), (CoachExplain.Label(riichi, can), CoachExplain.Label(other, can), CoachExplain.Label(other, not)));
+        // 고르는 자리마다: 버리는 것에는 꼭 붙고, 쯔모나 깡에는 안 붙음. 앞에 색을 내는 글(Lead)은 이름의 앞부분이어야 함
+        foreach (var a in can.Acts)
+        {
+            string name = CoachExplain.Name(a, can), lead = CoachExplain.Lead(a, can);
+            Assert.StartsWith(lead, name);
+            Assert.Equal(a.IsDiscard, lead != "");
+            Assert.Equal(a.Kind == ActKind.Riichi, name.StartsWith("리치하고 "));
+        }
+        Assert.All(not.Acts, a => Assert.DoesNotContain("리치", CoachExplain.Name(a, not) + CoachExplain.Label(a, not)));
+        // "... 보다 나은 이유"
+        Assert.Equal("리치 안 하는 것", CoachExplain.Against(drop, riichi, can));
+        Assert.Equal("리치하는 것", CoachExplain.Against(riichi, drop, can));
+        Assert.Equal("리치 말고 6삭 버리는 것", CoachExplain.Against(other, riichi, can));
+        Assert.Equal("6삭", CoachExplain.Against(other, drop, not));
+        // "... 나음"
+        Assert.Equal("리치하는 게", CoachExplain.Better(drop, riichi));
+        Assert.Equal("리치 안 하는 게", CoachExplain.Better(riichi, drop));
+        Assert.Equal("리치하고 7만이", CoachExplain.Better(other, riichi));
+        Assert.Equal("리치 말고 6삭이", CoachExplain.Better(riichi, other));
+        Assert.Equal("6삭이", CoachExplain.Better(drop, other));
+    }
+
     // 이유 글: 어떤 자리에서도 한 줄 이상, 세 줄 이하, 빈 자리({0} 같은 것)나 NaN 이 안 남음
     [Fact]
     public void ReasonsAreAlwaysReadable()

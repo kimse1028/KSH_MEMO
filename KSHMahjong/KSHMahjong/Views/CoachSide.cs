@@ -95,7 +95,7 @@ public sealed class CoachSide : Grid
 
     // 고른 것과 추천을 견준 한마디: "7만 버림 · 추천대로", "8통 버림 · 6삭이 나음"
     public static string Said(Game.Moment m) => CoachExplain.Did(m.Act) + " · " + (m.Mine == m.Advice!.Best ? "추천대로" : m.Good ? "거의 같음"
-        : $"{Tiles.Particle(CoachExplain.Short(m.Advice.Best.Act), "이", "가")} 나음");       // 원래(v3.11): 뚜렷한 실수가 아니면 "조금 나음" -> 고수 89% 와 10% 도 그렇게 나와서 뺌. 얼마나인지는 표에
+        : CoachExplain.Better(m.Act, m.Advice.Best.Act) + " 나음");       // 원래(v3.11): 뚜렷한 실수가 아니면 "조금 나음" -> 고수 89% 와 10% 도 그렇게 나와서 뺌. 얼마나인지는 표에
 
     // 그 한마디를 비교 표 머리에. look 이 있으면 눌러서 그 자리로 돌아감
     private static Control Verdict(Game.Moment m, Action? look)

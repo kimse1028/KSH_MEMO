@@ -1,7 +1,10 @@
 namespace KshMahjong.Core.Screen;
 
 // 화면에서 읽은 패 한 장. At = 화면 어디인지 (눌러서 고칠 때 씀). Tile -1 = 패가 놓여 있는데 무슨 패인지 모름 (v3.10)
-public sealed record Seen(int Tile, double Sure, Quad At, bool Side = false);
+public sealed record Seen(int Tile, double Sure, Quad At, bool Side = false)
+{
+    public double None { get; init; }                       // 여기에 패가 없을 확률 (버림패만, v3.13)
+}
 
 public sealed record SeenMeld(Meld Meld, IReadOnlyList<Seen> Tiles);
 
@@ -66,7 +69,7 @@ public sealed class Reader
         Array.Clear(_river);
         Array.Clear(_meld);
         _board = new();
-        _noDora = 0;
+        _noDora.Stop();
         Array.Clear(_short);
         Array.Clear(_wide);
         _eyes.Reset();
@@ -80,8 +83,8 @@ public sealed class Reader
         public Pt Shift;                        // 재 놓은 자리에서 얼마나 옮길지
         public int Used;                        // 몇 장으로 맞췄는지 (0 = 아직, 3 부터는 믿을 만함)
         public float[]? Empty;                  // 훑어도 패가 없던 그림. 그대로면 다시 안 훑음
-        public int Wait;                        // 움직이는 책상 그림이면 그림이 늘 바뀜 -> 몇 장은 쉬고 다시 훑음
-        public int Bad;                         // 이 줄이 몇 번째 흐릿하게 읽히는지 (v3.10: 계속 그러면 다시 맞춤)
+        public double Wait;                     // 움직이는 책상 그림이면 그림이 늘 바뀜 -> 잠깐 쉬고 다시 훑음 (1 = 1/3초. 원래 v3.12: 몇 장)
+        public Beat Bad;                        // 이 줄이 얼마나 오래 흐릿하게 읽히는지 (v3.10: 계속 그러면 다시 맞춤)
         public Pt? Moved;                       // 잘 맞던 자리 말고 다른 데서 패가 보였던 곳
         public (float[] Patch, bool Side)? Turn;    // 누운 패인지 바로 선 패인지 넓게 재 본 답
         public Pt Lean;                         // 운 패: 멀어질수록 얼마나 더 옮길지 (길이 1 마다)
@@ -90,7 +93,8 @@ public sealed class Reader
     private readonly Aim?[,] _river = new Aim?[4, 4];
     private readonly Aim?[] _meld = new Aim?[4];
     private Aim _board = new();                 // 가운데 점수판
-    private int _noDora;                        // 도라가 몇 번째 안 보이는지
+    private Beat _noDora;                       // 도라가 얼마나 오래 안 보이는지
+    private double _step = 1;                   // 지난번에 읽고 나서 얼마나 지났는지 (1 = 1/3초, v3.13)
 
     // 이 칸들이 가장 또렷하게 읽히는 곳들의 한가운데와, 얼마나 넓게 또렷한지. 어디에도 패가 없으면 null
     private (Pt At, double Wide)? Settle(Frame f, Fit fit, IReadOnlyList<Quad> cells, Pt from, int reach = 2)
@@ -99,17 +103,20 @@ public sealed class Reader
         foreach (double step in new[] { 0.0045, 0.002 })
         {
             var at = new List<Pt>();
-            foreach (var cell in cells)
+            // 한 칸에 25곳쯤 봄 (한 곳에 1밀리초) -> 코어마다 나눠서 한꺼번에 (v3.13. 원래: 한 곳씩 차례로라, 줄을 맞추는 장면마다 0.2초 넘게 늦었음)
+            int side = reach * 2 + 1, all = side * side;
+            var (seen, start) = (new Look[cells.Count * all], from);
+            Parallel.For(0, seen.Length, k => seen[k] = _eyes.Glance(f, fit, cells[k / all].Move(start.X + (k % all / side - reach) * step, start.Y + (k % side - reach) * step)));
+            for (int c = 0; c < cells.Count; c++)
             {
                 var looks = new Dictionary<int, (double Sum, double X, double Y)>();
-                for (int i = -reach; i <= reach; i++)
-                    for (int j = -reach; j <= reach; j++)
-                    {
-                        var t = _eyes.Glance(f, fit, cell.Move(from.X + i * step, from.Y + j * step));
-                        if (!t.Face || t.Sure < 0.6) continue;
-                        var was = looks.GetValueOrDefault(t.Tile);
-                        looks[t.Tile] = (was.Sum + t.Sure, was.X + i * step * t.Sure, was.Y + j * step * t.Sure);
-                    }
+                for (int k = 0; k < all; k++)
+                {
+                    var t = seen[c * all + k];
+                    if (!t.Face || t.Sure < 0.6) continue;
+                    var was = looks.GetValueOrDefault(t.Tile);
+                    looks[t.Tile] = (was.Sum + t.Sure, was.X + (k / side - reach) * step * t.Sure, was.Y + (k % side - reach) * step * t.Sure);
+                }
                 if (looks.Count == 0) continue;
                 var best = looks.Values.MaxBy(v => v.Sum);
                 if (best.Sum < 1.8) continue;                                 // 한두 군데서만 패로 보인 건 우연
@@ -137,7 +144,7 @@ public sealed class Reader
             return;
         }
         if (now != null && spot.Used >= 3) return;                          // 덜 뚜렷할 뿐이면 줄 전체로 맞추는 쪽(Fresh)에 맡김
-        if (spot.Wait-- > 0) return;
+        if (spot.Wait > 0) { spot.Wait -= _step; return; }
         var patch = Eyes.Patch(f, fit, up);
         if (spot.Empty is { } old && Eyes.Near(old, patch)) return;
         // 누운 패(리치)의 한쪽이 바로 선 다른 패로 보이기도 함 -> 둘 다 대보고 더 넓게 또렷한 쪽
@@ -156,26 +163,30 @@ public sealed class Reader
         (spot.Shift, spot.Used, spot.Empty, spot.Moved) = (at.At, 1, null, null);
     }
 
-    public Shot Read(Frame f, Fit fit)
+    // step = 지난번에 읽고 나서 얼마나 지났는지 (1 = 1/3초, v3.13)
+    public Shot Read(Frame f, Fit fit, double step = 1)
     {
         var shot = new Shot();
+        _step = step;
         _eyes.Trim();
         // 도라판: 못 찾았거나 찾은 자리에서 한참 안 보이면 다시 찾음 (훑는 데 0.2초쯤이라 가끔만)
         // 원래(v3.9.2): 한 번 찾은 자리를 끝까지 씀
-        if (DoraAt == null ? _noDora < 3 || _noDora % 5 == 0 : _noDora is 6 or 20 || _noDora > 0 && _noDora % 60 == 0) DoraAt = FindDora(f, fit) ?? DoraAt;
+        if (DoraAt == null ? _noDora.Now < 3 || _noDora.Every(5) : _noDora.At(6) || _noDora.At(20) || _noDora.Every(60)) DoraAt = FindDora(f, fit) ?? DoraAt;
         Parallel.Invoke(
             () => { for (int s = 0; s < 2; s++) River(f, fit, s, shot); },
             () => { for (int s = 2; s < 4; s++) River(f, fit, s, shot); },
             () => { Melds(f, fit, 0, shot); Hand(f, fit, shot); },
             () => { for (int s = 1; s < 4; s++) Melds(f, fit, s, shot); if (DoraAt is { } at) Dora(f, fit, at, shot); });
-        _noDora = shot.Dora.Count > 0 ? 0 : _noDora + 1;
+        if (shot.Dora.Count > 0) _noDora.Stop();
+        else _noDora.Go(step);
         // 다른 사람은 여러 장 버렸는데 이 사람 줄만 비어 있으면 자리가 많이 어긋난 것일 수 있음 -> 다음 장면에서 그 줄을 넓게 찾아봄 (v3.10)
         //  원래(v3.9.2): 첫 패가 0.009 넘게 어긋나 있으면 버린 패가 하나도 없는 것으로 읽었음
         int most = shot.Rivers.Max(r => r.Count);
         for (int s = 0; s < 4; s++)
         {
-            _short[s] = most - shot.Rivers[s].Count >= 4 && shot.Rivers[s].Count % 6 == 0 ? _short[s] + 1 : 0;
-            _wide[s] = _short[s] is 1 or 4 or 12 || _short[s] > 0 && _short[s] % 60 == 0;
+            if (most - shot.Rivers[s].Count >= 4 && shot.Rivers[s].Count % 6 == 0) _short[s].Go(step);
+            else _short[s].Stop();
+            _wide[s] = _short[s].At(1) || _short[s].At(4) || _short[s].At(12) || _short[s].Every(60);
         }
         Board(f, fit, shot);
         Mend(shot);
@@ -208,7 +219,7 @@ public sealed class Reader
     }
 
     // ================= 버림패 =================
-    private readonly int[] _short = new int[4];     // 이 사람 버림패만 유난히 적은 게 몇 번째인지
+    private readonly Beat[] _short = new Beat[4];   // 이 사람 버림패만 유난히 적은 게 얼마나 이어지는지
     private readonly bool[] _wide = new bool[4];    // 이번에 줄 첫 칸을 넓게 찾아볼지
 
     private void River(Frame f, Fit fit, int seat, Shot shot)
@@ -219,15 +230,16 @@ public sealed class Reader
             var before = row > 0 ? _river[seat, row - 1]!.Shift : default;
             var spot = _river[seat, row] ??= new() { Shift = before };
             Quad Cell(Pt shift, double x, bool side) => On(fit, v => v.River(seat, row, x, side)).Move(shift.X, shift.Y);
-            (List<Seen> Tiles, double End) Read(Pt shift) => Line(f, fit, spot, (x, side) => Cell(shift, x, side), row < 2 ? 6 : 12, to.All(t => !t.Side));
+            (List<Seen> Tiles, double End, bool Dark) Read(Pt shift) => Line(f, fit, spot, (x, side) => Cell(shift, x, side), row < 2 ? 6 : 12, to.All(t => !t.Side), to.Where(t => t.Tile is >= 0 and not Tiles.White).Select(t => t.At).Reverse().ToArray());
             if (_wide[seat] && row == shot.Rivers[seat].Count / 6 && spot.Used < 3) (spot.Empty, spot.Wait) = (null, 0);
             Probe(f, fit, spot, Cell(default, 0, false), Cell(default, 0, true), _wide[seat] ? 6 : 2);
             var line = Read(spot.Shift);
             // 줄이 길어지면 처음 · 가운데 · 끝 패로 한 번씩 더 맞춤. 계속 흐릿하게 읽히면 처음부터 다시 맞춤 (v3.10)
             bool more = spot.Used > 0 && (line.Tiles.Count >= 3 && spot.Used < 3 || line.Tiles.Count >= 6 && spot.Used < 6);
             // 잘 맞은 칸은 0.95 쯤, 빈칸은 "없음" 이 0.95 쯤 나옴. 날아오는 첫 패로 맞춘 자리는 조금 어긋나서 덜 또렷함
-            spot.Bad = line.Tiles.Count > 0 && (line.Tiles.Any(t => t.Sure < 0.92) || line.End < 0.8) ? spot.Bad + 1 : 0;
-            if (more || spot.Bad is 2 or 5 or 12 or 30 || spot.Bad > 0 && spot.Bad % 60 == 0)
+            if (line.Tiles.Count > 0 && (line.Tiles.Any(t => t.Sure < 0.92) || line.End < 0.8)) spot.Bad.Go(_step);
+            else spot.Bad.Stop();
+            if (more || spot.Bad.At(2) || spot.Bad.At(5) || spot.Bad.At(12) || spot.Bad.At(30) || spot.Bad.Every(60))
             {
                 // 백은 무늬가 없어서 어긋나도 백으로 보임 -> 자리를 재는 데는 안 씀
                 var clear = line.Tiles.Where(t => t.Tile != Tiles.White).ToArray();
@@ -243,12 +255,12 @@ public sealed class Reader
                 if (more) spot.Used = line.Tiles.Count;
             }
             to.AddRange(line.Tiles);
-            shot.Ends[seat] = line.End;
+            shot.Ends[seat] = line.Dark ? Math.Min(line.End, 0.5) : line.End;
             if (line.Tiles.Count >= 6) continue;
-            // 줄이 덜 찼는데 다음 줄에 패가 있으면 이 줄 끝이 가려진 것
+            // 줄이 덜 찼는데 다음 줄에 패가 있으면 이 줄 끝이 가려진 것 (백은 빈 책상보일 수 있어서 안 침, v3.13)
             if (row > 1 || line.Tiles.Count == 0) break;
             var next = _river[seat, row + 1]?.Shift ?? spot.Shift;
-            if (Either(f, fit, side => On(fit, v => v.River(seat, row + 1, 0, side)).Move(next.X, next.Y)) is not { Sure: > 0.97 }) break;
+            if (Either(f, fit, side => On(fit, v => v.River(seat, row + 1, 0, side)).Move(next.X, next.Y)) is not { Sure: > 0.97, Tile: not Tiles.White }) break;
             double x = line.Tiles.Sum(t => Camera.RiverStep(t.Side));
             for (int i = line.Tiles.Count; i < 6; i++, x += Camera.RiverStep(false)) to.Add(new(-1, 0, Cell(spot.Shift, x, false)));
         }
@@ -256,13 +268,18 @@ public sealed class Reader
         static double Worth(List<Seen> line) => line.Sum(t => t.Tile < 0 ? -0.5 : t.Sure);
     }
 
+    private const double Rare = 3;              // 누운 패는 드묾: 없다고 볼 때보다 이만큼 더 그럴듯해야 함
+
     // 버림패 한 줄을 통째로 읽음 (v3.10). 누운 패(리치)는 한 사람에 하나뿐이고, 그 뒤 패들은 그만큼 밀려서 놓임
     //  -> 누운 패가 없을 때와 몇 번째에 있을 때를 다 놓아 보고, 칸들이 전체로 제일 말이 되는 쪽
     //  - 빈 자리는 줄 끝에만 있음. 못 읽은 칸 다음에 뚜렷한 패가 있으면 그 칸은 "패가 있는데 모름"(-1) 으로 남김
     //  원래(v3.9.2): 왼쪽부터 한 칸씩 정했고, 한 칸이라도 못 읽으면 판을 통째로 버렸음 (색이 입혀진 백 한 장에 훈수가 끊김)
-    private (List<Seen> Tiles, double End) Line(Frame f, Fit fit, Aim spot, Func<double, bool, Quad> at, int most, bool mayLie)
+    //  above = 윗줄들에 놓인 패 (이 줄에 가까운 것부터)
+    //  돌려주는 것: 패들, 바로 다음 칸이 얼마나 뚜렷이 비었는지, 그 칸이 백으로 보이는데 어두워서 뺀 것인지 (같은 패끼리 칠하는 색이 입혀진 진짜 백일 수도 있음)
+    private (List<Seen> Tiles, double End, bool Dark) Line(Frame f, Fit fit, Aim spot, Func<double, bool, Quad> at, int most, bool mayLie, Quad[] above)
     {
         var seen = new Dictionary<(int, bool, bool), (Quad At, Look Best, double None)>();
+        var dark = new HashSet<Quad>();         // 백으로 보이는데 어두워서 빈칸으로 본 칸
         // i 번째 칸. past = 앞에 누운 패가 있어서 밀림
         (Quad At, Look Best, double None) Cell(int i, bool past, bool side)
         {
@@ -271,9 +288,21 @@ public sealed class Reader
             var odds = _eyes.Odds(f, fit, q);
             var best = Best(odds);
             double none = odds[Eyes.None];
-            // 무늬 있는 책상보의 빈칸이 어렴풋한 백으로 보이기도 함. 진짜 백은 색이 입혀져도 0.8 을 넘고 빈칸은 0.4 를 거의 안 넘음 (재 봄)
-            if (best is { Tile: Tiles.White, Sure: < 0.85 }) (best, none) = (best with { Sure = 0.02 }, Math.Min(1, none + best.Sure));
+            // 무늬 있는 책상보의 빈칸이 어렴풋한 백으로 보이기도 함. 그럴 땐 "없음" 도 백의 4분의 1 은 넘게 나오고, 진짜 백은 흐려도 "없음" 이 100분의 1 쯤 (진짜 화면에서 재 봄)
+            // 원래(v3.12): 백이 0.85 를 못 넘으면 늘 빈칸 -> 멀리 있는 대면의 백(귀퉁이에 큰 "Wh" 가 겹침)이 0.75 쯤이라 없는 것으로 읽혔음
+            if (best is { Tile: Tiles.White, Sure: < 0.85 } && none > best.Sure * 0.1) (best, none) = (best with { Sure = 0.02 }, Math.Min(1, none + best.Sure));
+            // 백은 무늬가 없으니 밝기로도 가려냄: 앞에 놓인 패들만큼 안 밝으면 빈 책상보
+            else if (best.Tile == Tiles.White && !Bright(f, fit, q, Before(i).Concat(above)))
+            {
+                (best, none) = (best with { Sure = 0.02 }, Math.Min(1, none + best.Sure));
+                dark.Add(q);
+            }
             return seen[(i, past, side)] = (q, best, none);
+        }
+        // 이 줄에서 앞에 놓인 패들 (가까운 것부터, 백 말고)
+        IEnumerable<Quad> Before(int i)
+        {
+            while (--i >= 0) if (Cell(i, false, false) is { Best: { Sure: > 0.5, Tile: not Tiles.White } } c) yield return c.At;
         }
         // 패가 있다고 볼 때와 없다고 볼 때의 값. 못 읽은 패도 있을 수 있으니 바닥이 있음
         double Tile(int i, bool past, bool side = false) => Math.Log(Math.Max(0.02, Cell(i, past, side).Best.Sure));
@@ -308,7 +337,8 @@ public sealed class Reader
             if (plain)
             {
                 // 다 뚜렷함: 바로 다음에 누운 패가 있는지, 끝 패가 사실은 누운 패인지만 봄
-                if (count < most && Cell(count, false, true) is { } next && next.Best.Sure > Math.Max(0.3, next.None)) (turned, count) = (count, count + 1);
+                // 줄 끝은 거의 늘 빈칸이라 "없음" 보다 세 배는 그럴듯해야 누운 패 (v3.13. 원래: 조금이라도 더 그럴듯하면 -> 그림 있는 책상보의 빈칸에 없는 리치가 생기기도 했음)
+                if (count < most && Cell(count, false, true) is { } next && next.Best.Sure > Math.Max(0.3, next.None * Rare)) (turned, count) = (count, count + 1);
                 else if (count > 0 && Cell(count - 1, false, true).Best.Sure > 0.3 && Lies(count - 1)) turned = count - 1;
             }
             else
@@ -323,7 +353,7 @@ public sealed class Reader
                     if (Cell(j, false, true).Best.Sure < 0.3) continue;
                     var (v, n) = Straight(j);
                     v += Other(j);
-                    if (n == count && j == n - 1 && turned < 0 && Math.Abs(v - score) < 3 ? Lies(j) : v > score) (score, count, turned) = (v, n, j);
+                    if (n == count && j == n - 1 && turned < 0 && Math.Abs(v - score) < 3 ? Lies(j) : v > score + (turned < 0 ? Math.Log(Rare) : 0)) (score, count, turned) = (v, n, j);
                 }
             }
         }
@@ -331,10 +361,10 @@ public sealed class Reader
         for (int i = 0; i < count; i++)
         {
             var c = Cell(i, turned >= 0 && i > turned, i == turned);
-            tiles.Add(new(c.Best.Sure < 0.25 || c.None > c.Best.Sure ? -1 : c.Best.Tile, c.Best.Sure, c.At, i == turned));
+            tiles.Add(new(c.Best.Sure < 0.25 || c.None > c.Best.Sure ? -1 : c.Best.Tile, c.Best.Sure, c.At, i == turned) { None = c.None });
         }
         double end = count >= most ? 1 : Cell(count, turned >= 0, false).None * (mayLie && turned < 0 ? Cell(count, false, true).None : 1);
-        return (tiles, end);
+        return (tiles, end, count < most && dark.Contains(Cell(count, turned >= 0, false).At));
 
         // 줄 끝 패가 누워 있는지. 바로 선 패로도 누운 패로도 읽힐 때 둘레를 넓게 대봐서 더 넓게 또렷한 쪽. 그림이 그대로면 앞에 잰 답을 씀
         bool Lies(int i)
@@ -358,6 +388,26 @@ public sealed class Reader
             var (middle, edge) = (Color(3, 6), Color(8, 9));
             return Enumerable.Range(0, 3).All(k => Math.Abs(middle[k] - edge[k]) < 8 + middle[k] * 0.12);
         }
+    }
+
+    // 백으로 보이는 칸이 옆에 놓인 패들의 하얀 면만큼 밝은지 (v3.13). tiles = 가까운 것부터, 없으면 그렇다고 봄
+    //  작혼 화면 35장에서 잼: 바로 옆 패에 견줘 진짜 백은 0.94~1.12 배, 빈 책상보는 아무리 환해도 0.75 배
+    //  무늬가 빽빽한 패는 하얀 면이 조금 어둡게 재져서 셋 중 제일 밝은 것과도 견줌. 번쩍이는 효과가 몇 장만 덮으면 진짜 백도 0.74 배까지 내려가니 그쪽은 느슨하게
+    private static bool Bright(Frame f, Fit fit, Quad at, IEnumerable<Quad> tiles)
+    {
+        var faces = tiles.Take(3).Select(t => Light(f, fit, t.Grow(-0.1), 0.7, 0.95)).ToArray();
+        double light = Light(f, fit, at.Grow(-0.2), 0.3, 0.8);
+        return faces.Length == 0 || light > faces[0] * 0.84 && light > faces.Max() * 0.7;
+    }
+
+    // 칸 안의 점들을 어두운 것부터 줄 세워서, from 에서 to 까지의 평균 밝기
+    private static double Light(Frame f, Fit fit, Quad q, double from, double to)
+    {
+        const int w = 18, h = 24;
+        var c = new float[w * h * 3];
+        f.Cut(q, fit, w, h, c);
+        var all = Enumerable.Range(0, w * h).Select(i => c[i * 3] + c[i * 3 + 1] + c[i * 3 + 2]).Order().ToArray();
+        return all[(int)(all.Length * from)..(int)(all.Length * to)].Average();
     }
 
     // 패가 있다고 치면 어느 패인지
@@ -590,8 +640,10 @@ public sealed class Reader
         for (int i = 0; i < 5; i++)
         {
             var q = Camera.Dora(at, i);
-            var t = _eyes.Tile(f, fit, q);
-            if (!t.Face) break;
+            var odds = _eyes.Odds(f, fit, q);
+            var t = Eyes.Top(odds);
+            // 메뉴나 결과 화면 뒤에서 어두워지면 뒤집어 놓은 패가 어렴풋이 백으로 보임 (v3.13. 원래: 백도 그대로 믿어서 도라가 백 넉 장으로 늘었음)
+            if (!t.Face || t.Tile == Tiles.White && (t.Sure < 0.85 && odds[Eyes.None] > t.Sure * 0.1 || !Bright(f, fit, q, shot.Dora.Select(d => d.At)))) break;
             shot.Dora.Add(new(t.Tile, t.Sure, q));
         }
     }
@@ -643,7 +695,8 @@ public sealed class Reader
         int?[] Scores(Pt shift) => Enumerable.Range(0, 4).Select(s => Number(Eyes.Glyphs(f, fit, On(fit, v => v.Score(s)).Move(shift.X, shift.Y), 3.87, 0.45))).ToArray();
         var scores = Scores(_board.Shift);
         if (scores.All(v => v != null)) _board.Used = 1;
-        else if (_board.Used == 0 && _board.Wait-- <= 0)
+        else if (_board.Used == 0 && _board.Wait > 0) _board.Wait -= _step;
+        else if (_board.Used == 0)
         {
             _board.Wait = 5;
             var spots = (from i in Enumerable.Range(-3, 7) from j in Enumerable.Range(-3, 7) select new Pt(i * 0.003, j * 0.003)).ToArray();
